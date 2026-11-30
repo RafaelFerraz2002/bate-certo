@@ -1,0 +1,13 @@
+# Hooks de git, os mesmos nos três projetos. Num clone novo, uma vez:
+#   brew install lefthook gitleaks && lefthook install
+# Prettier e lint entram quando a stack estiver escolhida (ADR-001).
+pre-commit:
+  commands:
+    # Segredos, sobre o que está em stage. Sem o binário, avisa e continua.
+    gitleaks:
+      run: |
+        if command -v gitleaks >/dev/null 2>&1; then
+          gitleaks git --pre-commit --staged --redact --no-banner .
+        else
+          echo "pre-commit: gitleaks não encontrado, segredos não verificados (brew install gitleaks)"
+        fi

@@ -24,6 +24,7 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
    ```
 6. **Tickets sem código** (pesquisa, levantamento, páginas do Notion) não têm branch nem PR, e o resultado fica no Notion. Só fecham depois de o utilizador concordar, com um comentário que tem os links para as páginas e o que se decidiu. A entrada no Diário e os termos do Glossário fazem-se no mesmo dia. Se o ticket mudar alguma coisa no repositório, segue o fluxo normal, com PR.
 7. **Nunca** fazer push direto para `main`, force push, nem merge sem pedido explícito.
+   Num clone novo, ligar os hooks de git uma vez: `brew install lefthook gitleaks && lefthook install` (`lefthook.yml`: o gitleaks procura segredos antes de cada commit).
 8. Uma funcionalidade só está "Feita" quando a sua página do **Manual da app** no Notion estiver escrita.
 
 ## Regras que não se quebram
