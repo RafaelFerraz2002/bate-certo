@@ -26,6 +26,7 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
 7. **Nunca** fazer push direto para `main`, force push, nem merge sem pedido explícito.
    Num clone novo, ligar os hooks de git uma vez: `brew install lefthook gitleaks && lefthook install` (`lefthook.yml`: o gitleaks procura segredos antes de cada commit).
 8. Uma funcionalidade só está "Feita" quando a sua página do **Manual da app** no Notion estiver escrita.
+9. **A seguir:** o milestone da fase (`.claude/projeto.md`) tem sempre 2–3 tickets abertos com a etiqueta `a-seguir`: os que fazem mais sentido fazer a seguir, pelas dependências, pelo que desbloqueiam e pela prioridade. Ao fechar um ticket, ou quando a fase muda, revê-os: tira a etiqueta aos que deixaram de ser os próximos, põe-na nos novos com um comentário curto a dizer porquê, e diz ao dono o que mudou (ele pode trocar). O painel do Notion mostra-os.
 
 ## Regras que não se quebram
 
