@@ -12,6 +12,19 @@
       "description": "GitHub Actions num só PR (até haver stack, ADR-001, são as únicas dependências)",
       "groupName": "github actions",
       "matchManagers": ["github-actions"]
+    },
+    {
+      "description": "Overrides do pnpm: existem para fechar avisos de segurança e mudam-se à mão, com o ticket do aviso",
+      "matchDepTypes": ["pnpm.overrides", "overrides"],
+      "enabled": false
+    },
+    {
+      "description": "Overrides do pnpm pelo nome (seletor de versão «pacote@intervalo» ou de pai «a>b»)",
+      "matchDepNames": ["/^.+@/", "/>/"],
+      "enabled": false
     }
-  ]
+  ],
+  "major": {
+    "dependencyDashboardApproval": true
+  }
 }
