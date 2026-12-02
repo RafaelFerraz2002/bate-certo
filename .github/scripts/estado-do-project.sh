@@ -58,7 +58,8 @@ while IFS=$'\t' read -r nr atuais; do
   estado=$(awk -F'\t' -v n="$nr" '$1 == n { print $2 }' "$tmp/project.tsv" | head -1)
   quer=$(etiqueta "$estado")
   tirar=()
-  for a in ${atuais//,/ }; do [ "$a" != "$quer" ] && tirar+=("$a"); done
+  IFS=',' read -r -a lista <<< "$atuais"
+  for a in ${lista[@]+"${lista[@]}"}; do [ -n "$a" ] && [ "$a" != "$quer" ] && tirar+=("$a"); done
   por=""
   if [ -n "$quer" ] && [[ ",$atuais," != *",$quer,"* ]]; then por="$quer"; fi
   [ -z "$por" ] && [ ${#tirar[@]} -eq 0 ] && continue
@@ -67,7 +68,7 @@ while IFS=$'\t' read -r nr atuais; do
   if [ -z "${DRY_RUN:-}" ]; then
     args=()
     [ -n "$por" ] && args+=(--add-label "$por")
-    for t in "${tirar[@]}"; do args+=(--remove-label "$t"); done
+    for t in ${tirar[@]+"${tirar[@]}"}; do args+=(--remove-label "$t"); done
     gh issue edit "$nr" -R "$REPO" "${args[@]}" >/dev/null
   fi
 done < "$tmp/issues.tsv"
