@@ -11,6 +11,9 @@ labels: []
 ## Requisitos
 <!-- IDs da base Requisitos no Notion, ex.: CB-03, EF-01 -->
 
+## Decisões
+<!-- O que já está decidido (ADRs, sessões no gabinete, conversas com o dono) e o que fica por decidir. Um ticket com decisões em aberto não está «Pronto». -->
+
 ## Critérios de aceitação
 - [ ] 
 
