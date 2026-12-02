@@ -31,16 +31,30 @@ etiqueta() {
   esac
 }
 
-# O Project inteiro: se vier incompleto, para antes de mexer em etiquetas (senão tirava etiquetas certas).
-GH_TOKEN="$PROJECT_TOKEN" gh project item-list "$project" --owner "$owner" --limit 100000 --format json > "$tmp/project.json"
-obtidos=$(jq '.items | length' "$tmp/project.json")
-total=$(jq '.totalCount' "$tmp/project.json")
-if [ "$obtidos" -lt "$total" ]; then
+# O Project inteiro, página a página, direto pela GraphQL (o «gh project» tenta adivinhar o tipo de
+# dono e falha com tokens só de leitura). Se vier incompleto, para antes de mexer em etiquetas.
+# shellcheck disable=SC2016
+q='query($login: String!, $number: Int!, $endCursor: String) {
+  user(login: $login) { projectV2(number: $number) { items(first: 100, after: $endCursor) {
+    totalCount
+    pageInfo { hasNextPage endCursor }
+    nodes {
+      status: fieldValueByName(name: "Status") { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+      content { ... on Issue { number repository { nameWithOwner } } }
+    }
+  } } }
+}'
+GH_TOKEN="$PROJECT_TOKEN" gh api graphql --paginate -f query="$q" -F login="$owner" -F number="$project" \
+  --jq '.data.user.projectV2.items | .totalCount as $t | .nodes[]
+    | "\($t)\t\(.content.repository.nameWithOwner // "-")\t\(.content.number // "-")\t\(.status.name // "")"' \
+  > "$tmp/project-todos.tsv"
+obtidos=$(wc -l < "$tmp/project-todos.tsv" | tr -d ' ')
+total=$(head -1 "$tmp/project-todos.tsv" | cut -f1)
+if [ "$obtidos" -lt "${total:-0}" ]; then
   echo "::error::O Project veio incompleto ($obtidos de $total itens): nada alterado."
   exit 1
 fi
-jq -r --arg repo "$REPO" '.items[] | select(.content.type == "Issue" and .content.repository == $repo)
-  | "\(.content.number)\t\(.status // "")"' "$tmp/project.json" > "$tmp/project.tsv"
+awk -F'\t' -v repo="$REPO" '$2 == repo { print $3 "\t" $4 }' "$tmp/project-todos.tsv" > "$tmp/project.tsv"
 # Todos os issues abertos, página a página (a API de issues também devolve PRs: ficam de fora).
 gh api --paginate "repos/$REPO/issues?state=open&per_page=100" \
   --jq '.[] | select(.pull_request | not)
