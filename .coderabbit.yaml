@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Review automático dos PRs (ADR-005): o CodeRabbit comenta e o /code-review também; as conversas
+# têm de ser resolvidas antes do merge, e o merge do dono é a aprovação.
+language: pt-PT
+
+reviews:
+  profile: chill
+  auto_approvals:
+    enabled: false
+  poem: false
+  # O resumo vai para o comentário do CodeRabbit: com o squash, a descrição do PR passa a mensagem
+  # do commit no main, e a descrição tem só «O que muda» (ADR-005).
+  high_level_summary_in_walkthrough: true
+  in_progress_fortune: false
+  path_instructions:
+    - path: '**/*'
+      instructions: |
+        O repositório é público e o domínio tem sigilo profissional (OCC) e RGPD. Assinala qualquer dado
+        real de clientes do gabinete (NIF, nomes de empresas ou pessoas, IBAN, extratos, SAF-T, valores,
+        faturas) ou segredo: os dados de exemplo são fictícios ou da empresa de demonstração do Primavera.
+        Português de Portugal; termos de contabilidade explicados sem jargão (ver CLAUDE.md).
+        Assinala qualquer decisão que contrarie um ADR aceite ou o modelo de domínio.
+
+knowledge_base:
+  code_guidelines:
+    filePatterns:
+      - 'CLAUDE.md'
+      - 'docs/adr/*.md'
+      - 'docs/modelo-dominio.md'
