@@ -44,7 +44,7 @@ jq -r --arg repo "$REPO" '.items[] | select(.content.type == "Issue" and .conten
 # Todos os issues abertos, página a página (a API de issues também devolve PRs: ficam de fora).
 gh api --paginate "repos/$REPO/issues?state=open&per_page=100" \
   --jq '.[] | select(.pull_request | not)
-    | "\(.number)\t\([.labels[].name | select(startswith("estado:"))] | join(","))"' > "$tmp/issues.tsv"
+    | "\(.number)\t\([.labels[].name | select(startswith("estado:"))] | join("\u001f"))"' > "$tmp/issues.tsv"
 
 for e in estado:backlog estado:pronto estado:em-curso estado:em-revisao; do
   if [ -z "${DRY_RUN:-}" ]; then
@@ -58,10 +58,10 @@ while IFS=$'\t' read -r nr atuais; do
   estado=$(awk -F'\t' -v n="$nr" '$1 == n { print $2 }' "$tmp/project.tsv" | head -1)
   quer=$(etiqueta "$estado")
   tirar=()
-  IFS=',' read -r -a lista <<< "$atuais"
+  IFS=$'\x1f' read -r -a lista <<< "$atuais"
   for a in ${lista[@]+"${lista[@]}"}; do [ -n "$a" ] && [ "$a" != "$quer" ] && tirar+=("$a"); done
   por=""
-  if [ -n "$quer" ] && [[ ",$atuais," != *",$quer,"* ]]; then por="$quer"; fi
+  if [ -n "$quer" ] && [[ $'\x1f'"$atuais"$'\x1f' != *$'\x1f'"$quer"$'\x1f'* ]]; then por="$quer"; fi
   [ -z "$por" ] && [ ${#tirar[@]} -eq 0 ] && continue
   mudancas=$((mudancas + 1))
   echo "#$nr: ${estado:-(fora do Project)} → ${por:+põe $por}${por:+ }${tirar[*]:+tira ${tirar[*]}}"
