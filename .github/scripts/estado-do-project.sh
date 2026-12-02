@@ -31,11 +31,20 @@ etiqueta() {
   esac
 }
 
-GH_TOKEN="$PROJECT_TOKEN" gh project item-list "$project" --owner "$owner" --limit 1000 --format json \
-  | jq -r --arg repo "$REPO" '.items[] | select(.content.type == "Issue" and .content.repository == $repo)
-      | "\(.content.number)\t\(.status // "")"' > "$tmp/project.tsv"
-gh issue list -R "$REPO" --state open --limit 1000 --json number,labels \
-  -q '.[] | "\(.number)\t\([.labels[].name | select(startswith("estado:"))] | join(","))"' > "$tmp/issues.tsv"
+# O Project inteiro: se vier incompleto, para antes de mexer em etiquetas (senão tirava etiquetas certas).
+GH_TOKEN="$PROJECT_TOKEN" gh project item-list "$project" --owner "$owner" --limit 100000 --format json > "$tmp/project.json"
+obtidos=$(jq '.items | length' "$tmp/project.json")
+total=$(jq '.totalCount' "$tmp/project.json")
+if [ "$obtidos" -lt "$total" ]; then
+  echo "::error::O Project veio incompleto ($obtidos de $total itens): nada alterado."
+  exit 1
+fi
+jq -r --arg repo "$REPO" '.items[] | select(.content.type == "Issue" and .content.repository == $repo)
+  | "\(.content.number)\t\(.status // "")"' "$tmp/project.json" > "$tmp/project.tsv"
+# Todos os issues abertos, página a página (a API de issues também devolve PRs: ficam de fora).
+gh api --paginate "repos/$REPO/issues?state=open&per_page=100" \
+  --jq '.[] | select(.pull_request | not)
+    | "\(.number)\t\([.labels[].name | select(startswith("estado:"))] | join(","))"' > "$tmp/issues.tsv"
 
 for e in estado:backlog estado:pronto estado:em-curso estado:em-revisao; do
   if [ -z "${DRY_RUN:-}" ]; then
