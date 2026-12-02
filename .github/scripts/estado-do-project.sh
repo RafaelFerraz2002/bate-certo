@@ -66,10 +66,13 @@ while IFS=$'\t' read -r nr atuais; do
   mudancas=$((mudancas + 1))
   echo "#$nr: ${estado:-(fora do Project)} → ${por:+põe $por}${por:+ }${tirar[*]:+tira ${tirar[*]}}"
   if [ -z "${DRY_RUN:-}" ]; then
-    args=()
-    [ -n "$por" ] && args+=(--add-label "$por")
-    for t in ${tirar[@]+"${tirar[@]}"}; do args+=(--remove-label "$t"); done
-    gh issue edit "$nr" -R "$REPO" "${args[@]}" >/dev/null
+    # API REST em vez de «gh issue edit»: os nomes vão tal como são (o gh lê-os como CSV).
+    if [ -n "$por" ]; then
+      gh api -X POST "repos/$REPO/issues/$nr/labels" -f "labels[]=$por" >/dev/null
+    fi
+    for t in ${tirar[@]+"${tirar[@]}"}; do
+      gh api -X DELETE "repos/$REPO/issues/$nr/labels/$(jq -rn --arg n "$t" '$n | @uri')" >/dev/null
+    done
   fi
 done < "$tmp/issues.tsv"
 echo "Issues mudados: $mudancas"
