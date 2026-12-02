@@ -15,7 +15,7 @@
     },
     {
       "description": "Overrides do pnpm: existem para fechar avisos de segurança e mudam-se à mão, com o ticket do aviso",
-      "matchDepTypes": ["pnpm.overrides", "overrides"],
+      "matchDepTypes": ["pnpm.overrides", "pnpm-workspace.overrides", "overrides"],
       "enabled": false
     },
     {
