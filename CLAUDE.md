@@ -37,7 +37,7 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
 
 ## Convenções
 
-- **Língua:** documentação, issues, PRs e mensagens ao utilizador em **português de Portugal**. A convenção de nomes no código decide-se com a stack (ADR-001). Até lá, não se escreve código de produto.
+- **Língua:** documentação, issues, PRs e mensagens ao utilizador em **português de Portugal**. **Nomes no código:** o negócio em português (sem acentos), a técnica em inglês (ADR-001, secção 8).
 - **Decisões técnicas:** apresentar sempre o porquê **e** as alternativas rejeitadas. Escolher pelo que o projeto precisa.
 - **Termos de contabilidade:** explicar sem jargão e acrescentar ao Glossário do Notion.
 - **Comandos de build, teste e lint:** ainda não existem. São definidos no scaffolding (M1) e acrescentados aqui nessa altura.

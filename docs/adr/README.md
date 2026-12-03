@@ -14,7 +14,7 @@ Um ADR regista **uma decisão de arquitetura**: o contexto, as opções que fora
 
 | ADR | Título | Estado | Ticket |
 |---|---|---|---|
-| 001 | Escolha da stack | Por escrever | [#10](https://github.com/RafaelFerraz2002/bate-certo/issues/10) |
+| [001](001-stack.md) | Escolha da stack | Aceite | [#10](https://github.com/RafaelFerraz2002/bate-certo/issues/10) |
 | 002 | Alojamento e servidor | Por escrever | [#11](https://github.com/RafaelFerraz2002/bate-certo/issues/11) |
 | 003 | Multi-gabinete e multi-empresa | Por escrever | [#12](https://github.com/RafaelFerraz2002/bate-certo/issues/12) |
 | 004 | Proteção de dados, RGPD e sigilo profissional | Por escrever | [#13](https://github.com/RafaelFerraz2002/bate-certo/issues/13) |
