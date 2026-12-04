@@ -1,0 +1,175 @@
+import { rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { ESLint } from 'eslint';
+import tseslint from 'typescript-eslint';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+// Testes das fronteiras entre pacotes e áreas (ADR-001, secções 1 e 6; ADR-005): correm o ESLint
+// do repositório sobre ficheiros virtuais e verificam que os imports proibidos dão erro.
+
+const raiz = fileURLToPath(new URL('../..', import.meta.url));
+
+const eslint = new ESLint({
+  cwd: raiz,
+  // Os ficheiros são virtuais: as regras com tipos não os conseguem analisar.
+  overrideConfig: [tseslint.configs.disableTypeChecked],
+});
+
+async function errosDeFronteira(ficheiro: string, codigo: string): Promise<string[]> {
+  const [resultado] = await eslint.lintText(codigo, { filePath: `${raiz}${ficheiro}` });
+  return (resultado?.messages ?? [])
+    .filter((m) => m.ruleId?.startsWith('boundaries/'))
+    .map((m) => m.message);
+}
+
+const MENSAGEM_BASE_DE_DADOS = 'Só o código em apps/api/src/database pode usar a base de dados.';
+const MENSAGEM_AREAS =
+  'Uma área do domínio não importa outra área; o que é partilhado vai para comum/.';
+
+describe('fronteiras do domínio', () => {
+  it('o dominio não pode importar o pg', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dominio/src/bancaria/exemplo.ts',
+      "import pg from 'pg';\nexport const x = pg;\n",
+    );
+    expect(erros).toContain(MENSAGEM_BASE_DE_DADOS);
+  });
+
+  it('o dominio não pode importar o drizzle', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dominio/src/comum/exemplo.ts',
+      "import { sql } from 'drizzle-orm';\nexport const x = sql;\n",
+    );
+    expect(erros).toContain(MENSAGEM_BASE_DE_DADOS);
+  });
+
+  it('o dominio não pode importar a base de dados da API por caminho relativo', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dominio/src/bancaria/exemplo.ts',
+      "export * from '../../../../apps/api/src/database/index.ts';\n",
+    );
+    expect(erros).not.toHaveLength(0);
+  });
+
+  it('uma área do domínio não importa outra', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dominio/src/bancaria/exemplo.ts',
+      "export * from '../efatura/index.ts';\n",
+    );
+    expect(erros).toContain(MENSAGEM_AREAS);
+  });
+
+  it('uma área pode importar comum', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dominio/src/bancaria/exemplo.ts',
+      "export * from '../comum/index.ts';\n",
+    );
+    expect(erros).toEqual([]);
+  });
+
+  it('uma área pode importar ficheiros da própria área', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dominio/src/bancaria/exemplo.ts',
+      "export * from './index.ts';\n",
+    );
+    expect(erros).toEqual([]);
+  });
+
+  it('o dominio não pode importar o React nem o NestJS', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dominio/src/bancaria/exemplo.ts',
+      "import { useState } from 'react';\nimport { Injectable } from '@nestjs/common';\nexport const x = [useState, Injectable];\n",
+    );
+    expect(erros).toHaveLength(2);
+  });
+});
+
+describe('fronteiras entre pacotes e apps', () => {
+  it('a base de dados da API pode importar o pg', async () => {
+    const erros = await errosDeFronteira(
+      'apps/api/src/database/exemplo.ts',
+      "import pg from 'pg';\nexport const x = pg;\n",
+    );
+    expect(erros).toEqual([]);
+  });
+
+  it('o resto da API não pode importar o pg', async () => {
+    const erros = await errosDeFronteira(
+      'apps/api/src/exemplo.ts',
+      "import pg from 'pg';\nexport const x = pg;\n",
+    );
+    expect(erros).toContain(MENSAGEM_BASE_DE_DADOS);
+  });
+
+  it('a web não importa a api', async () => {
+    const erros = await errosDeFronteira(
+      'apps/web/src/exemplo.ts',
+      "export * from '../../api/src/index.ts';\n",
+    );
+    expect(erros).not.toHaveLength(0);
+  });
+
+  it('o dinheiro não importa o dominio', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dinheiro/src/exemplo.ts',
+      "export * from '../../dominio/src/index.ts';\n",
+    );
+    expect(erros).not.toHaveLength(0);
+  });
+
+  it('um pacote nosso só se importa se estiver nas dependências', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dinheiro/src/exemplo.ts',
+      "export * from '@bate-certo/dominio';\n",
+    );
+    expect(erros).not.toHaveLength(0);
+  });
+
+  it('o ficheiros pode importar o dominio pelo index.ts', async () => {
+    const erros = await errosDeFronteira(
+      'packages/ficheiros/src/exemplo.ts',
+      "export * from '../../dominio/src/index.ts';\n",
+    );
+    expect(erros).toEqual([]);
+  });
+
+  it('um pacote só se importa pelo seu index.ts', async () => {
+    const erros = await errosDeFronteira(
+      'packages/ficheiros/src/exemplo.ts',
+      "export * from '../../dominio/src/bancaria/index.ts';\n",
+    );
+    expect(erros).not.toHaveLength(0);
+  });
+
+  describe('com um ficheiro interno no dinheiro', () => {
+    // O dinheiro ainda só tem o index.ts: cria-se um ficheiro interno só para este teste.
+    const interno = `${raiz}packages/dinheiro/src/interno-do-teste.ts`;
+    beforeAll(() => writeFileSync(interno, 'export const x = 1;\n'));
+    afterAll(() => rmSync(interno, { force: true }));
+
+    it('outro pacote não importa um ficheiro interno do dinheiro', async () => {
+      const erros = await errosDeFronteira(
+        'packages/ficheiros/src/exemplo.ts',
+        "export * from '../../dinheiro/src/interno-do-teste.ts';\n",
+      );
+      expect(erros).toContain('Um pacote só se importa pelo seu src/index.ts.');
+    });
+
+    it('o próprio dinheiro importa o seu ficheiro interno', async () => {
+      const erros = await errosDeFronteira(
+        'packages/dinheiro/src/exemplo.ts',
+        "export * from './interno-do-teste.ts';\n",
+      );
+      expect(erros).toEqual([]);
+    });
+  });
+
+  it('um pacote importa os seus próprios ficheiros', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dinheiro/src/exemplo.ts',
+      "export * from './index.ts';\n",
+    );
+    expect(erros).toEqual([]);
+  });
+});
