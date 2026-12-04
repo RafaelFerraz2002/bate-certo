@@ -1,0 +1,10 @@
+# Escrito pelo pnpm.
+pnpm-lock.yaml
+
+# A documentação (Markdown) segue o seu próprio estilo e os ADRs aceites não se reescrevem:
+# o Prettier só formata código e configuração.
+*.md
+
+# Pastas de trabalho do Claude Code e dos planos.
+.claude/
+.superpowers/

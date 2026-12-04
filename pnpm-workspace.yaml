@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+  - scripts
+
+# Só versões com pelo menos 3 dias, como no Renovate (renovate.json, minimumReleaseAge).
+minimumReleaseAge: 4320
+
+allowBuilds:
+  # Instala o hook de git (lefthook.yml).
+  lefthook: true
