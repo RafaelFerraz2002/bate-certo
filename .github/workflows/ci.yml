@@ -1,0 +1,60 @@
+# Checks de cada PR (#47; ADR-001, secção 6; ADR-004, secção 7; ADR-005).
+# Os nomes dos jobs são estáveis: o ruleset do main refere-os como checks obrigatórios.
+# Sem filtros por caminhos: um check obrigatório que não corre fica à espera e bloqueia o merge.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    name: Verificar (${{ matrix.os }})
+    # Linux para tudo e Windows porque a produção vive no Windows Server do gabinete (caminhos,
+    # fins de linha, serviços).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  dados-reais:
+    name: Dados reais
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # NIFs e IBANs com o dígito de controlo válido fora de scripts/dados-ficticios.txt.
+      - run: pnpm verificar:dados-reais
+
+  dependencias:
+    name: Dependências
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Falha com vulnerabilidades altas ou críticas (ADR-001, Consequências).
+      - run: pnpm audit --audit-level high

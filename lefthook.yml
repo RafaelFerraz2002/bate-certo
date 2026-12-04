@@ -1,13 +1,26 @@
-# Hooks de git, os mesmos nos três projetos. Num clone novo, uma vez:
-#   brew install lefthook gitleaks && lefthook install
-# Prettier e lint entram quando a stack estiver escolhida (ADR-001).
+# Hooks de git, os mesmos nos três projetos. Num clone novo, o `pnpm install` liga-os
+# (script prepare); o gitleaks instala-se à parte: brew install gitleaks.
 pre-commit:
+  # Em sequência e por esta ordem: o Prettier e o ESLint mexem nos mesmos ficheiros e, em paralelo,
+  # um podia escrever por cima das correções do outro.
+  piped: true
   commands:
-    # Segredos, sobre o que está em stage. Sem o binário, avisa e continua.
+    # Primeiro os segredos, sobre o que está em stage. Sem o binário, avisa e continua.
     gitleaks:
+      priority: 1
       run: |
         if command -v gitleaks >/dev/null 2>&1; then
           gitleaks git --pre-commit --staged --redact --no-banner .
         else
           echo "pre-commit: gitleaks não encontrado, segredos não verificados (brew install gitleaks)"
         fi
+    prettier:
+      priority: 2
+      glob: '*.{ts,tsx,mjs,json,yml,yaml}'
+      run: pnpm exec prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    eslint:
+      priority: 3
+      glob: '*.{ts,tsx,mjs}'
+      run: pnpm exec eslint --fix --no-warn-ignored {staged_files}
+      stage_fixed: true
