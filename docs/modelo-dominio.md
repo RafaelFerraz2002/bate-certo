@@ -95,7 +95,7 @@ erDiagram
 | Entidade | O que é | O que guarda (principal) | Notas |
 |---|---|---|---|
 | **Gabinete** | O cliente do Bate Certo: um gabinete de contabilidade. | Nome, utilizadores, empresas. | É a primeira fronteira da separação dos dados (R3). |
-| **Utilizador** | Uma pessoa do gabinete: contabilista certificado ou técnico. | Nome, papel, gabinete. | Aceita propostas e fecha períodos. Fica registado quem fez o quê (GL-06). Previstos 3 a 5 em simultâneo (GL-05) ⚠️. |
+| **Utilizador** | Uma pessoa do gabinete: contabilista certificado ou técnico. | Nome, papel (administrador ou colaborador, ADR-003), gabinete, empresas a que tem acesso. | Aceita propostas e fecha períodos. Fica registado quem fez o quê (GL-06). Previstos 3 a 5 em simultâneo (GL-05) ⚠️. |
 | **Empresa** | Um cliente do gabinete, com a sua contabilidade. | NIF, nome, plano de contas (do SAF-T). | Cerca de 45 por gabinete (GL-01) ✅. É a segunda fronteira da separação (R3). |
 | **Conta bancária** | Uma conta de uma empresa num banco. | Empresa, banco, IBAN, conta contabilística correspondente (subconta da 12). | 2 a 3 por empresa (CB-02) ⚠️. |
 | **Período** | Um mês de trabalho de uma conta bancária. | Conta, mês, estado, quem fechou e quando, a fotografia do fecho (saldo do banco, saldo da contabilidade e pendentes nesse momento) e as reaberturas (quem, quando, motivo). | É a unidade de trabalho (R10). A fotografia não muda depois do fecho. |
@@ -138,10 +138,10 @@ O Bate Certo não se liga à base de dados nem à API do Primavera para escrever
 
 ### R3. Os dados são separados por empresa e por gabinete
 
-Cada dado pertence a uma empresa, e cada empresa a um gabinete. Um utilizador só vê e altera as empresas do seu gabinete. Uma operação numa empresa nunca lê nem altera os dados de outra.
+Cada dado pertence a uma empresa, e cada empresa a um gabinete. Um utilizador só vê e altera as empresas que lhe estão atribuídas; o administrador vê todas as do seu gabinete e dá ou retira os acessos ✅ (decidido a 2026-12-03). Uma operação numa empresa nunca lê nem altera os dados de outra.
 
 - **Porquê:** sigilo profissional dos contabilistas (OCC) e RGPD. Uma fuga entre empresas ou entre gabinetes é o erro mais grave possível.
-- **Como se prova:** integração com a base de dados real, sempre com três casos: o normal, sem permissão (recusado) e outra empresa (não vê, não altera) (ADR-005, secção 6). A forma técnica decide-se no ADR-003 (#12). A coerência dentro de uma operação é o R15.
+- **Como se prova:** integração com a base de dados real, sempre com três casos: o normal, sem permissão (recusado) e outra empresa (não vê, não altera) (ADR-005, secção 6). A forma técnica está no ADR-003: filtro na aplicação e Row-Level Security no PostgreSQL. A coerência dentro de uma operação é o R15.
 - **Requisitos:** GL-01, GL-09.
 
 ### R4. As importações ficam registadas e nunca se duplicam
