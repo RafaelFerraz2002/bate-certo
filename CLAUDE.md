@@ -12,7 +12,7 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
 
 ## Como se trabalha
 
-1. Todo o trabalho nasce de um ticket. Se não houver ticket, cria-se um antes de começar.
+1. Todo o trabalho nasce de um ticket. Se não houver ticket, cria-se um antes de começar, com a skill `/novo-ticket` (`.claude/skills/novo-ticket/SKILL.md`).
 2. Branch `tipo/#nr-descricao` (ex.: `feat/#42-importar-extrato`) a partir de `main`, atualizado.
 3. Tickets de arquitetura ou funcionalidades novas passam por brainstorming → desenho aprovado → plano, **antes** de escrever código.
    Um ADR passa pelo agente `revisor-adr` (`.claude/agents/revisor-adr.md`) antes de se abrir o PR.
