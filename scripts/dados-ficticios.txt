@@ -1,0 +1,3 @@
+# NIFs e IBANs fictícios autorizados pelo dono, um por linha (o IBAN com ou sem espaços).
+# Só números inventados ou da empresa de demonstração do Primavera. Nunca de clientes reais.
+# O check do CI (pnpm verificar:dados-reais) não assinala os números desta lista.

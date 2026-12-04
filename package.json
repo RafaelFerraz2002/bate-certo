@@ -12,7 +12,8 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "prepare": "lefthook install"
+    "prepare": "lefthook install",
+    "verificar:dados-reais": "node scripts/src/dados-reais-cli.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
