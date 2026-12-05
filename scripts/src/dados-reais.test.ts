@@ -79,6 +79,11 @@ describe('procurarDadosReais', () => {
     expect(achados.map((a) => a.tipo)).toEqual(['NIF', 'NIF']);
   });
 
+  it('encontra um NIF com o prefixo PT (NIF para efeitos de IVA)', () => {
+    expect(procurarDadosReais(`PT${NIF}`, nenhum).map((a) => a.tipo)).toEqual(['NIF']);
+    expect(procurarDadosReais(`pt ${NIF}`, nenhum).map((a) => a.tipo)).toEqual(['NIF']);
+  });
+
   it('não assinala um NIF com o controlo errado', () => {
     expect(procurarDadosReais(trocarUltimoDigito(NIF), nenhum)).toEqual([]);
   });
@@ -128,6 +133,19 @@ describe('textoParaVerificar', () => {
 
   it('salta um ficheiro binário (com o byte 0)', () => {
     expect(textoParaVerificar(Buffer.from([0x25, 0x50, 0x44, 0x46, 0x00, 0x31]))).toBeNull();
+  });
+
+  it('lê um ficheiro em UTF-16 (PowerShell, Excel "Texto Unicode"), com e sem BOM', () => {
+    const texto = `NIF ${NIF}\n`;
+    const le = Buffer.from(texto, 'utf16le');
+    const be = Buffer.from(le).swap16();
+    for (const conteudo of [
+      Buffer.concat([Buffer.from([0xff, 0xfe]), le]),
+      le,
+      Buffer.concat([Buffer.from([0xfe, 0xff]), be]),
+    ]) {
+      expect(textoParaVerificar(conteudo)).toBe(texto);
+    }
   });
 
   it('lê um ficheiro que não é UTF-8 sem rebentar', () => {

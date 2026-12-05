@@ -11,7 +11,7 @@
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "erasableSyntaxOnly": true,
-    "types": ["node"]
+    "types": [],
+    "lib": ["ES2023"]
   }
 }

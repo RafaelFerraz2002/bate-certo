@@ -6,7 +6,8 @@ export type Achado = { tipo: 'NIF' | 'IBAN'; tapado: string; linha: number };
 
 // 1, 2, 3: pessoas; 45: não residentes; 5: empresas; 6: Estado; 7: heranças, fundos e outras
 // entidades; 8: empresários em nome individual (antigos); 9: condomínios e outras.
-const NIF_RE = /(?<![\w])(45\d{7}|[12356789]\d{8})(?![\w])/g;
+// Com ou sem o prefixo PT do NIF para efeitos de IVA (faturas, VIES).
+const NIF_RE = /(?<![\w])(?:PT\s?)?(45\d{7}|[12356789]\d{8})(?![\w])/gi;
 const IBAN_RE = /(?<![\w])PT50(?:\s?\d){21}(?![\w])/gi;
 
 export function nifValido(nif: string): boolean {
@@ -65,12 +66,27 @@ export function procurarDadosReais(texto: string, ficticios: ReadonlySet<string>
 }
 
 /**
- * O texto de um ficheiro, ou `null` se for binário (tem o byte 0). Um ficheiro que não seja UTF-8
+ * O texto de um ficheiro, ou `null` se for binário. Lê também UTF-16, com e sem BOM: é o que o
+ * PowerShell 5.1 e o "Texto Unicode" do Excel escrevem no Windows. Um ficheiro que não seja UTF-8
  * lê-se na mesma: os carateres estranhos não mexem nos dígitos.
  */
 export function textoParaVerificar(conteudo: Uint8Array): string | null {
+  const codificacao = codificacaoUtf16(conteudo);
+  if (codificacao) return new TextDecoder(codificacao).decode(conteudo);
   if (conteudo.includes(0)) return null;
   return new TextDecoder('utf-8').decode(conteudo);
+}
+
+function codificacaoUtf16(conteudo: Uint8Array): 'utf-16le' | 'utf-16be' | null {
+  if (conteudo[0] === 0xff && conteudo[1] === 0xfe) return 'utf-16le';
+  if (conteudo[0] === 0xfe && conteudo[1] === 0xff) return 'utf-16be';
+  // Sem BOM: texto ASCII em UTF-16LE tem um 0 em cada byte ímpar e nunca nos pares.
+  const amostra = conteudo.subarray(0, 512);
+  if (amostra.length < 2 || amostra.length % 2 !== 0) return null;
+  for (let i = 0; i < amostra.length; i += 2) {
+    if (amostra[i] === 0 || amostra[i + 1] !== 0) return null;
+  }
+  return 'utf-16le';
 }
 
 function semEspacos(texto: string): string {

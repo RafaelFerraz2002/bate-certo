@@ -3,18 +3,29 @@ import boundaries from 'eslint-plugin-boundaries';
 import checkFile from 'eslint-plugin-check-file';
 import tseslint from 'typescript-eslint';
 
-const BASE_DE_DADOS = ['pg', 'pg-*', 'drizzle-orm', 'drizzle-orm/**'];
-const INTERFACE_E_FRAMEWORK = ['react', 'react-*', 'react/**', '@nestjs/**'];
+// Cada biblioteca com os seus subcaminhos (`pg/lib/client`, `react-dom/client`).
+const BASE_DE_DADOS = ['pg', 'pg/**', 'pg-*', 'pg-*/**', 'drizzle-orm', 'drizzle-orm/**'];
+const INTERFACE_E_FRAMEWORK = [
+  'react',
+  'react/**',
+  'react-*',
+  'react-*/**',
+  '@tanstack/react-*',
+  '@nestjs/**',
+];
+
+const CODIGO = '**/*.{ts,tsx,mts,cts,js,mjs,cjs}';
 
 /** Um pacote de `packages/`, pelo nome da pasta. */
 const pacote = (...nomes) => ({ element: { type: 'package', captured: { nome: nomes } } });
 
 /**
  * Fronteiras entre pacotes, apps e áreas do domínio (ADR-001, secções 1 e 6; ADR-005).
- * Tudo o que não está permitido aqui é proibido. Os testes estão em scripts/src/fronteiras.test.ts.
+ * Tudo o que não está permitido aqui é proibido, incluindo ficheiros fora de qualquer elemento e
+ * imports que não se resolvem. Os testes estão em scripts/src/fronteiras.test.ts.
  */
 const fronteiras = {
-  files: ['**/*.{ts,tsx,mjs}'],
+  files: [CODIGO],
   plugins: { boundaries },
   settings: {
     // Os padrões são relativos à raiz do repositório, e não à pasta onde o ESLint corre.
@@ -30,8 +41,14 @@ const fronteiras = {
       { type: 'package', pattern: 'packages/*', capture: ['nome'] },
       { type: 'scripts', pattern: 'scripts' },
     ],
+    // Ficheiros de configuração na raiz (eslint.config.mjs, prettier.config.mjs): conhecidos, mas
+    // fora de qualquer elemento.
+    'boundaries/files': [{ pattern: '*.{js,mjs,cjs,ts}', category: 'config' }],
   },
   rules: {
+    // Uma app ou pasta nova tem de ser declarada nos elementos acima, ou não teria fronteiras.
+    'boundaries/no-unknown-files': 'error',
+    'boundaries/no-unknown-dependencies': 'error',
     'boundaries/dependencies': [
       'error',
       {
@@ -165,25 +182,28 @@ export default tseslint.config(
   {
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        projectService: {
+          // Os *.config.ts (Vite, Drizzle, Vitest) ficam fora do `include` de cada tsconfig.
+          allowDefaultProject: ['*.config.ts', 'apps/*/*.config.ts', 'packages/*/*.config.ts'],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },
   },
   fronteiras,
   {
-    // Os ficheiros de configuração em JavaScript não pertencem a nenhum tsconfig.
-    files: ['**/*.mjs'],
+    // Os ficheiros em JavaScript não pertencem a nenhum tsconfig.
+    files: ['**/*.{js,mjs,cjs}'],
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    files: ['**/*.{ts,tsx,mjs}'],
+    files: [CODIGO],
     plugins: { 'check-file': checkFile },
     rules: {
       complexity: ['error', 10],
       'check-file/filename-naming-convention': [
         'error',
-        { '**/*.{ts,tsx,mjs}': 'KEBAB_CASE' },
+        { [CODIGO]: 'KEBAB_CASE' },
         // `.test`, `.config`, `.d`… não contam para o formato.
         { ignoreMiddleExtensions: true },
       ],

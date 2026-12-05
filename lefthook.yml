@@ -14,13 +14,18 @@ pre-commit:
         else
           echo "pre-commit: gitleaks não encontrado, segredos não verificados (brew install gitleaks)"
         fi
-    prettier:
+    # NIFs e IBANs com o dígito de controlo válido (ADR-004, secção 7): o repositório é público e,
+    # se só o CI os apanhasse, já estariam no GitHub.
+    dados-reais:
       priority: 2
-      glob: '*.{ts,tsx,mjs,json,yml,yaml}'
+      run: node scripts/src/dados-reais-cli.ts
+    prettier:
+      priority: 3
+      glob: '*.{ts,tsx,mts,cts,js,mjs,cjs,json,yml,yaml}'
       run: pnpm exec prettier --write --ignore-unknown {staged_files}
       stage_fixed: true
     eslint:
-      priority: 3
-      glob: '*.{ts,tsx,mjs}'
+      priority: 4
+      glob: '*.{ts,tsx,mts,cts,js,mjs,cjs}'
       run: pnpm exec eslint --fix --no-warn-ignored {staged_files}
       stage_fixed: true

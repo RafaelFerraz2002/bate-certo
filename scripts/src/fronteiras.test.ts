@@ -24,6 +24,7 @@ async function errosDeFronteira(ficheiro: string, codigo: string): Promise<strin
 }
 
 const MENSAGEM_BASE_DE_DADOS = 'Só o código em apps/api/src/database pode usar a base de dados.';
+const MENSAGEM_INTERFACE = 'O domínio é lógica pura: não importa React nem NestJS.';
 const MENSAGEM_AREAS =
   'Uma área do domínio não importa outra área; o que é partilhado vai para comum/.';
 
@@ -171,5 +172,57 @@ describe('fronteiras entre pacotes e apps', () => {
       "export * from './index.ts';\n",
     );
     expect(erros).toEqual([]);
+  });
+});
+
+describe('ficheiros e imports desconhecidos', () => {
+  it('um ficheiro fora de apps, packages e scripts dá erro', async () => {
+    const erros = await errosDeFronteira('instalador/exemplo.ts', 'export const x = 1;\n');
+    expect(erros).not.toEqual([]);
+  });
+
+  it('um import que não resolve dá erro', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dominio/src/bancaria/exemplo.ts',
+      "export * from '../efatura/nao-existe.ts';\n",
+    );
+    expect(erros).not.toEqual([]);
+  });
+
+  it('os subcaminhos do pg e do React também contam', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dominio/src/bancaria/exemplo.ts',
+      "import { Client } from 'pg/lib/client';\nimport { createRoot } from 'react-dom/client';\nexport const x = [Client, createRoot];\n",
+    );
+    expect(erros).toEqual([MENSAGEM_BASE_DE_DADOS, MENSAGEM_INTERFACE]);
+  });
+
+  it('as fronteiras valem também para .mts e .js', async () => {
+    for (const ficheiro of ['exemplo.mts', 'exemplo.js']) {
+      const erros = await errosDeFronteira(
+        `packages/dominio/src/bancaria/${ficheiro}`,
+        "import pg from 'pg';\nexport const x = pg;\n",
+      );
+      expect(erros).toContain(MENSAGEM_BASE_DE_DADOS);
+    }
+  });
+});
+
+describe('ficheiros de configuração', () => {
+  // Com as regras com tipos ligadas, como no `pnpm lint`: um vite.config.ts ou drizzle.config.ts
+  // fica fora do `include` do tsconfig de cada pacote e não pode partir o lint.
+  const eslintCompleto = new ESLint({ cwd: raiz });
+  const config = `${raiz}apps/web/exemplo-do-teste.config.ts`;
+  beforeAll(() => writeFileSync(config, 'export default { root: true };\n'));
+  afterAll(() => rmSync(config, { force: true }));
+
+  it('um *.config.ts de uma app passa no lint', async () => {
+    const [resultado] = await eslintCompleto.lintFiles([config]);
+    expect(resultado?.messages.map((m) => m.message)).toEqual([]);
+  });
+
+  it('os ficheiros de configuração da raiz passam no lint', async () => {
+    const resultados = await eslintCompleto.lintFiles(['eslint.config.mjs', 'prettier.config.mjs']);
+    expect(resultados.flatMap((r) => r.messages.map((m) => m.message))).toEqual([]);
   });
 });
