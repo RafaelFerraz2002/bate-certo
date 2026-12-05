@@ -49,8 +49,9 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
   | `pnpm lint` | ESLint em todo o monorepo, com as fronteiras entre pacotes e áreas (`eslint.config.mjs`). |
   | `pnpm format` / `pnpm format:check` | Prettier no código e na configuração (o Markdown fica de fora). |
   | `pnpm typecheck` | `tsc --noEmit` em cada pacote. |
-  | `pnpm test` | Vitest em cada pacote. Só um: `pnpm --filter @bate-certo/<pacote> test`. |
+  | `pnpm test` | Vitest da raiz (`vitest.config.ts`), com cada pacote como projeto. Só um: `pnpm --filter @bate-certo/<pacote> test`. |
+  | `pnpm test:cobertura` | Os testes com cobertura: resumo no terminal e `coverage/lcov.info`. Para ver as linhas alteradas como o CI: `pip install diff-cover` e `diff-cover coverage/lcov.info --compare-branch=origin/main`. |
   | `pnpm verificar:dados-reais` | Falha com um NIF ou IBAN de dígito de controlo válido. Os fictícios autorizados ficam em `scripts/dados-ficticios.txt`. |
 
-  O CI (`.github/workflows/ci.yml`) corre o lint, a formatação, os tipos e os testes em Linux e Windows, e ainda o check de dados reais e o `pnpm audit`.
+  O CI (`.github/workflows/ci.yml`) corre o lint, a formatação, os tipos e os testes em Linux e Windows, o check de dados reais, o `pnpm audit` e a cobertura: pelo menos 80% das linhas alteradas (ADR-005), com um comentário fixo no PR.
 - **Pacotes:** `apps/api`, `apps/web` e `packages/*` (ADR-001, secção 1), mais `scripts/` (ferramentas do repositório). Um pacote importa outro pelo nome (`@bate-certo/…`, declarado com `workspace:*`) e só pelo `src/index.ts`. O que cada um pode importar está no `eslint.config.mjs` e nos testes em `scripts/src/fronteiras.test.ts`.
