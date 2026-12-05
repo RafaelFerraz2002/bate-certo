@@ -25,7 +25,7 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
    ```
 6. **Tickets sem código** (pesquisa, levantamento, páginas do Notion) não têm branch nem PR, e o resultado fica no Notion. Só fecham depois de o utilizador concordar, com um comentário que tem os links para as páginas e o que se decidiu. A entrada no Diário e os termos do Glossário fazem-se no mesmo dia. Se o ticket mudar alguma coisa no repositório, segue o fluxo normal, com PR.
 7. **Nunca** fazer push direto para `main`, force push, nem merge sem pedido explícito.
-   Num clone novo, ligar os hooks de git uma vez: `brew install lefthook gitleaks && lefthook install` (`lefthook.yml`: o gitleaks procura segredos antes de cada commit).
+   Num clone novo: `brew install gitleaks && pnpm install` (o `pnpm install` liga os hooks do `lefthook.yml`: antes de cada commit, o gitleaks procura segredos e o Prettier e o ESLint corrigem os ficheiros em stage).
 8. Uma funcionalidade só está "Feita" quando a sua página do **Manual da app** no Notion estiver escrita.
 9. **A seguir:** o milestone da fase (`.claude/projeto.md`) tem sempre 2–3 tickets abertos com a etiqueta `a-seguir`: os que fazem mais sentido fazer a seguir, pelas dependências, pelo que desbloqueiam e pela prioridade. Ao fechar um ticket, ou quando a fase muda, revê-os: tira a etiqueta aos que deixaram de ser os próximos, põe-na nos novos com um comentário curto a dizer porquê, e diz ao dono o que mudou (ele pode trocar). O painel do Notion mostra-os.
 
@@ -41,4 +41,16 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
 - **Língua:** documentação, issues, PRs e mensagens ao utilizador em **português de Portugal**. **Nomes no código:** o negócio em português (sem acentos), a técnica em inglês (ADR-001, secção 8).
 - **Decisões técnicas:** apresentar sempre o porquê **e** as alternativas rejeitadas. Escolher pelo que o projeto precisa.
 - **Termos de contabilidade:** explicar sem jargão e acrescentar ao Glossário do Notion.
-- **Comandos de build, teste e lint:** ainda não existem. São definidos no scaffolding (M1) e acrescentados aqui nessa altura.
+- **Comandos** (Node 24, pelo `.nvmrc`: `nvm use`; pnpm pelo `packageManager`, com `corepack enable pnpm`):
+
+  | Comando | O que faz |
+  |---|---|
+  | `pnpm install` | Instala as dependências e liga os hooks de git (Lefthook). |
+  | `pnpm lint` | ESLint em todo o monorepo, com as fronteiras entre pacotes e áreas (`eslint.config.mjs`). |
+  | `pnpm format` / `pnpm format:check` | Prettier no código e na configuração (o Markdown fica de fora). |
+  | `pnpm typecheck` | `tsc --noEmit` em cada pacote. |
+  | `pnpm test` | Vitest em cada pacote. Só um: `pnpm --filter @bate-certo/<pacote> test`. |
+  | `pnpm verificar:dados-reais` | Falha com um NIF ou IBAN de dígito de controlo válido. Os fictícios autorizados ficam em `scripts/dados-ficticios.txt`. |
+
+  O CI (`.github/workflows/ci.yml`) corre o lint, a formatação, os tipos e os testes em Linux e Windows, e ainda o check de dados reais e o `pnpm audit`.
+- **Pacotes:** `apps/api`, `apps/web` e `packages/*` (ADR-001, secção 1), mais `scripts/` (ferramentas do repositório). Um pacote importa outro pelo nome (`@bate-certo/…`, declarado com `workspace:*`) e só pelo `src/index.ts`. O que cada um pode importar está no `eslint.config.mjs` e nos testes em `scripts/src/fronteiras.test.ts`.
