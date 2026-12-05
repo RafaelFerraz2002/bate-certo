@@ -183,8 +183,9 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         projectService: {
-          // Os *.config.ts (Vite, Drizzle, Vitest) ficam fora do `include` de cada tsconfig.
-          allowDefaultProject: ['*.config.ts', 'apps/*/*.config.ts', 'packages/*/*.config.ts'],
+          // Os *.config.ts (Vite, Drizzle) das apps e dos pacotes ficam fora do `include` de cada
+          // tsconfig. Os da raiz estão no tsconfig.json da raiz.
+          allowDefaultProject: ['apps/*/*.config.ts', 'packages/*/*.config.ts'],
         },
         tsconfigRootDir: import.meta.dirname,
       },

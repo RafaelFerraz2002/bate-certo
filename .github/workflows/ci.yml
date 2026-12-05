@@ -58,3 +58,41 @@ jobs:
       - uses: ./.github/actions/setup
       # Falha com vulnerabilidades altas ou críticas (ADR-001, Consequências).
       - run: pnpm audit --audit-level high
+
+  cobertura:
+    name: Cobertura
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      # ADR-005, secção 6: mínimo das linhas alteradas, usado pelo diff-cover e pelo relatório.
+      COBERTURA_MINIMA: 80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # O diff-cover compara com o origin/main: precisa do histórico.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: pnpm test:cobertura
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: pip install diff-cover==11.0.5
+      # Mínimo de 80% nas linhas alteradas (ADR-005, secção 6). Um PR sem linhas de código passa.
+      - name: Linhas alteradas (mínimo 80%)
+        run: diff-cover coverage/lcov.info --compare-branch=origin/main --fail-under=$COBERTURA_MINIMA --format json:coverage/diff-cover.json
+      # O relatório escreve-se e publica-se mesmo quando o mínimo falha.
+      - name: Relatório
+        if: ${{ !cancelled() }}
+        run: |
+          node scripts/src/cobertura/relatorio-cli.ts --lcov coverage/lcov.info --diff-cover coverage/diff-cover.json --minimo "$COBERTURA_MINIMA" --saida coverage/relatorio.md
+          cat coverage/relatorio.md >> "$GITHUB_STEP_SUMMARY"
+      # PRs de forks têm o token só de leitura: o comentário fica de fora.
+      - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+        with:
+          header: cobertura
+          path: coverage/relatorio.md

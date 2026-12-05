@@ -18,6 +18,7 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
    Um ADR passa pelo agente `revisor-adr` (`.claude/agents/revisor-adr.md`) antes de se abrir o PR.
 4. PR para `main` com `Closes #nr` e título em Conventional Commits (`feat(bancaria): …`, `docs(adr): …`). Entra por **squash merge**. A descrição do PR tem só "O que muda" (e um resumo, se ajudar) e `Closes #nr`. Sem secção "Como rever", sem rodapé "Generated with Claude Code" e sem link da sessão. Os commits também não levam a linha `Claude-Session`.
    O review, a definição de pronto e os testes que cada PR traz estão no ADR-005 (`docs/adr/005-processo-testes.md`).
+   Logo a seguir a abrir um PR, pede-se o review do CodeRabbit com `gh pr comment <nr> --body "@coderabbitai review"`: num repositório público com menos de 10 estrelas, ele não revê sozinho (decisão do dono, 2026-12-05). Nos PRs do Renovate, o dono pede-o à mão se quiser.
 5. Ao começar um ticket, passa para "Em curso"; ao abrir o PR, para "Em revisão". Só o utilizador aprova o merge.
    Estados possíveis: `Backlog`, `Pronto`, `Em curso`, `Em revisão`, `Feito`.
    ```sh
@@ -48,9 +49,10 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
   | `pnpm install` | Instala as dependências e liga os hooks de git (Lefthook). |
   | `pnpm lint` | ESLint em todo o monorepo, com as fronteiras entre pacotes e áreas (`eslint.config.mjs`). |
   | `pnpm format` / `pnpm format:check` | Prettier no código e na configuração (o Markdown fica de fora). |
-  | `pnpm typecheck` | `tsc --noEmit` em cada pacote. |
-  | `pnpm test` | Vitest em cada pacote. Só um: `pnpm --filter @bate-certo/<pacote> test`. |
+  | `pnpm typecheck` | `tsc --noEmit` em cada pacote e no `vitest.config.ts` da raiz. |
+  | `pnpm test` | Vitest da raiz (`vitest.config.ts`), com cada pacote como projeto. Só um pacote: `pnpm test --project @bate-certo/<pacote>` (com a configuração da raiz). |
+  | `pnpm test:cobertura` | Os testes com cobertura: resumo no terminal e `coverage/lcov.info`. Para ver as linhas alteradas como o CI: `pip install diff-cover==11.0.5`, `git fetch origin main` e `diff-cover coverage/lcov.info --compare-branch=origin/main`. |
   | `pnpm verificar:dados-reais` | Falha com um NIF ou IBAN de dígito de controlo válido. Os fictícios autorizados ficam em `scripts/dados-ficticios.txt`. |
 
-  O CI (`.github/workflows/ci.yml`) corre o lint, a formatação, os tipos e os testes em Linux e Windows, e ainda o check de dados reais e o `pnpm audit`.
+  O CI (`.github/workflows/ci.yml`) corre o lint, a formatação, os tipos e os testes em Linux e Windows, o check de dados reais, o `pnpm audit` e a cobertura: pelo menos 80% das linhas alteradas (ADR-005), com um comentário fixo no PR.
 - **Pacotes:** `apps/api`, `apps/web` e `packages/*` (ADR-001, secção 1), mais `scripts/` (ferramentas do repositório). Um pacote importa outro pelo nome (`@bate-certo/…`, declarado com `workspace:*`) e só pelo `src/index.ts`. O que cada um pode importar está no `eslint.config.mjs` e nos testes em `scripts/src/fronteiras.test.ts`.
