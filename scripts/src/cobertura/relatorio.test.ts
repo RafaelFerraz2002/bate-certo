@@ -54,6 +54,11 @@ describe('alteradasDoDiffCover', () => {
   it('sem JSON (o diff-cover não correu) não há valor', () => {
     expect(alteradasDoDiffCover(null)).toBeNull();
   });
+
+  it('um JSON noutro formato (outra versão do diff-cover) não rebenta', () => {
+    expect(alteradasDoDiffCover(JSON.stringify({ percent: 90 }))).toBeNull();
+    expect(alteradasDoDiffCover('não é JSON')).toBeNull();
+  });
 });
 
 describe('montarRelatorio', () => {
@@ -87,8 +92,10 @@ describe('montarRelatorio', () => {
     expect(texto).toContain('✅ **Linhas alteradas:** sem linhas de código que contem.');
   });
 
-  it('diz quando o diff-cover não chegou ao fim', () => {
+  it('diz quando os testes ou o diff-cover falharam', () => {
     const texto = montarRelatorio({ alteradas: null, global: null, minimo: 80 });
-    expect(texto).toContain('⚠️ **Linhas alteradas:** indisponível');
+    expect(texto).toContain(
+      '⚠️ **Linhas alteradas:** indisponível (os testes ou o diff-cover falharam; ver o log do job).',
+    );
   });
 });

@@ -48,9 +48,9 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
   | `pnpm install` | Instala as dependências e liga os hooks de git (Lefthook). |
   | `pnpm lint` | ESLint em todo o monorepo, com as fronteiras entre pacotes e áreas (`eslint.config.mjs`). |
   | `pnpm format` / `pnpm format:check` | Prettier no código e na configuração (o Markdown fica de fora). |
-  | `pnpm typecheck` | `tsc --noEmit` em cada pacote. |
-  | `pnpm test` | Vitest da raiz (`vitest.config.ts`), com cada pacote como projeto. Só um: `pnpm --filter @bate-certo/<pacote> test`. |
-  | `pnpm test:cobertura` | Os testes com cobertura: resumo no terminal e `coverage/lcov.info`. Para ver as linhas alteradas como o CI: `pip install diff-cover` e `diff-cover coverage/lcov.info --compare-branch=origin/main`. |
+  | `pnpm typecheck` | `tsc --noEmit` em cada pacote e no `vitest.config.ts` da raiz. |
+  | `pnpm test` | Vitest da raiz (`vitest.config.ts`), com cada pacote como projeto. Só um pacote: `pnpm test --project @bate-certo/<pacote>` (com a configuração da raiz). |
+  | `pnpm test:cobertura` | Os testes com cobertura: resumo no terminal e `coverage/lcov.info`. Para ver as linhas alteradas como o CI: `pip install diff-cover==11.0.5`, `git fetch origin main` e `diff-cover coverage/lcov.info --compare-branch=origin/main`. |
   | `pnpm verificar:dados-reais` | Falha com um NIF ou IBAN de dígito de controlo válido. Os fictícios autorizados ficam em `scripts/dados-ficticios.txt`. |
 
   O CI (`.github/workflows/ci.yml`) corre o lint, a formatação, os tipos e os testes em Linux e Windows, o check de dados reais, o `pnpm audit` e a cobertura: pelo menos 80% das linhas alteradas (ADR-005), com um comentário fixo no PR.

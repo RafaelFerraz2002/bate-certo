@@ -66,6 +66,9 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
+    env:
+      # ADR-005, secção 6: mínimo das linhas alteradas, usado pelo diff-cover e pelo relatório.
+      COBERTURA_MINIMA: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,12 +83,12 @@ jobs:
       - run: pip install diff-cover==11.0.5
       # Mínimo de 80% nas linhas alteradas (ADR-005, secção 6). Um PR sem linhas de código passa.
       - name: Linhas alteradas (mínimo 80%)
-        run: diff-cover coverage/lcov.info --compare-branch=origin/main --fail-under=80 --format json:coverage/diff-cover.json
+        run: diff-cover coverage/lcov.info --compare-branch=origin/main --fail-under=$COBERTURA_MINIMA --format json:coverage/diff-cover.json
       # O relatório escreve-se e publica-se mesmo quando o mínimo falha.
       - name: Relatório
         if: ${{ !cancelled() }}
         run: |
-          node scripts/src/cobertura/relatorio-cli.ts --lcov coverage/lcov.info --diff-cover coverage/diff-cover.json --saida coverage/relatorio.md
+          node scripts/src/cobertura/relatorio-cli.ts --lcov coverage/lcov.info --diff-cover coverage/diff-cover.json --minimo "$COBERTURA_MINIMA" --saida coverage/relatorio.md
           cat coverage/relatorio.md >> "$GITHUB_STEP_SUMMARY"
       # PRs de forks têm o token só de leitura: o comentário fica de fora.
       - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
