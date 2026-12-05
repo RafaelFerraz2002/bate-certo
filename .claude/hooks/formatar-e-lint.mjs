@@ -1,0 +1,68 @@
+// Hook PostToolUse do Claude Code (#26): depois de cada Write/Edit num ficheiro do repositório,
+// formata-o com o Prettier e corrige-o com o ESLint. Se ficarem erros do lint, devolve-os ao
+// Claude (código 2), que os corrige logo, em vez de só no CI. Nunca bloqueia por falta de
+// dependências: sem node_modules, não faz nada.
+
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, extname, relative, resolve } from 'node:path';
+
+const raiz = resolve(import.meta.dirname, '../..');
+const FORMATAR = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.json', '.yml', '.yaml']);
+const LINT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs']);
+
+function ficheiroEditado() {
+  try {
+    const pedido = JSON.parse(readFileSync(0, 'utf8'));
+    return pedido?.tool_input?.file_path ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** O executável de um pacote instalado, pelo campo `bin` do seu package.json. */
+function binario(pacote) {
+  try {
+    const manifesto = createRequire(resolve(raiz, 'package.json')).resolve(`${pacote}/package.json`);
+    const { bin } = JSON.parse(readFileSync(manifesto, 'utf8'));
+    return resolve(dirname(manifesto), typeof bin === 'string' ? bin : bin[pacote]);
+  } catch {
+    return null;
+  }
+}
+
+const ficheiro = ficheiroEditado();
+const relativo = ficheiro ? relative(raiz, resolve(ficheiro)) : '';
+const extensao = extname(relativo);
+// Fora do repositório, em node_modules ou de um tipo que não interessa: nada a fazer.
+if (!ficheiro || relativo.startsWith('..') || relativo.includes('node_modules') || !FORMATAR.has(extensao)) {
+  process.exit(0);
+}
+
+const prettier = binario('prettier');
+if (prettier) {
+  try {
+    execFileSync(process.execPath, [prettier, '--write', '--ignore-unknown', '--log-level', 'warn', relativo], {
+      cwd: raiz,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+  } catch {
+    // Um ficheiro que o Prettier não consegue ler tem um erro de sintaxe: o ESLint ou o tsc dizem qual.
+  }
+}
+
+const eslint = LINT.has(extensao) ? binario('eslint') : null;
+if (eslint) {
+  try {
+    execFileSync(process.execPath, [eslint, '--fix', '--no-warn-ignored', relativo], {
+      cwd: raiz,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (erro) {
+    const saida = `${erro.stdout ?? ''}${erro.stderr ?? ''}`.trim();
+    process.stderr.write(`O ESLint encontrou problemas em ${relativo}; corrige-os:\n${saida}\n`);
+    process.exit(2);
+  }
+}
