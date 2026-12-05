@@ -55,6 +55,8 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
   | `pnpm test:cobertura` | Os testes com cobertura: resumo no terminal e `coverage/lcov.info`. Para ver as linhas alteradas como o CI: `pip install diff-cover==11.0.5`, `git fetch origin main` e `diff-cover coverage/lcov.info --compare-branch=origin/main`. |
   | `pnpm verificar:dados-reais` | Falha com um NIF ou IBAN de dígito de controlo válido. Os fictícios autorizados ficam em `scripts/dados-ficticios.txt`. |
 
+  Depois de cada edição feita pelo Claude Code, um hook (`.claude/hooks/formatar-e-lint.mjs`, ligado em `.claude/settings.json`) formata o ficheiro e corre o ESLint; os erros voltam logo ao Claude. Para a documentação atual das bibliotecas, o Claude usa o MCP **context7** (configurado no utilizador, fora do repositório), sem dados de clientes nas perguntas.
+
   O CI (`.github/workflows/ci.yml`) corre o lint, a formatação, os tipos e os testes em Linux e Windows, o check de dados reais, o `pnpm audit` e a cobertura: pelo menos 80% das linhas alteradas (ADR-005), com um comentário fixo no PR.
 - **Código portado da app Gabinete** (a app interna do gabinete, `docs/origem-app-gabinete.md`): a regra da app porta-se como está, como provisória (⚠️), menos os erros encontrados, o que contraria o modelo de domínio e o que contraria o ADR-004. **Regista-se sempre a origem:**
   - no ticket, na secção `## Origem` (ficheiros e funções da app, versão);
