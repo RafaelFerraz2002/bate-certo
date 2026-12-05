@@ -29,7 +29,8 @@ Se faltar alguma coisa que mude o que se constrói, pergunta ao dono. O resto de
    - **Requisitos:** IDs da base Requisitos do Notion (`CB-`, `CT-`, `EF-`, `GL-`), ou `—`.
    - **Decisões:** o que já está decidido, com a origem (ADR, regra R do modelo de domínio, conversa com o dono e a data), e o que fica em aberto, marcado com ❓.
    - **Critérios de aceitação:** caixas `- [ ]` verificáveis, incluindo os testes que o ADR-005 (secção 6) exige para o tipo de mudança.
-   - **Notas:** `Épico: #NN` e as dependências (`Depende de #NN`).
+   - **Origem:** só se o ticket portar lógica da app Gabinete (ficheiros, funções, versão, o que muda, regras provisórias). Ver `CLAUDE.md`, Convenções.
+   - **Notas:** `Épico: #NN` e as dependências (`Depende de #NN`, uma por número: o loop lê-as).
    - **Nunca dados reais** de clientes do gabinete: só fictícios ou da empresa de demonstração.
 3. **Criar:**
    ```sh
@@ -37,6 +38,7 @@ Se faltar alguma coisa que mude o que se constrói, pergunta ao dono. O resto de
      --label <feature|bug|chore|docs|spike> --label mod:<módulo> --milestone "<milestone>"
    ```
    Não pôr labels `estado:*`: um workflow copia-as do Status do Project.
+   Acrescentar `--label origem:gabinete` se portar lógica da app Gabinete, e `--label loop` se o ticket puder ser feito pelo loop até ao PR (sem ❓ que travem o código).
 4. **Project e Status:**
    ```sh
    gh project item-add 4 --owner RafaelFerraz2002 --url <url-do-issue>

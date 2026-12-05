@@ -28,7 +28,8 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
 7. **Nunca** fazer push direto para `main`, force push, nem merge sem pedido explícito.
    Num clone novo: `brew install gitleaks && pnpm install` (o `pnpm install` liga os hooks do `lefthook.yml`: antes de cada commit, o gitleaks procura segredos e o Prettier e o ESLint corrigem os ficheiros em stage).
 8. Uma funcionalidade só está "Feita" quando a sua página do **Manual da app** no Notion estiver escrita.
-9. **A seguir:** o milestone da fase (`.claude/projeto.md`) tem sempre 2–3 tickets abertos com a etiqueta `a-seguir`: os que fazem mais sentido fazer a seguir, pelas dependências, pelo que desbloqueiam e pela prioridade. Ao fechar um ticket, ou quando a fase muda, revê-os: tira a etiqueta aos que deixaram de ser os próximos, põe-na nos novos com um comentário curto a dizer porquê, e diz ao dono o que mudou (ele pode trocar). O painel do Notion mostra-os.
+9. **Loop:** os tickets com a etiqueta `loop` (sem ❓ que travem o código) podem ser feitos até ao PR pelo loop, com `/loop /ticket-em-loop` numa sessão própria (`.claude/skills/ticket-em-loop/SKILL.md`). O loop nunca faz merge; quando precisa de uma decisão, comenta no ticket e põe a etiqueta `dono`.
+10. **A seguir:** o milestone da fase (`.claude/projeto.md`) tem sempre 2–3 tickets abertos com a etiqueta `a-seguir`: os que fazem mais sentido fazer a seguir, pelas dependências, pelo que desbloqueiam e pela prioridade. Ao fechar um ticket, ou quando a fase muda, revê-os: tira a etiqueta aos que deixaram de ser os próximos, põe-na nos novos com um comentário curto a dizer porquê, e diz ao dono o que mudou (ele pode trocar). O painel do Notion mostra-os.
 
 ## Regras que não se quebram
 
@@ -55,4 +56,11 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
   | `pnpm verificar:dados-reais` | Falha com um NIF ou IBAN de dígito de controlo válido. Os fictícios autorizados ficam em `scripts/dados-ficticios.txt`. |
 
   O CI (`.github/workflows/ci.yml`) corre o lint, a formatação, os tipos e os testes em Linux e Windows, o check de dados reais, o `pnpm audit` e a cobertura: pelo menos 80% das linhas alteradas (ADR-005), com um comentário fixo no PR.
+- **Código portado da app Gabinete** (a app interna do gabinete, `docs/origem-app-gabinete.md`): a regra da app porta-se como está, como provisória (⚠️), menos os erros encontrados, o que contraria o modelo de domínio e o que contraria o ADR-004. **Regista-se sempre a origem:**
+  - no ticket, na secção `## Origem` (ficheiros e funções da app, versão);
+  - no código, num comentário no topo do ficheiro: `// Portado da app Gabinete 1.10.30: app/parser.js (parseNum). Mudanças: …`;
+  - numa linha em `docs/origem-app-gabinete.md`;
+  - no `docs/modelo-dominio.md`, se a regra for de negócio (marcada ⚠️ e com a origem).
+
+  O inventário e o código da app (só código, sem dados) estão fora do repositório, nas pastas privadas `../inventario-gabinete-1.10.30/` e `../app-gabinete-1.10.30/`. Os testes da app podem ter dados reais escritos à mão: nunca se copiam.
 - **Pacotes:** `apps/api`, `apps/web` e `packages/*` (ADR-001, secção 1), mais `scripts/` (ferramentas do repositório). Um pacote importa outro pelo nome (`@bate-certo/…`, declarado com `workspace:*`) e só pelo `src/index.ts`. O que cada um pode importar está no `eslint.config.mjs` e nos testes em `scripts/src/fronteiras.test.ts`.
