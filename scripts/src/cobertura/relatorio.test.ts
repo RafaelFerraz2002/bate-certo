@@ -83,6 +83,15 @@ describe('montarRelatorio', () => {
     expect(texto).not.toContain('Global');
   });
 
+  it('nunca arredonda para cima até ao mínimo: 79,96% mostra-se 79,9%', () => {
+    const texto = montarRelatorio({
+      alteradas: { percentagem: 79.96, linhas: 2500 },
+      global: null,
+      minimo: 80,
+    });
+    expect(texto).toContain('❌ **Linhas alteradas:** 79,9% (2500 linhas; mínimo 80%)');
+  });
+
   it('um PR sem linhas de código que contem passa', () => {
     const texto = montarRelatorio({
       alteradas: { percentagem: 100, linhas: 0 },

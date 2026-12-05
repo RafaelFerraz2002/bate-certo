@@ -45,8 +45,10 @@ export function alteradasDoDiffCover(json: string | null): Alteradas | null {
   return { percentagem, linhas };
 }
 
+/** Uma casa decimal, sempre arredondada para baixo: 79,96% nunca aparece como 80,0%. */
 function formatarPercentagem(valor: number): string {
-  return `${valor.toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
+  const truncado = Math.floor(valor * 10) / 10;
+  return `${truncado.toLocaleString('pt-PT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
 
 function linhaAlteradas({ alteradas, minimo }: DadosRelatorio): string {
