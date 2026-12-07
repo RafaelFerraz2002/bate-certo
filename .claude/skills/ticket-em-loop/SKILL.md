@@ -14,6 +14,7 @@ Esta sessão corre na cópia `bate-certo-loop`, nunca na cópia onde o dono trab
 ## O que nunca se faz
 
 - Merge, aprovar PRs, push para o `main`, force push, saltar os hooks do git, mudar o ruleset ou as definições do repositório. (Os guardas em `~/.claude/hooks` recusam-no; não procures outro caminho.)
+- Escrever no Primavera, no Portal das Finanças ou em qualquer serviço do gabinete.
 - Acrescentar números às listas de fictícios (`scripts/dados-ficticios.txt` e a do hook). Se um ticket precisar, comenta e põe `dono`.
 - Mudar ADRs com `Estado: Aceite`, o CI, o `vitest.config.ts`, o `eslint.config.mjs`, o `lefthook.yml` ou resultados esperados de testes para ficar verde. Se o ticket não pedir essa mudança pelo nome, para e põe `dono`.
 - Usar dados reais de clientes. A exceção das amostras no `CLAUDE.md` privado **não vale para o loop**. Da app Gabinete só se lê a cópia sem dados indicada no `CLAUDE.md` privado, e mesmo dela nunca se copiam nomes, descritivos ou valores: os testes usam dados inventados.
@@ -40,7 +41,7 @@ gh issue list -R RafaelFerraz2002/bate-certo --label loop --state open --json nu
   - sem sinal há mais de 3 horas **com** branch remoto: põe `dono` e comenta. **Nunca apagues um branch remoto sozinho**: o dono decide.
 
 ### 2. Primeiro, os PRs do loop que já existem
-Ignora os PRs com a etiqueta `dono`. Para os outros, até ao limite `paralelo` desta volta (os restantes ficam para as voltas seguintes), **um agente numa worktree por PR** (`isolation: "worktree"`, `gh pr checkout NN` dentro dela, `pnpm install --frozen-lockfile`). Encargo do agente, conforme o caso:
+Ignora os PRs com a etiqueta `dono` e os que **não precisam de nada**: CI verde, sem conversas por resolver do `coderabbitai[bot]` ou do dono, e sem conflito com o `main`. Para os que precisam, até ao limite `paralelo` desta volta (os restantes ficam para as voltas seguintes), **um agente numa worktree por PR** (`isolation: "worktree"`, `gh pr checkout NN` dentro dela, `pnpm install --frozen-lockfile`). Encargo do agente, conforme o caso:
 - **CI vermelho:** corrige com um teste que mostra a falha, corre o `verificar:` e faz push. As tentativas contam-se com etiquetas no PR (`loop:ci-1`, `loop:ci-2`, `loop:ci-3`): antes de tentar, acrescenta a seguinte. Com `loop:ci-3` e ainda vermelho, comenta o que falha e põe `dono`.
 - **Conversas por resolver:** só as do `coderabbitai[bot]` ou do dono. Verifica cada achado contra o código.
   - Válido: corrige e resolve a conversa.
@@ -57,13 +58,13 @@ Só se houver uma base verificada (passo 1) e menos de `teto` PRs do loop aberto
 - todas as dependências (`Depende de #NN` nas Notas) fechadas;
 - sem ❓ nas Decisões. O ❓ marca o que trava o código; ⚠️ marca o que é provisório ou fica por validar com o gabinete, e não trava.
 
-Ordem: milestone mais baixo, depois `a-seguir`, depois o que desbloqueia mais tickets (o caminho crítico), depois o número mais baixo. Passa cada um para `Em curso` **antes** de lançar o agente.
+Ordem: milestone mais baixo, depois `a-seguir`, depois o que desbloqueia mais tickets (o caminho crítico), depois o número mais baixo. Para cada um, **antes** de lançar o agente: publica no ticket (ou atualiza, se já existir de uma tentativa anterior) o comentário `<!-- loop-sinal -->` com "loop: lançado às HH:MM", e só depois passa o ticket para `Em curso`. Assim o ticket tem sempre uma hora de referência, mesmo que o agente falhe antes de começar.
 
 ### 4. Um agente por ticket
 Lança um agente por ticket, em paralelo, com `isolation: "worktree"` e `model: "opus"` (o campo `modelo` do `.claude/projeto.md` manda), com este encargo (preenche o número e o SHA da base verificada):
 
 > Fazes o ticket #NN do Bate Certo até ao PR, sozinho. Já estás numa worktree: não cries outra, não uses brainstorming nem finishing-a-development-branch — o ticket com a etiqueta `loop` é o desenho aprovado.
-> 1. **Ambiente e sinal:** `git fetch origin && git switch -c tipo/#NN-descricao <SHA da base verificada>`, depois `pnpm install --frozen-lockfile`. Publica no ticket um comentário que começa por `<!-- loop-sinal -->` com "loop: a trabalhar desde HH:MM" e atualiza-o (`gh api -X PATCH` ao comentário) e faz push do branch a cada passo grande: é assim que as outras voltas sabem que continuas a trabalhar.
+> 1. **Ambiente e sinal:** `git fetch origin && git switch -c tipo/#NN-descricao <SHA da base verificada>`, depois `pnpm install --frozen-lockfile`. Atualiza o comentário `<!-- loop-sinal -->` do ticket ("loop: a trabalhar, último sinal às HH:MM", com `gh api -X PATCH` ao comentário) e faz push do branch a cada passo grande: é assim que as outras voltas sabem que continuas a trabalhar.
 > 2. **Ler:** `CLAUDE.md` (e o privado, na pasta-mãe), os ADRs que o ticket cita, `docs/modelo-dominio.md` e o ticket (`gh issue view NN -R RafaelFerraz2002/bate-certo`). Se tiver a secção **Origem**, lê o inventário e a cópia sem dados da app Gabinete nos caminhos do `CLAUDE.md` privado. Nunca copies nomes, descritivos ou valores da app: os testes usam dados inventados (ou o gerador de dados fictícios, se o ticket o indicar). Só é "erro da app que não se porta" o que o ticket diz; qualquer outro desvio à app, para e pergunta (passo 6).
 > 3. **Fazer:** testes primeiro (superpowers:test-driven-development), dinheiro em `Cents`, origem registada como diz o `CLAUDE.md`. Para a API de uma biblioteca, consulta o context7 (sem dados de clientes nas perguntas).
 > 4. **Verificar:** corre o `verificar:` do `.claude/projeto.md` e a cobertura (`pnpm test:cobertura`) até estar tudo verde; depois `/simplify` e volta a verificar. Depois `/code-review` sobre o teu diff e corrige o que for Critical ou Important.
@@ -74,7 +75,7 @@ Lança um agente por ticket, em paralelo, com `isolation: "worktree"` e `model: 
 >    - regras ⚠️ novas a validar com o gabinete;
 >    - o que a `/code-review` encontrou e o que se corrigiu;
 >    - caminhos sensíveis tocados (`.github/`, `vitest.config.ts`, `eslint.config.mjs`, `lefthook.yml`, `.claude/`, `docs/adr/`) e porquê.
-> 6. **Se precisares de uma decisão** que o ticket, os ADRs e o modelo não dão, de um número válido nas listas de fictícios, ou se o ticket afinal não mudar nada no repositório: não inventes — comenta a pergunta no ticket, põe a etiqueta `dono`, passa-o para `Backlog`, apaga o branch remoto se o criaste, e para.
+> 6. **Se precisares de uma decisão** que o ticket, os ADRs e o modelo não dão, de um número válido nas listas de fictícios, ou se o ticket afinal não mudar nada no repositório: não inventes — comenta a pergunta no ticket, com o nome do teu branch remoto se já o publicaste (**não o apagues**: o trabalho fica para o dono decidir), põe a etiqueta `dono`, passa-o para `Backlog`, e para.
 > Nunca faças merge. Se um comando for recusado por um guarda, não procures outro caminho: para e diz porquê.
 
 ### 5. Fechar a volta
