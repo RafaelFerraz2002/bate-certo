@@ -41,6 +41,12 @@ describe('somar', () => {
     expect(somar([])).toBe(0);
   });
 
+  it('a ordem das parcelas não muda a soma, mesmo a passar pelo limite a meio (CodeRabbit)', () => {
+    const maximo = cents(Number.MAX_SAFE_INTEGER);
+    expect(somar([maximo, cents(1), cents(-1)])).toBe(Number.MAX_SAFE_INTEGER);
+    expect(somar([maximo, cents(-1), cents(1)])).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
   it('recusa uma soma que sai do limite exato', () => {
     expect(() => somar([cents(Number.MAX_SAFE_INTEGER), cents(1)])).toThrow(
       'A soma sai do limite exato',

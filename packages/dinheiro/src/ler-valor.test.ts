@@ -91,6 +91,13 @@ describe('sinais e símbolo do euro', () => {
     expect(valor(texto)).toBe(cents);
   });
 
+  it.each(['12€345', '1 €234,56', '12,€34'])(
+    'um € no meio do valor dá erro (CodeRabbit): %s',
+    (texto) => {
+      expect(erro(texto)).toBe('Não é um valor em euros (por exemplo, 1 234,56).');
+    },
+  );
+
   it('zero negativo é zero', () => {
     expect(Object.is(valor('-0,00'), 0)).toBe(true);
   });

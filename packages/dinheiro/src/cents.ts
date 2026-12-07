@@ -14,14 +14,14 @@ export function cents(valor: number): Cents {
   return (valor === 0 ? 0 : valor) as Cents;
 }
 
-/** Soma exata; falha se o total sair do limite exato dos inteiros. */
+/**
+ * Soma exata; falha se o total sair do limite exato dos inteiros. Soma em `bigint` e só verifica o
+ * total, para a ordem das parcelas não mudar o resultado (ADR-001).
+ */
 export function somar(valores: readonly Cents[]): Cents {
-  let total = 0;
-  for (const valor of valores) {
-    total += valor;
-    if (!Number.isSafeInteger(total)) {
-      throw new RangeError('A soma sai do limite exato dos inteiros.');
-    }
+  const total = valores.reduce((soma, valor) => soma + BigInt(valor), 0n);
+  if (total > BigInt(Number.MAX_SAFE_INTEGER) || total < BigInt(-Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError('A soma sai do limite exato dos inteiros.');
   }
-  return cents(total);
+  return cents(Number.parseInt(total.toString(), 10));
 }

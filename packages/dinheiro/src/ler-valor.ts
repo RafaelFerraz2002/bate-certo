@@ -39,7 +39,8 @@ export function lerValor(texto: string): ResultadoLeitura {
 }
 
 function ler(texto: string): Cents {
-  let resto = texto.replace(/€/g, ' ').replace(ESPACOS, ' ').trim();
+  // O € só pode estar antes ou depois do valor; no meio, o texto não é um valor.
+  let resto = texto.replace(ESPACOS, ' ').trim().replace(/^€\s*/, '').replace(/\s*€$/, '');
   if (resto === '') falha(ERROS.vazio);
   let negativo = false;
   const sinal = SINAL.exec(resto);
