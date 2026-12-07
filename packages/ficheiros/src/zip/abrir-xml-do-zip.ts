@@ -1,7 +1,8 @@
 // Portado da app Gabinete 1.10.30: app/ccengine.js (unzipFirstXml, findCentral) e
 // app/server/lib/saftauto.js (xmlDoZip). Mudanças: uma só implementação em vez de duas; devolve um
 // stream do XML, descomprimido aos bocados com o node:zlib, em vez do XML inteiro em memória; erros
-// em português, também quando o diretório central aponta para fora do ficheiro.
+// em português, também quando o diretório central aponta para fora do ficheiro, quando os dados
+// comprimidos estão danificados e quando o .xml está cifrado (a app não os distinguia).
 // ⚠️ Provisório: lê só o primeiro .xml (docs/origem-app-gabinete.md).
 
 import { Buffer } from 'node:buffer';
@@ -20,6 +21,8 @@ const TAMANHO_MAXIMO_COMENTARIO = 0xffff;
 
 const SEM_COMPRESSAO = 0;
 const DEFLATE = 8;
+/** Bit 0 das flags de uma entrada: os dados estão cifrados. */
+const CIFRADO = 0x01;
 
 /** Tamanho dos bocados em que sai um XML sem compressão. */
 const TAMANHO_BOCADO = 64 * 1024;
@@ -68,6 +71,11 @@ function primeiroXml(zip: Buffer): EntradaXml {
     const tamanhoNome = central.readUInt16LE(28);
     const nome = fatia(zip, posicao + TAMANHO_ENTRADA_CENTRAL, tamanhoNome).toString('utf8');
     if (/\.xml$/i.test(nome)) {
+      if (central.readUInt16LE(8) & CIFRADO) {
+        throw new Error(
+          `O ficheiro ${nome} está protegido com palavra-passe: os ZIPs cifrados não são suportados.`,
+        );
+      }
       return {
         nome,
         metodo: central.readUInt16LE(10),
@@ -102,10 +110,25 @@ function* emBocados(dados: Buffer): Generator<Buffer> {
 }
 
 /**
+ * Descomprime aos bocados, à medida que se lê. Um erro do zlib (dados danificados ou cortados) só
+ * aparece ao ler o stream, por isso troca-se aqui por um erro em português.
+ */
+async function* inflar(dados: Buffer, nome: string): AsyncGenerator<Buffer> {
+  const inflate = createInflateRaw();
+  inflate.end(dados);
+  try {
+    for await (const bocado of inflate) yield bocado as Buffer;
+  } catch (erro) {
+    throw new Error(`O ficheiro ${nome} dentro do ZIP está danificado.`, { cause: erro });
+  }
+}
+
+/**
  * Abre o primeiro `.xml` de um ZIP (sem compressão ou deflate) e devolve-o como stream de bytes, sem
  * os descodificar (a codificação é com o leitor do SAF-T). O ZIP fica todo em memória, porque o
  * diretório central está no fim; o XML descomprimido sai aos bocados (ADR-001, secção 5).
- * Sem ZIP64, ZIPs cifrados nem ZIPs com várias partes.
+ * Os erros de dados comprimidos danificados chegam pelo stream, ao ler. Sem ZIP64, ZIPs cifrados
+ * (recusados com um erro) nem ZIPs com várias partes.
  */
 export async function abrirXmlDoZip(
   zip: Uint8Array | AsyncIterable<Uint8Array>,
@@ -119,11 +142,8 @@ export async function abrirXmlDoZip(
 
   if (entrada.metodo === SEM_COMPRESSAO)
     return Readable.from(emBocados(dados), { objectMode: false });
-  if (entrada.metodo === DEFLATE) {
-    const xml = createInflateRaw();
-    xml.end(dados);
-    return xml;
-  }
+  if (entrada.metodo === DEFLATE)
+    return Readable.from(inflar(dados, entrada.nome), { objectMode: false });
   throw new Error(
     `O ficheiro ${entrada.nome} está comprimido com um método que não é suportado ` +
       `(${entrada.metodo}): só se aceitam ZIPs sem compressão ou com deflate.`,

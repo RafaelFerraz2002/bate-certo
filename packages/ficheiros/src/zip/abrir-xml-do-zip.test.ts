@@ -110,6 +110,24 @@ describe('abrirXmlDoZip', () => {
     }
   });
 
+  it('dá um erro em português, no stream, se os dados comprimidos estiverem danificados', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }]);
+    const inicioDosDados = 30 + 'saft.xml'.length;
+    zip.fill(0xff, inicioDosDados, inicioDosDados + 4);
+
+    await expect(lerXml(zip)).rejects.toThrow('O ficheiro saft.xml dentro do ZIP está danificado.');
+  });
+
+  it('dá um erro em português se o .xml estiver cifrado', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML, metodo: 0 }]);
+    const inicioDoDiretorio = zip.readUInt32LE(zip.length - 6);
+    zip.writeUInt16LE(0x01, inicioDoDiretorio + 8);
+
+    await expect(abrirXmlDoZip(zip)).rejects.toThrow(
+      'O ficheiro saft.xml está protegido com palavra-passe: os ZIPs cifrados não são suportados.',
+    );
+  });
+
   it('dá um erro em português se o método de compressão não for suportado', async () => {
     const zip = criarZip([{ nome: 'saft.xml', conteudo: XML, metodo: 12 }]);
 
