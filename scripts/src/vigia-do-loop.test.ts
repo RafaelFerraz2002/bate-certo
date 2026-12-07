@@ -9,29 +9,49 @@ import { alarmesDoLoop, executarVigia, type Obter } from './vigia-do-loop.ts';
 const AGORA = new Date('2026-12-08T12:00:00Z');
 const minutosAntes = (m: number) => new Date(AGORA.getTime() - m * 60_000).toISOString();
 const painel = (minutos: number, texto = '<!-- painel-loop -->\n| Última volta | … |') => ({
+  numero: 100,
   atualizadoEm: minutosAntes(minutos),
   texto,
 });
-const CI_VERDE = { estado: 'completed', conclusao: 'success' };
+const job = (nome: string, conclusao: string) => ({ nome, conclusao });
+const CI_VERDE = {
+  jobs: [job('Verificar (ubuntu-latest)', 'success'), job('Cobertura', 'success')],
+};
 
-describe('alarmesDoLoop', () => {
+describe('alarmesDoLoop: painel', () => {
   it('sem alarmes com o painel recente e o CI do main verde', () => {
     expect(alarmesDoLoop({ agora: AGORA, painel: painel(30), ciDoMain: CI_VERDE })).toEqual([]);
   });
 
-  it('o painel parado há mais de 90 minutos dá alarme, com os minutos', () => {
-    expect(alarmesDoLoop({ agora: AGORA, painel: painel(95), ciDoMain: CI_VERDE })).toEqual([
-      'O loop não atualiza o painel (#100) há 95 minutos (limite: 90). Vê a sessão bate-certo-loop no Mac.',
+  it('o painel parado há mais de 120 minutos dá alarme, com os minutos e o número da issue', () => {
+    expect(alarmesDoLoop({ agora: AGORA, painel: painel(125), ciDoMain: CI_VERDE })).toEqual([
+      'O loop não atualiza o painel (#100) há 125 minutos (limite: 120). Vê a sessão bate-certo-loop no Mac.',
     ]);
   });
 
-  it('90 minutos certos ainda não dá alarme (a cadência mais lenta do loop é 60)', () => {
-    expect(alarmesDoLoop({ agora: AGORA, painel: painel(90), ciDoMain: CI_VERDE })).toEqual([]);
+  it('120 minutos certos ainda não dá alarme (volta de 60 minutos mais uma volta comprida)', () => {
+    expect(alarmesDoLoop({ agora: AGORA, painel: painel(120), ciDoMain: CI_VERDE })).toEqual([]);
   });
 
-  it('um loop parado de propósito não dá alarme', () => {
+  it('um loop parado de propósito (linha própria no painel) não dá alarme', () => {
     const parado = painel(600, '<!-- painel-loop -->\n**Loop parado de propósito:** sem trabalho.');
     expect(alarmesDoLoop({ agora: AGORA, painel: parado, ciDoMain: CI_VERDE })).toEqual([]);
+  });
+
+  it('a frase no meio de outra linha não cala o alarme', () => {
+    const texto = '<!-- painel-loop -->\n| Histórico | ontem: **Loop parado de propósito:** x |';
+    expect(alarmesDoLoop({ agora: AGORA, painel: painel(600, texto), ciDoMain: CI_VERDE })).toEqual(
+      [
+        'O loop não atualiza o painel (#100) há 600 minutos (limite: 120). Vê a sessão bate-certo-loop no Mac.',
+      ],
+    );
+  });
+
+  it('uma data do painel que não se lê dá alarme, em vez de passar por boa', () => {
+    const estranho = { numero: 100, atualizadoEm: 'ontem', texto: '<!-- painel-loop -->' };
+    expect(alarmesDoLoop({ agora: AGORA, painel: estranho, ciDoMain: CI_VERDE })).toEqual([
+      'Não consegui ler a data do painel do loop (#100): «ontem».',
+    ]);
   });
 
   it('sem painel dá alarme', () => {
@@ -39,30 +59,48 @@ describe('alarmesDoLoop', () => {
       'Não encontrei o painel do loop (issue com a etiqueta painel-do-loop e o comentário <!-- painel-loop -->).',
     ]);
   });
+});
 
-  it('o CI do main vermelho dá alarme; a correr ou sem execução, não', () => {
-    const vermelho = { estado: 'completed', conclusao: 'failure' };
-    expect(alarmesDoLoop({ agora: AGORA, painel: painel(5), ciDoMain: vermelho })).toEqual([
-      'O CI do main está vermelho: o loop não começa tickets novos até alguém o corrigir.',
-    ]);
-    const aCorrer = { estado: 'in_progress', conclusao: null };
-    expect(alarmesDoLoop({ agora: AGORA, painel: painel(5), ciDoMain: aCorrer })).toEqual([]);
+describe('alarmesDoLoop: CI do main', () => {
+  it.each(['failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'])(
+    'um job com %s dá alarme, com o nome do job',
+    (conclusao) => {
+      const ci = {
+        jobs: [job('Verificar (windows-latest)', conclusao), job('Cobertura', 'success')],
+      };
+      expect(alarmesDoLoop({ agora: AGORA, painel: painel(5), ciDoMain: ci })).toEqual([
+        'O CI do main está vermelho (Verificar (windows-latest)): o loop não começa tickets novos até alguém o corrigir.',
+      ]);
+    },
+  );
+
+  it('o job Dependências vermelho não dá alarme (um aviso de segurança novo não trava o loop)', () => {
+    const ci = { jobs: [job('Dependências', 'failure'), job('Cobertura', 'success')] };
+    expect(alarmesDoLoop({ agora: AGORA, painel: painel(5), ciDoMain: ci })).toEqual([]);
+  });
+
+  it('jobs saltados ou neutros não dão alarme; sem execução concluída, também não', () => {
+    const ci = { jobs: [job('A', 'skipped'), job('B', 'neutral')] };
+    expect(alarmesDoLoop({ agora: AGORA, painel: painel(5), ciDoMain: ci })).toEqual([]);
     expect(alarmesDoLoop({ agora: AGORA, painel: painel(5), ciDoMain: null })).toEqual([]);
   });
 });
 
 describe('executarVigia', () => {
-  const respostas = (painelAtualizado: string, conclusao: string): Obter => {
+  const respostas = (painelAtualizado: string, conclusaoDoJob: string): Obter => {
     return (caminho) => {
-      if (caminho.startsWith('issues?')) return Promise.resolve([{ number: 100 }]);
-      if (caminho.startsWith('issues/100/comments')) {
+      if (caminho.startsWith('issues?')) return Promise.resolve([{ number: 123 }]);
+      if (caminho.startsWith('issues/123/comments')) {
         return Promise.resolve([
           { body: 'outro comentário', updated_at: painelAtualizado },
           { body: '<!-- painel-loop -->\n| x |', updated_at: painelAtualizado },
         ]);
       }
       if (caminho.startsWith('actions/workflows/ci.yml/runs')) {
-        return Promise.resolve({ workflow_runs: [{ status: 'completed', conclusion: conclusao }] });
+        return Promise.resolve({ workflow_runs: [{ id: 7 }] });
+      }
+      if (caminho.startsWith('actions/runs/7/jobs')) {
+        return Promise.resolve({ jobs: [{ name: 'Cobertura', conclusion: conclusaoDoJob }] });
       }
       return Promise.reject(new Error(`caminho inesperado: ${caminho}`));
     };
@@ -74,18 +112,34 @@ describe('executarVigia', () => {
       linhas.push(t),
     );
     expect(codigo).toBe(0);
-    expect(linhas).toEqual(['Loop bem: painel atualizado há 10 minutos, CI do main sem falhas.']);
+    expect(linhas).toEqual([
+      'Loop bem: painel (#123) atualizado há 10 minutos, CI do main sem falhas.',
+    ]);
   });
 
-  it('devolve 1 e escreve cada alarme', async () => {
+  it('devolve 1 e escreve cada alarme, com o número real da issue', async () => {
     const linhas: string[] = [];
     const codigo = await executarVigia(respostas(minutosAntes(200), 'failure'), AGORA, (t) =>
       linhas.push(t),
     );
     expect(codigo).toBe(1);
     expect(linhas).toHaveLength(2);
-    expect(linhas[0]).toContain('há 200 minutos');
-    expect(linhas[1]).toContain('CI do main está vermelho');
+    expect(linhas[0]).toContain('(#123) há 200 minutos');
+    expect(linhas[1]).toContain('CI do main está vermelho (Cobertura)');
+  });
+
+  it('parado de propósito: diz isso, não a idade do painel', async () => {
+    const obter: Obter = (caminho) => {
+      if (caminho.startsWith('issues?')) return Promise.resolve([{ number: 100 }]);
+      if (caminho.startsWith('issues/100/comments')) {
+        const texto = '<!-- painel-loop -->\n**Loop parado de propósito:** sem trabalho.';
+        return Promise.resolve([{ body: texto, updated_at: minutosAntes(600) }]);
+      }
+      return Promise.resolve({ workflow_runs: [] });
+    };
+    const linhas: string[] = [];
+    expect(await executarVigia(obter, AGORA, (t) => linhas.push(t))).toBe(0);
+    expect(linhas).toEqual(['Loop parado de propósito (painel #100); CI do main sem falhas.']);
   });
 
   it('sem a issue do painel, devolve 1', async () => {
