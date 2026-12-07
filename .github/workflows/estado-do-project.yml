@@ -2,9 +2,16 @@ name: Estado do Project
 
 # Copia o estado de cada issue no GitHub Project para uma etiqueta estado:* (o Project manda; as
 # etiquetas não se editam à mão). Serve para o painel na nuvem, que não consegue ler o Project.
+# O agendamento de hora a hora do GitHub falha muito em repositórios com pouca atividade, por isso
+# corre também com a atividade do repositório e antes do painel das 07:00.
 on:
   schedule:
     - cron: '17 * * * *'
+    - cron: '40 6 * * *'
+  push:
+    branches: [main]
+  issues:
+    types: [opened, closed, reopened]
   workflow_dispatch:
 
 permissions:
