@@ -6,7 +6,7 @@
 // worktrees do loop e na cópia bate-certo-loop, com as dependências de cada uma.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, relative, resolve } from 'node:path';
 
@@ -47,7 +47,18 @@ function binario(pacote) {
   }
 }
 
-const ficheiro = ficheiroEditado();
+// O caminho real: no macOS, /var é /private/var e as pastas não distinguem maiúsculas, e o git
+// devolve a forma canónica. Sem isto, o ficheiro parecia estar fora do repositório.
+function caminhoReal(caminho) {
+  try {
+    return realpathSync.native(resolve(caminho));
+  } catch {
+    return null;
+  }
+}
+
+const editado = ficheiroEditado();
+const ficheiro = editado ? caminhoReal(editado) : null;
 const raiz = ficheiro ? raizDoRepositorio(ficheiro) : null;
 if (!raiz) process.exit(0);
 const relativo = relative(raiz, resolve(ficheiro));
