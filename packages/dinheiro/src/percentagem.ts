@@ -16,8 +16,11 @@ const TAXA = /^\d+(?:[.,]\d+)?$/;
 /** `taxa` em percentagem, como texto («23», «1,5»): valor × taxa / 100, arredondado ao cêntimo. */
 export function percentagem(valor: Cents, taxa: string): Cents {
   if (!TAXA.test(taxa)) throw new RangeError(`Taxa inválida: «${taxa}».`);
-  const resultado = new Decimal(valor)
-    .times(new Decimal(taxa.replace(',', '.')))
+  // Precisão que chega para o produto exato (o decimal.js arredonda cada operação a 20 algarismos
+  // por omissão): só se arredonda uma vez, ao cêntimo.
+  const Exato = Decimal.clone({ precision: valor.toString().length + taxa.length + 3 });
+  const resultado = new Exato(valor)
+    .times(new Exato(taxa.replace(',', '.')))
     .dividedBy(100)
     .toDecimalPlaces(0, ARREDONDAMENTO);
   return cents(resultado.toNumber());

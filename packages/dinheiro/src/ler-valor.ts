@@ -97,7 +97,8 @@ function partir(
 
 /** Confirma os grupos de milhares (o primeiro com 1 a 3 algarismos, os outros com 3) e junta-os. */
 function juntarMilhares(inteiros: string): string {
-  const grupos = inteiros.trim().split(' ');
+  // Sem trim: um grupo vazio («12..» → «12  ») tem de chegar aqui e dar erro.
+  const grupos = inteiros.split(' ');
   const [primeiro = '', ...outros] = grupos;
   if (primeiro === '') falha(ERROS.formato);
   if (outros.length > 0 && (primeiro.length > 3 || outros.some((g) => g.length !== 3))) {

@@ -62,6 +62,11 @@ describe('percentagem (decimal.js, ROUND_HALF_UP provisório)', () => {
     expect(percentagem(cents(valor), taxa)).toBe(esperado);
   });
 
+  it('não arredonda a meio da conta, mesmo com muitas casas na taxa (CodeRabbit CLI)', () => {
+    expect(percentagem(cents(1), '49.9999999999999999999')).toBe(0);
+    expect(percentagem(cents(1), '50')).toBe(1);
+  });
+
   it('aceita a taxa com vírgula', () => {
     expect(percentagem(cents(1000), '1,5')).toBe(15);
   });

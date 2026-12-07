@@ -63,6 +63,12 @@ describe('GL-10: separadores', () => {
   it('pontos de milhares têm de estar todos certos', () => {
     expect(erro('1.23.456')).toBe('Os milhares separam-se de 3 em 3 algarismos.');
   });
+
+  it('grupos de milhares vazios dão erro (CodeRabbit CLI)', () => {
+    expect(erro('12..')).toBe('Os milhares separam-se de 3 em 3 algarismos.');
+    expect(erro('1..234')).toBe('Os milhares separam-se de 3 em 3 algarismos.');
+    expect(erro('1.234..')).toBe('Os milhares separam-se de 3 em 3 algarismos.');
+  });
 });
 
 describe('sinais e símbolo do euro', () => {
