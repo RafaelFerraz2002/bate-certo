@@ -1,0 +1,128 @@
+import { Buffer } from 'node:buffer';
+import { readFileSync } from 'node:fs';
+import { Readable } from 'node:stream';
+import { buffer } from 'node:stream/consumers';
+import { describe, expect, it } from 'vitest';
+
+import { abrirXmlDoZip } from './abrir-xml-do-zip.ts';
+import { criarZip } from './zip-para-testes.ts';
+
+const XML =
+  '<?xml version="1.0" encoding="UTF-8"?>\n<AuditFile><Header>Empresa Fictícia</Header></AuditFile>\n';
+
+async function lerXml(zip: Uint8Array | AsyncIterable<Uint8Array>): Promise<string> {
+  return (await buffer(await abrirXmlDoZip(zip))).toString('utf8');
+}
+
+describe('abrirXmlDoZip', () => {
+  it('devolve o .xml comprimido com deflate', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }]);
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
+  it('devolve o .xml sem compressão', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML, metodo: 0 }]);
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
+  it('lê as entradas com descritor de dados, com deflate e sem compressão', async () => {
+    const comDeflate = criarZip([{ nome: 'saft.xml', conteudo: XML, descritor: true }]);
+    const semCompressao = criarZip([
+      { nome: 'saft.xml', conteudo: XML, metodo: 0, descritor: true },
+    ]);
+
+    expect(await lerXml(comDeflate)).toBe(XML);
+    expect(await lerXml(semCompressao)).toBe(XML);
+  });
+
+  it('lê o ZIP de um stream, aos bocados', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML, descritor: true }]);
+    const bocados = [zip.subarray(0, 7), zip.subarray(7, 50), zip.subarray(50)];
+
+    expect(await lerXml(Readable.from(bocados))).toBe(XML);
+  });
+
+  it('lê bytes que são só uma parte de um buffer maior', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }]);
+    const maior = Buffer.concat([Buffer.from('lixo antes'), zip, Buffer.from('lixo depois')]);
+    const parte = new Uint8Array(maior.buffer, maior.byteOffset + 10, zip.length);
+
+    expect(await lerXml(parte)).toBe(XML);
+  });
+
+  it('devolve o primeiro .xml do diretório central e ignora os outros ficheiros (⚠️ provisório)', async () => {
+    const zip = criarZip([
+      { nome: 'leia-me.txt', conteudo: 'não é o SAF-T' },
+      { nome: 'pasta/', conteudo: '', metodo: 0 },
+      { nome: 'pasta/SAFT.XML', conteudo: XML },
+      { nome: 'outro.xml', conteudo: '<outro/>' },
+    ]);
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
+  it('encontra o diretório central num ZIP com comentário no fim', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }], 'Comentário fictício do ZIP');
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
+  it('devolve o XML aos bocados, sem compressão e com deflate', async () => {
+    const grande = Buffer.alloc(1024 * 1024, 'a');
+    for (const metodo of [0, 8]) {
+      const zip = criarZip([{ nome: 'saft.xml', conteudo: grande, metodo }]);
+      const bocados: Buffer[] = [];
+      for await (const bocado of await abrirXmlDoZip(zip)) bocados.push(bocado as Buffer);
+
+      expect(bocados.length).toBeGreaterThan(1);
+      expect(Buffer.concat(bocados).equals(grande)).toBe(true);
+    }
+  });
+
+  it('dá um erro em português se o ZIP não tiver nenhum .xml', async () => {
+    const zip = criarZip([{ nome: 'saft.txt', conteudo: XML }]);
+
+    await expect(abrirXmlDoZip(zip)).rejects.toThrow('O ZIP não tem nenhum ficheiro .xml.');
+  });
+
+  it('dá um erro em português se o ficheiro não for um ZIP', async () => {
+    await expect(abrirXmlDoZip(Buffer.from(XML))).rejects.toThrow(
+      'O ficheiro não é um ZIP válido.',
+    );
+    await expect(abrirXmlDoZip(Buffer.alloc(0))).rejects.toThrow('O ficheiro não é um ZIP válido.');
+  });
+
+  it('dá um erro em português se o diretório central apontar para fora do ficheiro', async () => {
+    const semDiretorio = criarZip([{ nome: 'saft.xml', conteudo: XML }]);
+    semDiretorio.writeUInt32LE(semDiretorio.length, semDiretorio.length - 6);
+    const semCabecalho = criarZip([{ nome: 'saft.xml', conteudo: XML }]);
+    semCabecalho.writeUInt32LE(0, 0);
+    const dadosCortados = criarZip([{ nome: 'saft.xml', conteudo: XML, metodo: 0 }]);
+    const inicioDoDiretorio = dadosCortados.readUInt32LE(dadosCortados.length - 6);
+    dadosCortados.writeUInt32LE(0xffff, inicioDoDiretorio + 20);
+
+    for (const zip of [semDiretorio, semCabecalho, dadosCortados]) {
+      await expect(abrirXmlDoZip(zip)).rejects.toThrow('O ficheiro não é um ZIP válido.');
+    }
+  });
+
+  it('dá um erro em português se o método de compressão não for suportado', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML, metodo: 12 }]);
+
+    await expect(abrirXmlDoZip(zip)).rejects.toThrow(
+      'O ficheiro saft.xml está comprimido com um método que não é suportado (12): só se ' +
+        'aceitam ZIPs sem compressão ou com deflate.',
+    );
+  });
+
+  it('ficheiro de referência: o XML que sai do ZIP é igual, byte a byte, ao esperado', async () => {
+    const zip = readFileSync(new URL('referencia/saft-ficticio.zip', import.meta.url));
+    const esperado = readFileSync(new URL('referencia/saft-ficticio.xml', import.meta.url));
+
+    const xml = await buffer(await abrirXmlDoZip(zip));
+
+    expect(xml.equals(esperado)).toBe(true);
+  });
+});
