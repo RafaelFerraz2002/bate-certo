@@ -2,13 +2,28 @@
 // formata-o com o Prettier e corrige-o com o ESLint. Se ficarem erros do lint, devolve-os ao
 // Claude (código 2), que os corrige logo, em vez de só no CI. Nunca bloqueia por falta de
 // dependências: sem node_modules, não faz nada.
+// A raiz é a do repositório do ficheiro editado (git), e não a do hook: assim funciona também nas
+// worktrees do loop e na cópia bate-certo-loop, com as dependências de cada uma.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, relative, resolve } from 'node:path';
 
-const raiz = resolve(import.meta.dirname, '../..');
+function raizDoRepositorio(ficheiro) {
+  try {
+    const pasta = dirname(resolve(ficheiro));
+    const raiz = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+      cwd: pasta,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    const { name } = JSON.parse(readFileSync(resolve(raiz, 'package.json'), 'utf8'));
+    return name === 'bate-certo' ? raiz : null;
+  } catch {
+    return null;
+  }
+}
 const FORMATAR = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.json', '.yml', '.yaml']);
 const LINT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs']);
 
@@ -33,10 +48,12 @@ function binario(pacote) {
 }
 
 const ficheiro = ficheiroEditado();
-const relativo = ficheiro ? relative(raiz, resolve(ficheiro)) : '';
+const raiz = ficheiro ? raizDoRepositorio(ficheiro) : null;
+if (!raiz) process.exit(0);
+const relativo = relative(raiz, resolve(ficheiro));
 const extensao = extname(relativo);
 // Fora do repositório, em node_modules ou de um tipo que não interessa: nada a fazer.
-if (!ficheiro || relativo.startsWith('..') || relativo.includes('node_modules') || !FORMATAR.has(extensao)) {
+if (relativo.startsWith('..') || relativo.includes('node_modules') || !FORMATAR.has(extensao)) {
   process.exit(0);
 }
 

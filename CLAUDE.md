@@ -28,7 +28,8 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
 7. **Nunca** fazer push direto para `main`, force push, nem merge sem pedido explícito.
    Num clone novo: `brew install gitleaks && pnpm install` (o `pnpm install` liga os hooks do `lefthook.yml`: antes de cada commit, o gitleaks procura segredos e o Prettier e o ESLint corrigem os ficheiros em stage).
 8. Uma funcionalidade só está "Feita" quando a sua página do **Manual da app** no Notion estiver escrita.
-9. **Loop:** os tickets com a etiqueta `loop` (sem ❓ que travem o código) podem ser feitos até ao PR pelo loop, com `/loop /ticket-em-loop` numa sessão própria (`.claude/skills/ticket-em-loop/SKILL.md`). O loop nunca faz merge; quando precisa de uma decisão, comenta no ticket e põe a etiqueta `dono`.
+9. **Loop:** os tickets com a etiqueta `loop` podem ser feitos até ao PR pelo loop, com `/loop /ticket-em-loop` numa sessão aberta na cópia `bate-certo-loop` (`.claude/skills/ticket-em-loop/SKILL.md`; limites no `.claude/projeto.md`). O loop nunca faz merge; quando precisa de uma decisão, comenta no ticket e põe a etiqueta `dono`. Cada PR do loop traz um comentário "Relatório para o dono".
+   Nos tickets, **❓ marca o que trava o código** (o loop salta-os) e **⚠️ marca o que é provisório** ou fica por validar com o gabinete (não trava).
 10. **A seguir:** o milestone da fase (`.claude/projeto.md`) tem sempre 2–3 tickets abertos com a etiqueta `a-seguir`: os que fazem mais sentido fazer a seguir, pelas dependências, pelo que desbloqueiam e pela prioridade. Ao fechar um ticket, ou quando a fase muda, revê-os: tira a etiqueta aos que deixaram de ser os próximos, põe-na nos novos com um comentário curto a dizer porquê, e diz ao dono o que mudou (ele pode trocar). O painel do Notion mostra-os.
 
 ## Regras que não se quebram

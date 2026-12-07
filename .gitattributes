@@ -1,3 +1,7 @@
 # Fim de linha LF em todos os sistemas: no checkout em Windows (CI e servidor), o Prettier e o
 # ESLint veriam CRLF e falhariam.
 * text=auto eol=lf
+
+# Registo da origem: cada PR do loop acrescenta linhas à tabela. Num conflito, o git junta as
+# linhas dos dois lados em vez de parar (os PRs em paralelo não se atropelam).
+docs/origem-app-gabinete.md merge=union
