@@ -5,5 +5,8 @@ coverage
 .env.*
 !.env.example
 
+# Cópias de trabalho dos agentes do loop (isolation: worktree).
+.claude/worktrees/
+
 # Ficheiros temporários criados pelos testes das fronteiras.
 *-do-teste.*

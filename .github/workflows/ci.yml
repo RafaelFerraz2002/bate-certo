@@ -6,6 +6,10 @@ name: CI
 on:
   pull_request:
     branches: [main]
+  # Também no main depois de cada merge: dois PRs verdes podem, juntos, partir o main. O loop
+  # confirma que o último CI do main está verde antes de começar tickets novos.
+  push:
+    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}

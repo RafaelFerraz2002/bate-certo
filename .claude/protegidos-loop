@@ -1,0 +1,18 @@
+# Ficheiros que o loop (cópia bate-certo-loop e as suas worktrees) não pode editar: são os portões
+# que dizem se o trabalho está bem feito. Lidos por ~/.claude/hooks/guarda-ficheiros.sh só dentro
+# da cópia do loop; nas sessões com o dono continuam editáveis. Um glob por linha.
+.github/**
+lefthook.yml
+vitest.config.ts
+eslint.config.mjs
+.coderabbit.yaml
+tsconfig.base.json
+tsconfig.json
+package.json
+pnpm-workspace.yaml
+.claude/**
+scripts/src/dados-reais.ts
+scripts/src/dados-reais-cli.ts
+scripts/src/cobertura/**
+scripts/src/fronteiras.test.ts
+docs/adr/**
