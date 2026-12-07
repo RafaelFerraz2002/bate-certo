@@ -72,11 +72,14 @@ function dataEfetiva(ano: number, mes: number, dia: number): DataCivil {
  * Lê uma data como o Primavera a escreve: `AAAA-MM-DD`, `DD-MM-AAAA` (com `-`, `/` ou `.`) ou, num
  * número, a série do Excel. Os meses 00 e 13 a 15 são os períodos especiais do Primavera ⚠️.
  *
- * Devolve `null` se o valor não tiver um formato de data (por exemplo, o cabeçalho de uma coluna) e
- * dá erro se o formato for de data mas a data não existir (por exemplo, `2031-02-30`).
+ * Devolve `null` se o valor não tiver um formato de data (por exemplo, o cabeçalho de uma coluna ou
+ * uma célula vazia) e dá erro se o formato for de data mas a data não existir (por exemplo,
+ * `2031-02-30`). Nos meses 00 e 13 a 15, como na app, o dia escrito não conta e não se verifica.
  */
 export function lerDataPrimavera(valor: string | number): DataPrimavera | null {
   if (typeof valor === 'number') return lerSerieExcel(valor);
+  // Uma célula de folha de cálculo pode chegar sem tipo (vazia, booleana): não é data, como na app.
+  if (typeof valor !== 'string') return null;
   const partes = partesDoTexto(valor);
   if (partes === null) return null;
   const [ano, mes, dia] = partes;

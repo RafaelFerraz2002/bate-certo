@@ -98,6 +98,11 @@ describe('lerDataPrimavera: o que não é data', () => {
     expect(lerDataPrimavera('2031-04-17T10:00')).toBeNull();
   });
 
+  it('devolve null numa célula sem texto nem número', () => {
+    expect(lerDataPrimavera(undefined as unknown as string)).toBeNull();
+    expect(lerDataPrimavera(true as unknown as string)).toBeNull();
+  });
+
   it('dá erro, em português, numa data impossível num formato reconhecido', () => {
     expect(() => lerDataPrimavera('2031-02-30')).toThrow(
       'Data impossível: 30/02/2031 (o mês só tem 28 dias).',

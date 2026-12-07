@@ -98,7 +98,8 @@ function dataDoNumero(numero: number): DataCivil {
 
 /**
  * Compara duas datas: negativo se `a` vem antes de `b`, zero se são o mesmo dia, positivo se vem
- * depois. Serve para `Array.prototype.sort`.
+ * depois. Serve para `Array.prototype.sort`. Para ser rápida a ordenar, não valida as datas: conta
+ * que foram criadas com `criarDataCivil`.
  */
 export function compararDatas(a: DataCivil, b: DataCivil): number {
   return a.ano - b.ano || a.mes - b.mes || a.dia - b.dia;
