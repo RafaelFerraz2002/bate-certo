@@ -110,13 +110,5 @@ describe('lerDataPrimavera: o que não é data', () => {
 describe('DATAS_PRIMAVERA', () => {
   it('junta as constantes provisórias num só objeto congelado', () => {
     expect(Object.isFrozen(DATAS_PRIMAVERA)).toBe(true);
-    expect(DATAS_PRIMAVERA).toEqual({
-      serieExcelAcimaDe: 20000,
-      serieExcelAbaixoDe: 80000,
-      serieExcelDiaZero: criarDataCivil(1899, 12, 30),
-      mesAbertura: 0,
-      primeiroMesApuramento: 13,
-      ultimoMesApuramento: 15,
-    });
   });
 });

@@ -22,9 +22,11 @@ function eBissexto(ano: number): boolean {
   return (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
 }
 
+const MESES_DE_30_DIAS: ReadonlySet<number> = new Set([4, 6, 9, 11]);
+
 function diasDoMes(ano: number, mes: number): number {
   if (mes === 2) return eBissexto(ano) ? 29 : 28;
-  return [4, 6, 9, 11].includes(mes) ? 30 : 31;
+  return MESES_DE_30_DIAS.has(mes) ? 30 : 31;
 }
 
 const doisAlgarismos = (n: number): string => String(n).padStart(2, '0');
@@ -124,7 +126,7 @@ export function diaSeguinte(data: DataCivil): DataCivil {
 }
 
 /** O último dia do mês de `data`. */
-export function fimDoMes(data: DataCivil): DataCivil {
-  validar(data.ano, data.mes, data.dia);
-  return criarDataCivil(data.ano, data.mes, diasDoMes(data.ano, data.mes));
+export function fimDoMes({ ano, mes, dia }: DataCivil): DataCivil {
+  validar(ano, mes, dia);
+  return Object.freeze({ ano, mes, dia: diasDoMes(ano, mes) });
 }
