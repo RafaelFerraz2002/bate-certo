@@ -33,7 +33,7 @@ etiqueta() {
 
 # O Project inteiro, página a página, direto pela GraphQL (o «gh project» tenta adivinhar o tipo de
 # dono e falha com tokens só de leitura). Se vier incompleto, para antes de mexer em etiquetas.
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # $login, $number e $endCursor são variáveis da GraphQL: ficam literais.
 q='query($login: String!, $number: Int!, $endCursor: String) {
   user(login: $login) { projectV2(number: $number) { items(first: 100, after: $endCursor) {
     totalCount
@@ -90,3 +90,16 @@ while IFS=$'\t' read -r nr atuais; do
   fi
 done < "$tmp/issues.tsv"
 echo "Issues mudados: $mudancas"
+
+# O token expira (validade de 1 ano): a 30 dias do fim, a execução fica vermelha e o painel avisa.
+# O GitHub diz a data no cabeçalho github-authentication-token-expiration; sem ele, não expira.
+expira=$(GH_TOKEN="$PROJECT_TOKEN" gh api -i user 2>/dev/null \
+  | awk -F': ' 'tolower($1) == "github-authentication-token-expiration" { sub(/\r$/, "", $2); print $2 }')
+if [ -n "$expira" ]; then
+  dias=$(jq -rn --arg d "$expira" '($d | sub(" UTC$"; "Z") | sub(" "; "T") | fromdateiso8601) - now | ./86400 | floor')
+  if [ "$dias" -lt 30 ]; then
+    echo "::error::O token PROJECT_SYNC_TOKEN expira daqui a $dias dias ($expira): cria um novo e guarda-o nos três repositórios."
+    exit 1
+  fi
+  echo "Token válido por mais $dias dias."
+fi
