@@ -49,13 +49,23 @@ function lerSerieExcel(serie: number): DataPrimavera | null {
   return Object.freeze({ data, periodo: data.mes });
 }
 
+/**
+ * Os algarismos de uma parte da data. As expressões regulares só deixam passar algarismos (nunca
+ * vazio), por isso `Number.parseInt` lê-os por inteiro.
+ */
+function algarismos(parte: string | undefined): number {
+  return Number.parseInt(parte ?? '', 10);
+}
+
 /** O ano, o mês e o dia como vêm escritos, ou `null` se o texto não tem um formato conhecido. */
 function partesDoTexto(texto: string): [ano: number, mes: number, dia: number] | null {
   const limpo = texto.trim();
   const iso = AAAA_MM_DD.exec(limpo);
-  if (iso) return [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  if (iso) return [algarismos(iso[1]), algarismos(iso[2]), algarismos(iso[3])];
   const portugues = DD_MM_AAAA.exec(limpo);
-  if (portugues) return [Number(portugues[3]), Number(portugues[2]), Number(portugues[1])];
+  if (portugues) {
+    return [algarismos(portugues[3]), algarismos(portugues[2]), algarismos(portugues[1])];
+  }
   return null;
 }
 
