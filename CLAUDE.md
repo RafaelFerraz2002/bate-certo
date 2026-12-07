@@ -14,7 +14,7 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
 
 1. Todo o trabalho nasce de um ticket. Se não houver ticket, cria-se um antes de começar, com a skill `/novo-ticket` (`.claude/skills/novo-ticket/SKILL.md`).
 2. Branch `tipo/#nr-descricao` (ex.: `feat/#42-importar-extrato`) a partir de `main`, atualizado.
-3. Tickets de arquitetura ou funcionalidades novas passam por brainstorming → desenho aprovado → plano, **antes** de escrever código.
+3. Tickets de arquitetura ou funcionalidades novas passam por brainstorming → desenho aprovado → plano, **antes** de escrever código. Um ticket com a etiqueta `loop` já traz o desenho aprovado no próprio corpo (Decisões e Critérios, sem ❓ por resolver): o loop faz-o sem brainstorming.
    Um ADR passa pelo agente `revisor-adr` (`.claude/agents/revisor-adr.md`) antes de se abrir o PR.
 4. PR para `main` com `Closes #nr` e título em Conventional Commits (`feat(bancaria): …`, `docs(adr): …`). Entra por **squash merge**. A descrição do PR tem só "O que muda" (e um resumo, se ajudar) e `Closes #nr`. Sem secção "Como rever", sem rodapé "Generated with Claude Code" e sem link da sessão. Os commits também não levam a linha `Claude-Session`.
    O review, a definição de pronto e os testes que cada PR traz estão no ADR-005 (`docs/adr/005-processo-testes.md`).
@@ -28,7 +28,7 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
 7. **Nunca** fazer push direto para `main`, force push, nem merge sem pedido explícito.
    Num clone novo: `brew install gitleaks && pnpm install` (o `pnpm install` liga os hooks do `lefthook.yml`: antes de cada commit, o gitleaks procura segredos e o Prettier e o ESLint corrigem os ficheiros em stage).
 8. Uma funcionalidade só está "Feita" quando a sua página do **Manual da app** no Notion estiver escrita.
-9. **Loop:** os tickets com a etiqueta `loop` podem ser feitos até ao PR pelo loop, com `/loop /ticket-em-loop` numa sessão aberta na cópia `bate-certo-loop` (`.claude/skills/ticket-em-loop/SKILL.md`; limites no `.claude/projeto.md`). O loop nunca faz merge; quando precisa de uma decisão, comenta no ticket e põe a etiqueta `dono`. Cada PR do loop traz um comentário "Relatório para o dono".
+9. **Loop:** os tickets com a etiqueta `loop` podem ser feitos até ao PR pelo loop, com `/loop /ticket-em-loop` numa sessão aberta na cópia `bate-certo-loop` (`.claude/skills/ticket-em-loop/SKILL.md`; limites no `.claude/projeto.md`). O loop nunca faz merge; quando precisa de uma decisão, comenta no ticket e põe a etiqueta `dono`. Cada PR do loop traz um comentário "Relatório para o dono". **O dono só faz merge de um PR do loop** com o CI verde, o review do CodeRabbit sobre o último commit, sem as etiquetas `dono` nem `sem-review`, e sem caminhos sensíveis tocados no relatório (ou com o motivo pedido pelo ticket).
    Nos tickets, **❓ marca o que trava o código** (o loop salta-os) e **⚠️ marca o que é provisório** ou fica por validar com o gabinete (não trava).
 10. **A seguir:** o milestone da fase (`.claude/projeto.md`) tem sempre 2–3 tickets abertos com a etiqueta `a-seguir`: os que fazem mais sentido fazer a seguir, pelas dependências, pelo que desbloqueiam e pela prioridade. Ao fechar um ticket, ou quando a fase muda, revê-os: tira a etiqueta aos que deixaram de ser os próximos, põe-na nos novos com um comentário curto a dizer porquê, e diz ao dono o que mudou (ele pode trocar). O painel do Notion mostra-os.
 

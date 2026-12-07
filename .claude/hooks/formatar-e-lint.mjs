@@ -58,15 +58,16 @@ function caminhoReal(caminho) {
 }
 
 const editado = ficheiroEditado();
-const ficheiro = editado ? caminhoReal(editado) : null;
+// Primeiro a extensão, que não custa nada: os .md e afins não lançam git nem leem ficheiros.
+if (!editado || !FORMATAR.has(extname(editado))) process.exit(0);
+const ficheiro = caminhoReal(editado);
 const raiz = ficheiro ? raizDoRepositorio(ficheiro) : null;
 if (!raiz) process.exit(0);
-const relativo = relative(raiz, resolve(ficheiro));
+const relativo = relative(raiz, ficheiro);
 const extensao = extname(relativo);
-// Fora do repositório, em node_modules ou de um tipo que não interessa: nada a fazer.
-if (relativo.startsWith('..') || relativo.includes('node_modules') || !FORMATAR.has(extensao)) {
-  process.exit(0);
-}
+// Dentro de node_modules: nada a fazer. (O ficheiro está sempre dentro da raiz: ela vem do git,
+// corrido na pasta do próprio ficheiro.)
+if (relativo.split(/[\\/]/).includes('node_modules')) process.exit(0);
 
 const prettier = binario('prettier');
 if (prettier) {

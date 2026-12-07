@@ -27,6 +27,9 @@ function repositorio(nome: string): string {
   return raiz;
 }
 
+// Lança node, git e Prettier: no Windows do CI pode passar dos 5 s por omissão.
+const LIMITE = 30_000;
+
 describe('hook de formatação', () => {
   let raizes: string[] = [];
   beforeEach(() => {
@@ -34,25 +37,33 @@ describe('hook de formatação', () => {
   });
   afterEach(() => raizes.forEach((raiz) => rmSync(raiz, { recursive: true, force: true })));
 
-  it('formata um ficheiro noutra cópia do Bate Certo (como uma worktree do loop)', () => {
-    const raiz = repositorio('bate-certo');
-    raizes.push(raiz);
-    const ficheiro = join(raiz, 'dados.json');
-    writeFileSync(ficheiro, '{"a":1,"b":[1,2]}');
+  it(
+    'formata um ficheiro noutra cópia do Bate Certo (como uma worktree do loop)',
+    () => {
+      const raiz = repositorio('bate-certo');
+      raizes.push(raiz);
+      const ficheiro = join(raiz, 'dados.json');
+      writeFileSync(ficheiro, '{"a":1,"b":[1,2]}');
 
-    correrHook(ficheiro);
+      correrHook(ficheiro);
 
-    expect(readFileSync(ficheiro, 'utf8')).toBe('{ "a": 1, "b": [1, 2] }\n');
-  });
+      expect(readFileSync(ficheiro, 'utf8')).toBe('{ "a": 1, "b": [1, 2] }\n');
+    },
+    LIMITE,
+  );
 
-  it('não mexe em ficheiros de outros projetos', () => {
-    const raiz = repositorio('outro-projeto');
-    raizes.push(raiz);
-    const ficheiro = join(raiz, 'dados.json');
-    writeFileSync(ficheiro, '{"a":1}');
+  it(
+    'não mexe em ficheiros de outros projetos',
+    () => {
+      const raiz = repositorio('outro-projeto');
+      raizes.push(raiz);
+      const ficheiro = join(raiz, 'dados.json');
+      writeFileSync(ficheiro, '{"a":1}');
 
-    correrHook(ficheiro);
+      correrHook(ficheiro);
 
-    expect(readFileSync(ficheiro, 'utf8')).toBe('{"a":1}');
-  });
+      expect(readFileSync(ficheiro, 'utf8')).toBe('{"a":1}');
+    },
+    LIMITE,
+  );
 });
