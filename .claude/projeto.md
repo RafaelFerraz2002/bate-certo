@@ -4,7 +4,7 @@ Lida pelo painel do progresso e pelos loops. Uma linha por campo; muda-a o dono.
 
 - fase: M1 Fundação (comigo: #48, #49, login) e M2 extratos bancários (lógica pura, no loop)
 - loop: `/loop /ticket-em-loop` numa sessão aberta na cópia `bate-certo-loop`; só tickets com a etiqueta `loop`; o merge é sempre do dono (`.claude/skills/ticket-em-loop/SKILL.md`)
-- teto: 3
+- teto: 6
 - paralelo: 1
 - modelo: opus
 - verificar: pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm verificar:dados-reais
