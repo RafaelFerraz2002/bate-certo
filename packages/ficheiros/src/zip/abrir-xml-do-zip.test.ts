@@ -102,8 +102,10 @@ describe('abrirXmlDoZip', () => {
     const dadosCortados = criarZip([{ nome: 'saft.xml', conteudo: XML, metodo: 0 }]);
     const inicioDoDiretorio = dadosCortados.readUInt32LE(dadosCortados.length - 6);
     dadosCortados.writeUInt32LE(0xffff, inicioDoDiretorio + 20);
+    const nomeCortado = criarZip([{ nome: 'saft.xml', conteudo: XML }]);
+    nomeCortado.writeUInt16LE(0xffff, nomeCortado.readUInt32LE(nomeCortado.length - 6) + 28);
 
-    for (const zip of [semDiretorio, semCabecalho, dadosCortados]) {
+    for (const zip of [semDiretorio, semCabecalho, dadosCortados, nomeCortado]) {
       await expect(abrirXmlDoZip(zip)).rejects.toThrow('O ficheiro não é um ZIP válido.');
     }
   });

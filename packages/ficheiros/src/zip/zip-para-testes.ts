@@ -6,6 +6,7 @@ import { crc32, deflateRawSync } from 'node:zlib';
 
 const DEFLATE = 8;
 const VERSAO = 20; // versão 2.0 do formato ZIP: deflate e descritor de dados
+const COM_DESCRITOR = 0x08; // bit 3 das flags
 
 export interface EntradaDeTeste {
   nome: string;
@@ -16,11 +17,20 @@ export interface EntradaDeTeste {
   descritor?: boolean;
 }
 
-function cabecalhoLocal(nome: Buffer, metodo: number, descritor: boolean, campos: Buffer): Buffer {
+/** O que o cabeçalho local e a entrada do diretório central repetem. */
+interface Comum {
+  nome: Buffer;
+  metodo: number;
+  descritor: boolean;
+  /** CRC-32, tamanho comprimido e tamanho original, pela ordem em que aparecem no formato. */
+  campos: Buffer;
+}
+
+function cabecalhoLocal({ nome, metodo, descritor, campos }: Comum): Buffer {
   const local = Buffer.alloc(30);
   local.writeUInt32LE(0x04034b50, 0);
   local.writeUInt16LE(VERSAO, 4);
-  local.writeUInt16LE(descritor ? 0x08 : 0, 6);
+  local.writeUInt16LE(descritor ? COM_DESCRITOR : 0, 6);
   local.writeUInt16LE(metodo, 8);
   // Com descritor, o CRC e os tamanhos ficam a zero no cabeçalho local.
   if (!descritor) campos.copy(local, 14);
@@ -28,18 +38,18 @@ function cabecalhoLocal(nome: Buffer, metodo: number, descritor: boolean, campos
   return Buffer.concat([local, nome]);
 }
 
-function entradaCentral(
-  nome: Buffer,
-  metodo: number,
-  descritor: boolean,
-  campos: Buffer,
-  posicao: number,
-): Buffer {
+function descritorDeDados({ campos }: Comum): Buffer {
+  const assinatura = Buffer.alloc(4);
+  assinatura.writeUInt32LE(0x08074b50, 0);
+  return Buffer.concat([assinatura, campos]);
+}
+
+function entradaCentral({ nome, metodo, descritor, campos }: Comum, posicao: number): Buffer {
   const central = Buffer.alloc(46);
   central.writeUInt32LE(0x02014b50, 0);
   central.writeUInt16LE(VERSAO, 4);
   central.writeUInt16LE(VERSAO, 6);
-  central.writeUInt16LE(descritor ? 0x08 : 0, 8);
+  central.writeUInt16LE(descritor ? COM_DESCRITOR : 0, 8);
   central.writeUInt16LE(metodo, 10);
   campos.copy(central, 16);
   central.writeUInt16LE(nome.length, 28);
@@ -54,24 +64,24 @@ export function criarZip(entradas: EntradaDeTeste[], comentario = ''): Buffer {
   let posicao = 0;
 
   for (const entrada of entradas) {
-    const nome = Buffer.from(entrada.nome, 'utf8');
     const original = Buffer.from(entrada.conteudo);
     const metodo = entrada.metodo ?? DEFLATE;
-    const descritor = entrada.descritor ?? false;
     const dados = metodo === DEFLATE ? deflateRawSync(original) : original;
-
-    // CRC-32, tamanho comprimido e tamanho original, pela ordem em que aparecem no formato.
     const campos = Buffer.alloc(12);
     campos.writeUInt32LE(crc32(original), 0);
     campos.writeUInt32LE(dados.length, 4);
     campos.writeUInt32LE(original.length, 8);
+    const comum: Comum = {
+      nome: Buffer.from(entrada.nome, 'utf8'),
+      metodo,
+      descritor: entrada.descritor ?? false,
+      campos,
+    };
 
-    const local = cabecalhoLocal(nome, metodo, descritor, campos);
-    const fimDosDados = descritor
-      ? Buffer.concat([Buffer.from([0x50, 0x4b, 0x07, 0x08]), campos])
-      : Buffer.alloc(0);
+    const local = cabecalhoLocal(comum);
+    const fimDosDados = comum.descritor ? descritorDeDados(comum) : Buffer.alloc(0);
     partes.push(local, dados, fimDosDados);
-    centrais.push(entradaCentral(nome, metodo, descritor, campos, posicao));
+    centrais.push(entradaCentral(comum, posicao));
     posicao += local.length + dados.length + fimDosDados.length;
   }
 

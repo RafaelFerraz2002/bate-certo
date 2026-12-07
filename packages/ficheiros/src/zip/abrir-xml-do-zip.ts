@@ -24,8 +24,6 @@ const DEFLATE = 8;
 /** Tamanho dos bocados em que sai um XML sem compressão. */
 const TAMANHO_BOCADO = 64 * 1024;
 
-const NAO_E_ZIP = 'O ficheiro não é um ZIP válido.';
-
 interface EntradaXml {
   nome: string;
   metodo: number;
@@ -34,45 +32,52 @@ interface EntradaXml {
 }
 
 function naoEZip(): never {
-  throw new Error(NAO_E_ZIP);
+  throw new Error('O ficheiro não é um ZIP válido.');
 }
 
-function ler32(zip: Buffer, posicao: number): number {
-  if (posicao < 0 || posicao + 4 > zip.length) naoEZip();
-  return zip.readUInt32LE(posicao);
+/** Uma parte do ZIP. Todas as leituras passam por aqui: se passar do fim, o ZIP não é válido. */
+function fatia(zip: Buffer, inicio: number, tamanho: number): Buffer {
+  if (inicio + tamanho > zip.length) naoEZip();
+  return zip.subarray(inicio, inicio + tamanho);
+}
+
+/** Uma estrutura de tamanho fixo, com a assinatura confirmada; os campos leem-se dela. */
+function estrutura(zip: Buffer, posicao: number, assinatura: number, tamanho: number): Buffer {
+  const vista = fatia(zip, posicao, tamanho);
+  if (vista.readUInt32LE(0) !== assinatura) naoEZip();
+  return vista;
 }
 
 /** O registo do fim do diretório central: procura-se de trás para a frente, por causa do comentário. */
-function fimDoDiretorio(zip: Buffer): number {
+function fimDoDiretorio(zip: Buffer): Buffer {
   const limite = Math.max(0, zip.length - TAMANHO_FIM_DO_DIRETORIO - TAMANHO_MAXIMO_COMENTARIO);
   for (let i = zip.length - TAMANHO_FIM_DO_DIRETORIO; i >= limite; i--) {
-    if (zip.readUInt32LE(i) === FIM_DO_DIRETORIO) return i;
+    if (zip.readUInt32LE(i) === FIM_DO_DIRETORIO) return fatia(zip, i, TAMANHO_FIM_DO_DIRETORIO);
   }
-  return naoEZip();
+  naoEZip();
 }
 
 /** A primeira entrada do diretório central cujo nome acaba em .xml (sem distinguir maiúsculas). */
 function primeiroXml(zip: Buffer): EntradaXml {
   const fim = fimDoDiretorio(zip);
-  const total = zip.readUInt16LE(fim + 10);
-  let posicao = zip.readUInt32LE(fim + 16);
+  const total = fim.readUInt16LE(10);
+  let posicao = fim.readUInt32LE(16);
 
   for (let k = 0; k < total; k++) {
-    if (ler32(zip, posicao) !== ENTRADA_CENTRAL) naoEZip();
-    if (posicao + TAMANHO_ENTRADA_CENTRAL > zip.length) naoEZip();
-    const tamanhoNome = zip.readUInt16LE(posicao + 28);
-    const inicioNome = posicao + TAMANHO_ENTRADA_CENTRAL;
-    const nome = zip.subarray(inicioNome, inicioNome + tamanhoNome).toString('utf8');
-    const entrada = {
-      nome,
-      metodo: zip.readUInt16LE(posicao + 10),
-      tamanhoComprimido: zip.readUInt32LE(posicao + 20),
-      posicaoCabecalho: zip.readUInt32LE(posicao + 42),
-    };
-    if (/\.xml$/i.test(nome)) return entrada;
-    // Nome, campo extra e comentário da entrada.
-    posicao =
-      inicioNome + tamanhoNome + zip.readUInt16LE(posicao + 30) + zip.readUInt16LE(posicao + 32);
+    const central = estrutura(zip, posicao, ENTRADA_CENTRAL, TAMANHO_ENTRADA_CENTRAL);
+    const tamanhoNome = central.readUInt16LE(28);
+    const nome = fatia(zip, posicao + TAMANHO_ENTRADA_CENTRAL, tamanhoNome).toString('utf8');
+    if (/\.xml$/i.test(nome)) {
+      return {
+        nome,
+        metodo: central.readUInt16LE(10),
+        tamanhoComprimido: central.readUInt32LE(20),
+        posicaoCabecalho: central.readUInt32LE(42),
+      };
+    }
+    // A entrada seguinte vem depois do nome, do campo extra e do comentário.
+    posicao +=
+      TAMANHO_ENTRADA_CENTRAL + tamanhoNome + central.readUInt16LE(30) + central.readUInt16LE(32);
   }
   throw new Error('O ZIP não tem nenhum ficheiro .xml.');
 }
@@ -82,17 +87,13 @@ function primeiroXml(zip: Buffer): EntradaXml {
  * descritor de dados (tamanho a zero no cabeçalho local) leem-se como as outras.
  */
 function dadosDaEntrada(zip: Buffer, entrada: EntradaXml): Buffer {
-  const cabecalho = entrada.posicaoCabecalho;
-  if (ler32(zip, cabecalho) !== CABECALHO_LOCAL) naoEZip();
-  if (cabecalho + TAMANHO_CABECALHO_LOCAL > zip.length) naoEZip();
+  const local = estrutura(zip, entrada.posicaoCabecalho, CABECALHO_LOCAL, TAMANHO_CABECALHO_LOCAL);
   const inicio =
-    cabecalho +
+    entrada.posicaoCabecalho +
     TAMANHO_CABECALHO_LOCAL +
-    zip.readUInt16LE(cabecalho + 26) +
-    zip.readUInt16LE(cabecalho + 28);
-  const fim = inicio + entrada.tamanhoComprimido;
-  if (fim > zip.length) naoEZip();
-  return zip.subarray(inicio, fim);
+    local.readUInt16LE(26) +
+    local.readUInt16LE(28);
+  return fatia(zip, inicio, entrada.tamanhoComprimido);
 }
 
 function* emBocados(dados: Buffer): Generator<Buffer> {
