@@ -61,7 +61,7 @@ Ignora os PRs com a etiqueta `dono` e os que **não precisam de nada**: CI verde
 - **Depois de cada push**, o PR volta à fila do CodeRabbit (acima) e atualiza-se o comentário "Relatório para o dono" (passo 4, ponto 5).
 
 ### 3. Escolher tickets novos
-Só se houver uma base verificada (passo 1) e menos de `teto` PRs do loop abertos (com ou sem `dono`). Escolhe até `paralelo − agentes já lançados nesta volta` tickets, e nunca mais do que `teto − PRs do loop abertos`, que cumpram tudo:
+Só se houver uma base verificada (passo 1), menos de `teto` PRs do loop abertos (com ou sem `dono`) **e nenhum PR do loop por acabar**. Um PR está por acabar se não tem `dono` e tem o CI que não está verde, ou não tem review do `coderabbitai[bot]` sobre o commit atual, ou tem conversas por resolver (regra do dono, 2026-12-07: o CodeRabbit só revê 1 PR por hora, e fazer mais PRs do que ele revê só cria fila, conflitos e erros repetidos; o ticket seguinte aproveita o que o review do anterior ensinou). Um PR revisto e limpo fica à espera do dono e não trava. Escolhe até `paralelo − agentes já lançados nesta volta` tickets, e nunca mais do que `teto − PRs do loop abertos`, que cumpram tudo:
 - abertos, com a etiqueta `loop`, sem `dono`, e com a etiqueta `feature`, `bug` ou `chore` (os `spike` e os `docs` sem código não têm branch nem PR: são do dono, `CLAUDE.md` regra 6);
 - não estão `Em curso`, não têm PR aberto nem branch (`git ls-remote --heads origin '*#NN-*'`);
 - todas as dependências (`Depende de #NN` nas Notas) fechadas;
@@ -89,7 +89,7 @@ Lança um agente por ticket, em paralelo, com `isolation: "worktree"` e o `model
 
 ### 5. Fechar a volta
 Responde com uma tabela curta: tickets e PRs lidos, PRs tratados (o que se fez), tickets começados e **porquê esses**, tickets parados com `dono` (e a pergunta), PRs com `sem-review`, o estado do CI do `main`, e **a hora da próxima volta**. Escreve o mesmo no comentário `<!-- painel-loop -->` da issue `painel-do-loop`, com a hora, a sessão, o SHA verificado, os agentes a correr e os contadores. Com `/loop` sem intervalo:
-- havia trabalho ou há agentes a correr → próxima volta daqui a **20 minutos**;
+- havia trabalho, há agentes a correr, ou há um PR por acabar (à espera do CodeRabbit ou com comentários dele) → próxima volta daqui a **20 minutos**;
 - `teto` atingido ou nada para fazer → **60 minutos**;
 - nada elegível, nenhum PR do loop aberto e nenhum agente a correr durante duas voltas seguidas → para o loop e diz ao dono. No painel, escreve numa linha própria, a começar a linha, `**Loop parado de propósito:**` e o motivo (o mesmo se o dono pedir para parar): sem isso, o workflow `vigia-do-loop.yml` manda um alarme ao dono por o painel estar parado há mais de 90 minutos.
 
