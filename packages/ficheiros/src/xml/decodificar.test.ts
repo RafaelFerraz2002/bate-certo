@@ -26,6 +26,9 @@ describe('codificacaoDaDeclaracao', () => {
     ['<?xml version="1.0" encoding="UTF-8"?>', 'utf-8'],
     ['<?xml version="1.0"?>', 'utf-8'],
     ['<AuditFile/>', 'utf-8'],
+    ['<?xml version="1.0"?><!-- encoding="windows-1252" --><AuditFile/>', 'utf-8'],
+    ['<AuditFile encoding="windows-1252"/>', 'utf-8'],
+    ['ï»¿<?xml version="1.0" encoding="windows-1252"?>', 'windows-1252'],
   ])('%s → %s', (declaracao, codificacao) => {
     expect(codificacaoDaDeclaracao(Buffer.from(declaracao, 'latin1'))).toBe(codificacao);
   });

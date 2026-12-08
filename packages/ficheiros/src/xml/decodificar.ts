@@ -1,6 +1,7 @@
 // Portado da app Gabinete 1.10.30: app/ccengine.js (decodeXml). Mudanças: decodifica aos bocados,
-// sem juntar o ficheiro inteiro; a declaração aceita aspas simples e espaços à volta do `=`, como o
-// XML permite (o ticket #70 diz «pela declaração»).
+// sem juntar o ficheiro inteiro; o `encoding` só conta dentro da declaração `<?xml … ?>` (a app
+// procurava-o em qualquer sítio dos primeiros 200 bytes, até num comentário), com aspas simples ou
+// espaços à volta do `=`, como o XML permite (o ticket #70 diz «pela declaração»).
 //
 // A codificação vem da declaração do XML, nos primeiros 200 bytes: windows-1252 se falar em 1252,
 // 8859 ou latin; senão, UTF-8.
@@ -9,7 +10,8 @@ import { Buffer } from 'node:buffer';
 import { TextDecoder } from 'node:util';
 
 const BYTES_DA_DECLARACAO = 200;
-const DECLARACAO = /encoding\s*=\s*["']([^"']+)["']/i;
+// No início do ficheiro, depois do BOM do UTF-8 (lido aqui como latin1) e de espaços, se os houver.
+const DECLARACAO = /^(?:\u00ef\u00bb\u00bf)?\s*<\?xml\s[^?>]*?\bencoding\s*=\s*["']([^"']+)["']/i;
 const WINDOWS_1252 = /1252|8859|latin/i;
 
 export type Codificacao = 'windows-1252' | 'utf-8';

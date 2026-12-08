@@ -24,7 +24,7 @@ import {
 
 export type { MoradaTerceiro, TerceiroSaft };
 
-/** Um SAF-T que não se consegue ler, com a mensagem para o utilizador (sem dados do ficheiro). */
+/** Um SAF-T que não se consegue ler. A mensagem não leva valores nem nomes: só o campo, a conta e a linha. */
 export class ErroSaft extends Error {
   override readonly name = 'ErroSaft';
 }

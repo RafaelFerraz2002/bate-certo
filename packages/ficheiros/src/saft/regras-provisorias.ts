@@ -3,7 +3,8 @@
 // sem contas GM compara as contas ordenadas, em vez de cada conta com todas (o resultado é o mesmo).
 //
 // ⚠️ Regras provisórias da leitura do SAF-T de contabilidade, todas aqui (ticket #70): portadas da
-// app como estão, até serem validadas com o gabinete (docs/origem-app-gabinete.md).
+// app como estão, até serem validadas com o gabinete (docs/origem-app-gabinete.md). A única fora
+// daqui é a do saldo vazio, que conta como zero: fica em montante.ts, onde se lê cada valor.
 
 /** ⚠️ A categoria das contas de movimento (`GroupingCategory`), as que recebem lançamentos. */
 const CATEGORIA_DE_MOVIMENTO = 'GM';
