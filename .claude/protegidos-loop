@@ -15,4 +15,7 @@ scripts/src/dados-reais.ts
 scripts/src/dados-reais-cli.ts
 scripts/src/cobertura/**
 scripts/src/fronteiras.test.ts
+scripts/src/dinheiro-lint.test.ts
+scripts/src/vigia-do-loop.ts
+scripts/src/vigia-do-loop.test.ts
 docs/adr/**
