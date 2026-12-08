@@ -4,13 +4,15 @@
 // em português, também quando o diretório central aponta para fora do ficheiro, quando os dados
 // comprimidos estão danificados e quando o .xml está cifrado (a app não os distinguia); ignora o
 // lixo do macOS (__MACOSX/ e ._), que a app podia escolher (erro da app, decisão do dono no PR #103);
-// não confunde a assinatura do fim do diretório escrita dentro do comentário do ZIP.
+// não confunde a assinatura do fim do diretório escrita dentro do comentário do ZIP; confere o CRC-32
+// do XML com o do diretório central e dá o erro de ficheiro danificado se não bater (a app não o
+// confere: desvio autorizado pelo dono, 2026-12-08, no PR #103).
 // ⚠️ Provisório: lê só o primeiro .xml (docs/origem-app-gabinete.md).
 
 import { Buffer } from 'node:buffer';
 import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
-import { createInflateRaw } from 'node:zlib';
+import { crc32, createInflateRaw } from 'node:zlib';
 
 // Assinaturas e tamanhos das estruturas do formato ZIP (sem ZIP64).
 const CABECALHO_LOCAL = 0x04034b50;
@@ -32,12 +34,18 @@ const TAMANHO_BOCADO = 64 * 1024;
 interface EntradaXml {
   nome: string;
   metodo: number;
+  /** CRC-32 do XML descomprimido, do diretório central (certo também com descritor de dados). */
+  crc: number;
   tamanhoComprimido: number;
   posicaoCabecalho: number;
 }
 
 function naoEZip(): never {
   throw new Error('O ficheiro não é um ZIP válido.');
+}
+
+function danificado(nome: string, causa?: unknown): Error {
+  return new Error(`O ficheiro ${nome} dentro do ZIP está danificado.`, { cause: causa });
 }
 
 /** Uma parte do ZIP. Todas as leituras passam por aqui: se passar do fim, o ZIP não é válido. */
@@ -105,6 +113,7 @@ function primeiroXml(zip: Buffer): EntradaXml {
       return {
         nome,
         metodo: central.readUInt16LE(10),
+        crc: central.readUInt32LE(16),
         tamanhoComprimido: central.readUInt32LE(20),
         posicaoCabecalho: central.readUInt32LE(42),
       };
@@ -145,15 +154,32 @@ async function* inflar(dados: Buffer, nome: string): AsyncGenerator<Buffer> {
   try {
     for await (const bocado of inflate) yield bocado as Buffer;
   } catch (erro) {
-    throw new Error(`O ficheiro ${nome} dentro do ZIP está danificado.`, { cause: erro });
+    throw danificado(nome, erro);
   }
+}
+
+/**
+ * Deixa passar os bocados do XML e vai calculando o CRC-32 deles, sem os juntar. No fim, se não bater
+ * com o CRC da entrada, o stream acaba com o erro de ficheiro danificado.
+ */
+async function* conferirCrc(
+  bocados: Iterable<Buffer> | AsyncIterable<Buffer>,
+  entrada: EntradaXml,
+): AsyncGenerator<Buffer> {
+  let crc = 0;
+  for await (const bocado of bocados) {
+    crc = crc32(bocado, crc);
+    yield bocado;
+  }
+  if (crc !== entrada.crc) throw danificado(entrada.nome);
 }
 
 /**
  * Abre o primeiro `.xml` de um ZIP (sem compressão ou deflate) e devolve-o como stream de bytes, sem
  * os descodificar (a codificação é com o leitor do SAF-T). O ZIP fica todo em memória, porque o
  * diretório central está no fim; o XML descomprimido sai aos bocados (ADR-001, secção 5).
- * Os erros de dados comprimidos danificados chegam pelo stream, ao ler. Sem ZIP64, ZIPs cifrados
+ * Os erros de dados danificados (deflate inválido ou CRC-32 que não bate) chegam pelo stream, ao ler,
+ * depois dos bocados já lidos. Sem ZIP64, ZIPs cifrados
  * (recusados com um erro) nem ZIPs com várias partes.
  */
 export async function abrirXmlDoZip(
@@ -166,12 +192,12 @@ export async function abrirXmlDoZip(
   const entrada = primeiroXml(bytes);
   const dados = dadosDaEntrada(bytes, entrada);
 
-  if (entrada.metodo === SEM_COMPRESSAO)
-    return Readable.from(emBocados(dados), { objectMode: false });
-  if (entrada.metodo === DEFLATE)
-    return Readable.from(inflar(dados, entrada.nome), { objectMode: false });
-  throw new Error(
-    `O ficheiro ${entrada.nome} está comprimido com um método que não é suportado ` +
-      `(${entrada.metodo}): só se aceitam ZIPs sem compressão ou com deflate.`,
-  );
+  if (entrada.metodo !== SEM_COMPRESSAO && entrada.metodo !== DEFLATE) {
+    throw new Error(
+      `O ficheiro ${entrada.nome} está comprimido com um método que não é suportado ` +
+        `(${entrada.metodo}): só se aceitam ZIPs sem compressão ou com deflate.`,
+    );
+  }
+  const bocados = entrada.metodo === DEFLATE ? inflar(dados, entrada.nome) : emBocados(dados);
+  return Readable.from(conferirCrc(bocados, entrada), { objectMode: false });
 }

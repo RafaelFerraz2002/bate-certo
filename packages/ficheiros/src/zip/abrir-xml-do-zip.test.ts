@@ -153,6 +153,29 @@ describe('abrirXmlDoZip', () => {
     await expect(lerXml(zip)).rejects.toThrow('O ficheiro saft.xml dentro do ZIP está danificado.');
   });
 
+  it('dá o erro de ficheiro danificado, no stream, se o XML sem compressão foi alterado (CRC errado)', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML, metodo: 0 }]);
+    const posicaoDoTexto = 30 + 'saft.xml'.length + XML.indexOf('Empresa');
+    zip.write('Outra  ', posicaoDoTexto, 'latin1');
+
+    await expect(lerXml(zip)).rejects.toThrow('O ficheiro saft.xml dentro do ZIP está danificado.');
+  });
+
+  it('dá o erro de ficheiro danificado, no stream, se o XML descomprimido não bater com o CRC do diretório central', async () => {
+    for (const metodo of [8, 0]) {
+      for (const descritor of [false, true]) {
+        const zip = criarZip([{ nome: 'saft.xml', conteudo: XML, metodo, descritor }]);
+        const inicioDoDiretorio = zip.readUInt32LE(zip.length - 6);
+        const crcCerto = zip.readUInt32LE(inicioDoDiretorio + 16);
+        zip.writeUInt32LE((crcCerto ^ 0x01) >>> 0, inicioDoDiretorio + 16);
+
+        await expect(lerXml(zip)).rejects.toThrow(
+          'O ficheiro saft.xml dentro do ZIP está danificado.',
+        );
+      }
+    }
+  });
+
   it('dá um erro em português se o .xml estiver cifrado', async () => {
     const zip = criarZip([{ nome: 'saft.xml', conteudo: XML, metodo: 0 }]);
     const inicioDoDiretorio = zip.readUInt32LE(zip.length - 6);
