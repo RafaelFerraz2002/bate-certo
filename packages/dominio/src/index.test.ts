@@ -1,0 +1,14 @@
+import { describe, expect, it } from 'vitest';
+
+import * as dominio from './index.ts';
+
+// Os outros pacotes só importam o domínio pelo index.ts (CLAUDE.md, Pacotes).
+
+describe('@bate-certo/dominio', () => {
+  it('exporta a classificação das contas do SNC (#68)', () => {
+    expect(dominio.tipoDeConta('2211')).toBe('fornecedor');
+    expect(dominio.ePicavel('2211')).toBe(true);
+    expect(typeof dominio.ladoNormal).toBe('function');
+    expect(dominio.ETIQUETAS_TIPO_DE_CONTA.fornecedor).toBe('Fornecedor');
+  });
+});

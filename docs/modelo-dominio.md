@@ -112,6 +112,10 @@ erDiagram
 
 A conciliação e-Fatura (EF-01) e a de terceiros (CT-01 a CT-03) ainda não estão modeladas. ⚠️ A hipótese é que usem o mesmo emparelhamento: no e-Fatura, um documento comunicado à AT ↔ um lançamento de compra; nos terceiros, uma fatura ↔ um ou mais pagamentos. Modela-se quando se decidir a ordem dos épicos (#15).
 
+**Tipo de conta** ⚠️ (como na app interna do gabinete, #68; `packages/dominio/src/comum/contas-snc.ts`): o número da conta do SNC diz o que ela é. Na classe 2 (terceiros) contam os dois primeiros algarismos: 21 clientes, 22 fornecedores, 23 pessoal, 24 Estado, 25 financiamentos, 26 sócios, 27 outros devedores e credores, 28 diferimentos, 29 provisões. Nas outras classes conta o primeiro: 1 meios financeiros (a 12 é um banco), 3 inventários, 4 investimentos, 5 capital, 6 gastos, 7 rendimentos, 8 resultados. O resto fica sem tipo.
+- **Contas picáveis** ⚠️: as 21, 22, 23, 25, 26 e 27 conferem-se documento a documento (cada fatura com o seu pagamento); nas outras, só os saldos e os lançamentos repetidos.
+- **Lado normal** ⚠️: o lado onde o saldo costuma estar. Débito nos clientes (devem à empresa), crédito nos fornecedores (a empresa deve-lhes); nas outras contas, o lado com mais valor nos totais, e o débito no empate.
+
 ## 4. Regras de negócio
 
 Cada regra tem um identificador que não muda. Se uma regra deixar de valer, marca-se como **retirada** e o número não se reutiliza.
