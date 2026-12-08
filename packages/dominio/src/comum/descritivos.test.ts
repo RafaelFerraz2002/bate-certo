@@ -47,7 +47,7 @@ describe('numerosDoDescritivo (R6)', () => {
   it.each([
     ['V/Fatura nº 0788', ['788']],
     ['Recibo 12 345 0012 007', ['12', '345', '7']], // 12 tem 2 algarismos; 0012 tem 4
-    ['Renda 2025/12', ['2025']],
+    ['Renda 2024/31', ['2024']],
     ['FT2025A', []], // com letras não é número
     ['', []],
   ])('«%s» → %j', (descritivo, esperado) => {

@@ -15,8 +15,8 @@ import {
 describe('numerosDeDocumento: o que vem depois de nº', () => {
   it.each([
     ['V/Fatura nº 0788', ['788']],
-    ['N/Recibo n.º 0021', ['21']],
-    ['FT Nº 2286/2288/', ['2286', '2288']],
+    ['N/Recibo n.º 0063', ['63']],
+    ['FT Nº 3141/3142/', ['3141', '3142']],
     ['Faturas nº 12, 013; 14-15', ['12', '13', '14', '15']],
     ['Nº 5 e Nº 6', ['5', '6']], // um algarismo chega
     ['Recibo NO 12 e N°34', ['12', '34']], // NO e ° também servem
@@ -31,8 +31,8 @@ describe('numerosDeDocumento: o que vem depois de nº', () => {
 describe('numerosReferidos: os números a seguir a FT, FA, Fatura, Doc…', () => {
   it.each([
     ['TRF FT 12/2025', ['12', '2025']],
-    ['Transferência FT Nº 741', ['741']],
-    ['Liq. FA 2025/12', ['2025', '12']],
+    ['Transferência FT Nº 592', ['592']],
+    ['Liq. FA 2024/31', ['2024', '31']],
     ['Doc. 123', ['123']],
     ['Factura 99', ['99']],
     ['Faturação 4321', ['4321']],
@@ -49,7 +49,7 @@ describe('numerosReferidos: os números a seguir a FT, FA, Fatura, Doc…', () =
 
 describe('numeroCompletoDoDocumento: o primeiro nº, por inteiro', () => {
   it.each([
-    ['V/Fatura nº 6180/17', '6180/17'],
+    ['V/Fatura nº 5310/19', '5310/19'],
     ['Fatura n.º 0042/2025', '42/2025'],
     ['Fatura nº FT 0007/025', 'FT0007/25'], // os zeros só saem no início e depois de /
     ['Recibo nº 000', '0'],

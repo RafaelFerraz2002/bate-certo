@@ -23,11 +23,11 @@ const DEPOIS_DE_NUMERO = /N\s*[\u00baO\u00b0.]+\s*([0-9][0-9/ ,;-]*)/g;
 const DEPOIS_DO_TIPO =
   /\b(?:FT|FA|FR|FS|FAT|FACT\w*|FATURA\w*|FACTURA\w*|DOC\w*)\b\.?\s*(?:N\s*[\u00baO\u00b0.]*)?\s*((?:[A-Z]{0,4}\s?\d[\d/ ,;-]*)+)/g;
 
-/** O número completo a seguir ao nº, com letras, barras, pontos e hífenes: «6180/17». */
+/** O número completo a seguir ao nº, com letras, barras, pontos e hífenes: «5310/19». */
 const NUMERO_COMPLETO = /N\s*[\u00baO\u00b0.]+\s*([A-Z]{0,4}\s?[0-9][0-9A-Z/.-]*)/;
 
 /**
- * Os números depois de «nº»: «V/Fatura nº 0788» → 788; «FT Nº 2286/2288/» → 2286 e 2288. Sem
+ * Os números depois de «nº»: «V/Fatura nº 0788» → 788; «FT Nº 3141/3142/» → 3141 e 3142. Sem
  * zeros à esquerda; um algarismo chega.
  */
 export function numerosDeDocumento(descritivo: string): string[] {
@@ -35,8 +35,8 @@ export function numerosDeDocumento(descritivo: string): string[] {
 }
 
 /**
- * Os números das faturas referidas numa liquidação: «Transferência FT Nº 741» → 741; «Liq. FA
- * 2025/12» → 2025 e 12. Sem as letras e os zeros à esquerda; precisa de 2 algarismos ou mais.
+ * Os números das faturas referidas numa liquidação: «Transferência FT Nº 592» → 592; «Liq. FA
+ * 2024/31» → 2024 e 31. Sem as letras e os zeros à esquerda; precisa de 2 algarismos ou mais.
  */
 export function numerosReferidos(descritivo: string): string[] {
   return numerosDepois(DEPOIS_DO_TIPO, descritivo, 2, (parte) => parte.replace(/^[A-Z]+/, ''));
