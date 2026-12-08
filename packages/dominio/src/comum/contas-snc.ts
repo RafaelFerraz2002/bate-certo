@@ -82,7 +82,13 @@ export const PREFIXOS_PICAVEIS: readonly string[] = Object.freeze([
   '27',
 ]);
 
-/** ⚠️ Os tipos com lado normal fixo: os clientes devem à empresa e a empresa deve aos fornecedores. */
+/**
+ * ⚠️ Os tipos com lado normal fixo, como na app: débito em toda a 21 (os clientes devem à empresa)
+ * e crédito em toda a 22 (a empresa deve aos fornecedores). ❓ Não acerta sempre no lado normal
+ * contabilístico: a 218 (adiantamentos de clientes) e a 219 (imparidade) costumam ter saldo credor,
+ * e a 228 (adiantamentos a fornecedores) saldo devedor. Possível erro da app, a validar com o
+ * gabinete (`docs/modelo-dominio.md`, "Lado normal"); a regra porta-se como está (#68).
+ */
 const LADO_NORMAL_FIXO: Readonly<Partial<Record<TipoDeConta, Lado>>> = Object.freeze({
   cliente: 'D',
   fornecedor: 'C',
@@ -110,7 +116,8 @@ export function ePicavel(conta: string): boolean {
 
 /**
  * ⚠️ O lado onde o saldo da conta costuma estar: o fixo do tipo (`LADO_NORMAL_FIXO`); nos outros,
- * o lado com mais valor nos totais, e o débito no empate.
+ * o lado com mais valor nos totais, e o débito no empate. ❓ Decide só pelo tipo, por isso erra nas
+ * subcontas 218, 219 e 228 (ver `LADO_NORMAL_FIXO`).
  */
 export function ladoNormal(tipo: TipoDeConta, totais: TotaisDebitoCredito): Lado {
   return LADO_NORMAL_FIXO[tipo] ?? (totais.credito > totais.debito ? 'C' : 'D');
