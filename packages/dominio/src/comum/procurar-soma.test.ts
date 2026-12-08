@@ -21,13 +21,14 @@ function itens(...valores: number[]): Item[] {
   return valores.map((valor, posicao) => ({ valor: cents(valor), posicao }));
 }
 
-function valores(resultado: ResultadoSoma<Item>): number[] | ResultadoSoma<Item> {
-  return 'itens' in resultado ? resultado.itens.map((item) => item.valor) : resultado;
-}
+const repetir = (vezes: number, valor: number): number[] => Array<number>(vezes).fill(valor);
 
-function posicoes(resultado: ResultadoSoma<Item>): number[] | ResultadoSoma<Item> {
-  return 'itens' in resultado ? resultado.itens.map((item) => item.posicao) : resultado;
+function campo(nome: keyof Item) {
+  return (resultado: ResultadoSoma<Item>): number[] | ResultadoSoma<Item> =>
+    'itens' in resultado ? resultado.itens.map((item) => item[nome]) : resultado;
 }
+const valores = campo('valor');
+const posicoes = campo('posicao');
 
 describe('procurarSoma (R6, nível 3)', () => {
   it('R6: encontra dois itens que somam o alvo', () => {
@@ -51,6 +52,11 @@ describe('procurarSoma (R6, nível 3)', () => {
       preferir: 'menor',
     });
     expect(posicoes(resultado)).toEqual([0, 7]);
+  });
+
+  it("R6: com preferir: 'menor', outra solução do mesmo tamanho não substitui a primeira (/simplify)", () => {
+    const resultado = procurarSoma(cents(600), itens(100, 150, 350, 350), { preferir: 'menor' });
+    expect(posicoes(resultado)).toEqual([0, 1, 2]);
   });
 
   it('R6: um item sozinho igual ao alvo não é solução (são precisos 2 ou mais)', () => {
@@ -119,7 +125,7 @@ describe('procurarSoma (R6, nível 3)', () => {
 
     it('R6: um limite baixo de passos dá limiteAtingido, e não semSolucao', () => {
       // 20 itens de 100 para um alvo de 150: a procura completa visita 21 nós (a raiz e um por item).
-      const vinte = itens(...Array.from({ length: 20 }, () => 100));
+      const vinte = itens(...repetir(20, 100));
       expect(procurarSoma(cents(150), vinte, { maxPassos: 21 })).toEqual({ semSolucao: true });
       expect(procurarSoma(cents(150), vinte, { maxPassos: 20 })).toEqual({ limiteAtingido: true });
     });
@@ -145,16 +151,14 @@ describe('procurarSoma (R6, nível 3)', () => {
     });
 
     it('R6: por omissão, até 8 itens', () => {
-      expect(
-        valores(procurarSoma(cents(800), itens(...Array.from({ length: 8 }, () => 100)))),
-      ).toEqual(Array.from({ length: 8 }, () => 100));
-      expect(procurarSoma(cents(900), itens(...Array.from({ length: 9 }, () => 100)))).toEqual({
+      expect(valores(procurarSoma(cents(800), itens(...repetir(8, 100))))).toEqual(repetir(8, 100));
+      expect(procurarSoma(cents(900), itens(...repetir(9, 100)))).toEqual({
         semSolucao: true,
       });
     });
 
     it('R6: por omissão, um pool de 22', () => {
-      const lista = itens(...Array.from({ length: 22 }, () => 1000), 1, 2);
+      const lista = itens(...repetir(22, 1000), 1, 2);
       expect(procurarSoma(cents(3), lista)).toEqual({ semSolucao: true });
       expect(valores(procurarSoma(cents(3), lista, { maxPool: 24 }))).toEqual([1, 2]);
     });
@@ -169,7 +173,7 @@ describe('procurarSoma (R6, nível 3)', () => {
 
     it('recusa um pool cuja soma sai do limite exato dos inteiros', () => {
       const lista = itens(Number.MAX_SAFE_INTEGER, 1);
-      expect(() => procurarSoma(cents(1), lista)).toThrow('A soma sai do limite exato');
+      expect(() => procurarSoma(cents(1), lista)).toThrow(RangeError);
     });
   });
 });
@@ -196,10 +200,10 @@ function solucoes(alvo: number, valoresPool: readonly number[], maxItens: number
 
 const caso = fc
   .record({
-    pool: fc.array(fc.record({ valor: fc.integer({ min: -60, max: 60 }), noAlvo: fc.boolean() }), {
+    pool: fc.array(fc.record({ valor: fc.integer({ min: -12, max: 12 }), noAlvo: fc.boolean() }), {
       maxLength: 10,
     }),
-    alvoLivre: fc.option(fc.integer({ min: -200, max: 200 })),
+    alvoLivre: fc.option(fc.integer({ min: -40, max: 40 })),
     maxItens: fc.integer({ min: 0, max: 7 }),
     maxPool: fc.integer({ min: 0, max: 10 }),
     maxPassos: fc.integer({ min: 1, max: 3000 }),
@@ -248,6 +252,7 @@ describe('procurarSoma: invariantes (R6, fast-check)', () => {
             : todas.find((solucao) => solucao.length === menorTamanho);
         expect(posicoes(resultado)).toEqual(esperada);
       }),
+      { numRuns: 3000 },
     );
   });
 

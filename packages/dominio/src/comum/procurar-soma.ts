@@ -44,8 +44,12 @@ export type ResultadoSoma<T> =
   | { readonly semSolucao: true }
   | { readonly limiteAtingido: true };
 
-function validarLimites({ maxItens, maxPool, maxPassos }: LimitesSoma): void {
-  for (const [nome, valor] of Object.entries({ maxItens, maxPool, maxPassos })) {
+/** Uma solução tem pelo menos 2 itens: um só item igual ao alvo é o emparelhamento 1:1, não este. */
+const MIN_ITENS = 2;
+
+function validarLimites(limites: LimitesSoma): void {
+  for (const nome of ['maxItens', 'maxPool', 'maxPassos'] as const) {
+    const valor = limites[nome];
     if (!Number.isSafeInteger(valor) || valor < 0) {
       throw new RangeError(`O limite ${nome} tem de ser um inteiro ≥ 0 (recebido: ${valor}).`);
     }
@@ -53,50 +57,60 @@ function validarLimites({ maxItens, maxPool, maxPassos }: LimitesSoma): void {
 }
 
 /**
+ * "Passou do alvo": com todos os valores do mesmo lado do zero, a soma só se afasta e o ramo corta-se.
+ * Com sinais misturados não se corta (a app cortava e perdia soluções).
+ */
+function criarCorte(alvo: Cents, pool: readonly ItemSoma[]): (soma: number) => boolean {
+  if (pool.some((item) => item.valor > 0) && pool.some((item) => item.valor < 0))
+    return () => false;
+  return alvo > 0 ? (soma) => soma > alvo : (soma) => soma < alvo;
+}
+
+/**
  * Procura, em profundidade e pela ordem do pool, um conjunto de 2 a `maxItens` itens cujos valores
  * somam exatamente `alvo` (R6, nível 3). Devolve os próprios itens recebidos.
+ *
+ * @throws RangeError se um limite não for um inteiro ≥ 0, ou se a soma dos valores do pool (em
+ * absoluto) sair do limite exato dos inteiros: as somas parciais da procura ficam sempre exatas.
  */
 export function procurarSoma<T extends ItemSoma>(
   alvo: Cents,
   itens: readonly T[],
   limites: Partial<LimitesSoma> = {},
 ): ResultadoSoma<T> {
-  const { maxItens, maxPool, maxPassos, preferir } = { ...LIMITES_SOMA_POR_OMISSAO, ...limites };
-  validarLimites({ maxItens, maxPool, maxPassos, preferir });
+  const efetivos = { ...LIMITES_SOMA_POR_OMISSAO, ...limites };
+  validarLimites(efetivos);
+  const { maxItens, maxPool, maxPassos, preferir } = efetivos;
   const pool = itens.slice(0, maxPool);
-  // Qualquer soma parcial fica dentro do limite exato dos inteiros (senão, `somar` falha já).
   somar(pool.map((item) => cents(Math.abs(item.valor))));
-
-  // Com todos os valores do mesmo lado do zero, a soma só se afasta: passar do alvo corta o ramo.
-  const misturaSinais = pool.some((item) => item.valor > 0) && pool.some((item) => item.valor < 0);
-  const passaDoAlvo = (soma: number): boolean =>
-    !misturaSinais && (alvo > 0 ? soma > alvo : soma < alvo);
+  const passaDoAlvo = criarCorte(alvo, pool);
 
   let melhor: T[] | undefined;
-  let tamanhoMaximo = maxItens;
   let passos = 0;
   const escolha: T[] = [];
+  // Com 'menor', depois de uma solução só interessam outras mais pequenas.
+  const tamanhoMaximo = (): number => (melhor === undefined ? maxItens : melhor.length - 1);
   const acabou = (): boolean =>
-    passos > maxPassos || (melhor !== undefined && (preferir === 'primeira' || tamanhoMaximo < 2));
+    passos > maxPassos ||
+    (melhor !== undefined && (preferir === 'primeira' || tamanhoMaximo() < MIN_ITENS));
 
   const visitar = (inicio: number, soma: number): void => {
     passos += 1;
-    if (passos > maxPassos) return;
-    if (soma === alvo && escolha.length >= 2) {
+    if (passos > maxPassos || escolha.length > tamanhoMaximo()) return;
+    if (soma === alvo && escolha.length >= MIN_ITENS) {
       melhor = [...escolha];
-      // Com 'menor', daqui em diante só interessam soluções mais pequenas.
-      tamanhoMaximo = escolha.length - 1;
       return;
     }
-    if (escolha.length >= tamanhoMaximo) return;
-    for (const [posicao, item] of pool.entries()) {
-      if (posicao < inicio) continue;
-      if (acabou()) return;
+    if (escolha.length >= tamanhoMaximo()) return;
+    for (let posicao = inicio; posicao < pool.length; posicao += 1) {
+      const item = pool[posicao];
+      if (item === undefined) break;
       const novaSoma = soma + item.valor;
       if (passaDoAlvo(novaSoma)) continue;
       escolha.push(item);
       visitar(posicao + 1, novaSoma);
       escolha.pop();
+      if (acabou()) return;
     }
   };
   visitar(0, 0);
