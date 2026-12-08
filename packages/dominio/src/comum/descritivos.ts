@@ -4,7 +4,7 @@
 //
 // R6, nível provável: o desempate usa as palavras e os números comuns nos descritivos. Tudo aqui
 // é provisório ⚠️, como na app, até o gabinete validar: a lista de paragem, os tamanhos mínimos
-// (4 letras, 3 algarismos) e os pesos (2 e 1).
+// (4 caracteres, 3 algarismos) e os pesos (2 e 1).
 
 import { normalizarTexto, semZerosAEsquerda } from './texto.ts';
 
@@ -58,8 +58,8 @@ const SO_ALGARISMOS = /^\d+$/;
 const COMECA_POR_ALGARISMO = /^\d/;
 
 /**
- * Palavras com 4 letras ou mais, sem acentos, em maiúsculas e fora da lista de paragem. Uma palavra
- * pode ter algarismos («FT2025A»), desde que não seja só algarismos.
+ * Palavras com 4 caracteres ou mais, sem acentos, em maiúsculas e fora da lista de paragem. Uma
+ * palavra pode ter algarismos («FT2025A», «12AB»), desde que não seja só algarismos.
  */
 export function palavrasDoDescritivo(descritivo: string): ReadonlySet<string> {
   return new Set(separar(descritivo).palavras);
