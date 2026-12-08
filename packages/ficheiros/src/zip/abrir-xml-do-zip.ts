@@ -4,9 +4,10 @@
 // em português, também quando o diretório central aponta para fora do ficheiro, quando os dados
 // comprimidos estão danificados e quando o .xml está cifrado (a app não os distinguia); ignora o
 // lixo do macOS (__MACOSX/ e ._), que a app podia escolher (erro da app, decisão do dono no PR #103);
-// não confunde a assinatura do fim do diretório escrita dentro do comentário do ZIP; confere o CRC-32
-// do XML com o do diretório central e dá o erro de ficheiro danificado se não bater (a app não o
-// confere: desvio autorizado pelo dono, 2026-12-08, no PR #103).
+// não confunde a assinatura do fim do diretório escrita dentro do comentário do ZIP (se vários
+// candidatos acabarem no fim do ficheiro, fica o que tem um diretório central coerente); confere o
+// CRC-32 do XML com o do diretório central e dá o erro de ficheiro danificado se não bater (a app não
+// o confere: desvio autorizado pelo dono, 2026-12-08, no PR #103).
 // ⚠️ Provisório: lê só o primeiro .xml (docs/origem-app-gabinete.md).
 
 import { Buffer } from 'node:buffer';
@@ -62,21 +63,37 @@ function estrutura(zip: Buffer, posicao: number, assinatura: number, tamanho: nu
 }
 
 /**
+ * Se o diretório central que o candidato a fim do diretório (na posição dada) anuncia é coerente:
+ * acaba antes do candidato (deslocamento + tamanho) e começa pela assinatura de uma entrada central.
+ */
+function diretorioCoerente(zip: Buffer, posicao: number, candidato: Buffer): boolean {
+  const inicio = candidato.readUInt32LE(16);
+  return (
+    inicio + candidato.readUInt32LE(12) <= posicao && zip.readUInt32LE(inicio) === ENTRADA_CENTRAL
+  );
+}
+
+/**
  * O registo do fim do diretório central: procura-se de trás para a frente, por causa do comentário.
  * Um candidato só vale se o comentário que anuncia acabar no fim do ficheiro, porque a assinatura pode
- * aparecer dentro do próprio comentário. Se nenhum acabar no fim (bytes a mais depois do ZIP), fica o
- * último candidato, como na app.
+ * aparecer dentro do próprio comentário. Se vários acabarem no fim (um comentário que é ele próprio um
+ * fim do diretório com comprimento 0), fica o primeiro com um diretório central coerente; se nenhum
+ * for coerente, o primeiro que acaba no fim. Se nenhum acabar no fim (bytes a mais depois do ZIP),
+ * fica o último candidato, como na app.
  */
 function fimDoDiretorio(zip: Buffer): Buffer {
   const limite = Math.max(0, zip.length - TAMANHO_FIM_DO_DIRETORIO - TAMANHO_MAXIMO_COMENTARIO);
   let ultimo: Buffer | undefined;
+  let acabaNoFim: Buffer | undefined;
   for (let i = zip.length - TAMANHO_FIM_DO_DIRETORIO; i >= limite; i--) {
     if (zip.readUInt32LE(i) !== FIM_DO_DIRETORIO) continue;
     const candidato = fatia(zip, i, TAMANHO_FIM_DO_DIRETORIO);
-    if (i + TAMANHO_FIM_DO_DIRETORIO + candidato.readUInt16LE(20) === zip.length) return candidato;
     ultimo ??= candidato;
+    if (i + TAMANHO_FIM_DO_DIRETORIO + candidato.readUInt16LE(20) !== zip.length) continue;
+    if (diretorioCoerente(zip, i, candidato)) return candidato;
+    acabaNoFim ??= candidato;
   }
-  return ultimo ?? naoEZip();
+  return acabaNoFim ?? ultimo ?? naoEZip();
 }
 
 /**

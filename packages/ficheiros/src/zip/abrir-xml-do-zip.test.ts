@@ -91,6 +91,16 @@ describe('abrirXmlDoZip', () => {
     expect(await lerXml(zip)).toBe(XML);
   });
 
+  it('não confunde um fim do diretório falso que ocupa o comentário todo e também acaba no fim do ficheiro', async () => {
+    // Comentário de 22 bytes: a assinatura e 18 bytes a zero (comprimento do comentário 0), por isso
+    // o candidato falso também acaba no fim do ficheiro; o seu diretório central não é coerente.
+    const falso = Buffer.alloc(22);
+    falso.writeUInt32LE(0x06054b50, 0);
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }], falso.toString('latin1'));
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
   it('continua a ler um ZIP com bytes a mais depois do fim (como a app)', async () => {
     const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }]);
     const comBytesAMais = Buffer.concat([zip, Buffer.from('bytes a mais')]);
