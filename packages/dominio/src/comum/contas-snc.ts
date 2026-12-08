@@ -39,7 +39,10 @@ export type TipoDeConta =
 /** Débito ou crédito. */
 export type Lado = 'D' | 'C';
 
-/** Os totais a débito e a crédito de uma conta, em cêntimos. */
+/**
+ * Os totais a débito e a crédito dos movimentos de uma conta no período, em cêntimos, sem o saldo
+ * nem as linhas de abertura (como na app).
+ */
 export interface TotaisDebitoCredito {
   readonly debito: Cents;
   readonly credito: Cents;
@@ -96,7 +99,11 @@ export function tipoDeConta(conta: string): TipoDeConta {
   return tipoDoPrefixo(conta.slice(0, 2)) ?? tipoDoPrefixo(conta.slice(0, 1)) ?? 'outro';
 }
 
-/** ⚠️ Se a conta se confere documento a documento (começa por um dos `PREFIXOS_PICAVEIS`). */
+/**
+ * ⚠️ Se a conta se confere documento a documento (começa por um dos `PREFIXOS_PICAVEIS`). Na app,
+ * uma pessoa pode ligar essa conferência noutra conta, a pedido; isso fica para as contas
+ * correntes (M3).
+ */
 export function ePicavel(conta: string): boolean {
   return PREFIXOS_PICAVEIS.some((prefixo) => conta.startsWith(prefixo));
 }
