@@ -63,6 +63,41 @@ describe('abrirXmlDoZip', () => {
     expect(await lerXml(zip)).toBe(XML);
   });
 
+  it('ignora o lixo do macOS (__MACOSX/ e ._) e as pastas ao escolher o .xml', async () => {
+    const zip = criarZip([
+      { nome: '__MACOSX/', conteudo: '', metodo: 0 },
+      { nome: '__MACOSX/._saft.xml', conteudo: 'atributos do macOS, não é XML' },
+      { nome: 'pasta/__MACOSX/outro.xml', conteudo: '<outro/>' },
+      { nome: 'pasta/._saft.xml', conteudo: 'atributos do macOS, não é XML' },
+      { nome: 'dados.xml/', conteudo: '', metodo: 0 },
+      { nome: 'saft.xml', conteudo: XML },
+    ]);
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
+  it('dá o erro de ZIP sem .xml se só houver .xml do macOS', async () => {
+    const zip = criarZip([{ nome: '__MACOSX/._saft.xml', conteudo: 'atributos do macOS' }]);
+
+    await expect(abrirXmlDoZip(zip)).rejects.toThrow('O ZIP não tem nenhum ficheiro .xml.');
+  });
+
+  it('não confunde a assinatura do fim do diretório escrita dentro do comentário', async () => {
+    const assinatura = Buffer.alloc(4);
+    assinatura.writeUInt32LE(0x06054b50, 0);
+    const comentario = Buffer.concat([assinatura, Buffer.alloc(24, 'A')]).toString('latin1');
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }], comentario);
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
+  it('continua a ler um ZIP com bytes a mais depois do fim (como a app)', async () => {
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }]);
+    const comBytesAMais = Buffer.concat([zip, Buffer.from('bytes a mais')]);
+
+    expect(await lerXml(comBytesAMais)).toBe(XML);
+  });
+
   it('encontra o diretório central num ZIP com comentário no fim', async () => {
     const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }], 'Comentário fictício do ZIP');
 

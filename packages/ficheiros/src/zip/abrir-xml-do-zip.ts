@@ -2,7 +2,9 @@
 // app/server/lib/saftauto.js (xmlDoZip). Mudanças: uma só implementação em vez de duas; devolve um
 // stream do XML, descomprimido aos bocados com o node:zlib, em vez do XML inteiro em memória; erros
 // em português, também quando o diretório central aponta para fora do ficheiro, quando os dados
-// comprimidos estão danificados e quando o .xml está cifrado (a app não os distinguia).
+// comprimidos estão danificados e quando o .xml está cifrado (a app não os distinguia); ignora o
+// lixo do macOS (__MACOSX/ e ._), que a app podia escolher (erro da app, decisão do dono no PR #103);
+// não confunde a assinatura do fim do diretório escrita dentro do comentário do ZIP.
 // ⚠️ Provisório: lê só o primeiro .xml (docs/origem-app-gabinete.md).
 
 import { Buffer } from 'node:buffer';
@@ -51,16 +53,40 @@ function estrutura(zip: Buffer, posicao: number, assinatura: number, tamanho: nu
   return vista;
 }
 
-/** O registo do fim do diretório central: procura-se de trás para a frente, por causa do comentário. */
+/**
+ * O registo do fim do diretório central: procura-se de trás para a frente, por causa do comentário.
+ * Um candidato só vale se o comentário que anuncia acabar no fim do ficheiro, porque a assinatura pode
+ * aparecer dentro do próprio comentário. Se nenhum acabar no fim (bytes a mais depois do ZIP), fica o
+ * último candidato, como na app.
+ */
 function fimDoDiretorio(zip: Buffer): Buffer {
   const limite = Math.max(0, zip.length - TAMANHO_FIM_DO_DIRETORIO - TAMANHO_MAXIMO_COMENTARIO);
+  let ultimo: Buffer | undefined;
   for (let i = zip.length - TAMANHO_FIM_DO_DIRETORIO; i >= limite; i--) {
-    if (zip.readUInt32LE(i) === FIM_DO_DIRETORIO) return fatia(zip, i, TAMANHO_FIM_DO_DIRETORIO);
+    if (zip.readUInt32LE(i) !== FIM_DO_DIRETORIO) continue;
+    const candidato = fatia(zip, i, TAMANHO_FIM_DO_DIRETORIO);
+    if (i + TAMANHO_FIM_DO_DIRETORIO + candidato.readUInt16LE(20) === zip.length) return candidato;
+    ultimo ??= candidato;
   }
-  naoEZip();
+  return ultimo ?? naoEZip();
 }
 
-/** A primeira entrada do diretório central cujo nome acaba em .xml (sem distinguir maiúsculas). */
+/**
+ * Se a entrada pode ser o SAF-T: acaba em .xml (sem distinguir maiúsculas) e não é uma pasta (acaba
+ * em /) nem lixo do macOS (dentro de __MACOSX/ ou com o nome a começar por ._). A app podia escolher
+ * o __MACOSX/._saft.xml de um ZIP feito no Finder: é um erro, que não se porta.
+ */
+function eXmlDoSaft(nome: string): boolean {
+  const nomeDoFicheiro = nome.slice(nome.lastIndexOf('/') + 1);
+  return (
+    /\.xml$/i.test(nome) &&
+    !nome.endsWith('/') &&
+    !/(^|\/)__MACOSX\//.test(nome) &&
+    !nomeDoFicheiro.startsWith('._')
+  );
+}
+
+/** A primeira entrada do diretório central que pode ser o SAF-T (eXmlDoSaft). */
 function primeiroXml(zip: Buffer): EntradaXml {
   const fim = fimDoDiretorio(zip);
   const total = fim.readUInt16LE(10);
@@ -70,7 +96,7 @@ function primeiroXml(zip: Buffer): EntradaXml {
     const central = estrutura(zip, posicao, ENTRADA_CENTRAL, TAMANHO_ENTRADA_CENTRAL);
     const tamanhoNome = central.readUInt16LE(28);
     const nome = fatia(zip, posicao + TAMANHO_ENTRADA_CENTRAL, tamanhoNome).toString('utf8');
-    if (/\.xml$/i.test(nome)) {
+    if (eXmlDoSaft(nome)) {
       if (central.readUInt16LE(8) & CIFRADO) {
         throw new Error(
           `O ficheiro ${nome} está protegido com palavra-passe: os ZIPs cifrados não são suportados.`,
