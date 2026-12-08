@@ -18,7 +18,7 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
    Um ADR passa pelo agente `revisor-adr` (`.claude/agents/revisor-adr.md`) antes de se abrir o PR.
 4. PR para `main` com `Closes #nr` e título em Conventional Commits (`feat(bancaria): …`, `docs(adr): …`). Entra por **squash merge**. A descrição do PR tem só "O que muda" (e um resumo, se ajudar) e `Closes #nr`. Sem secção "Como rever", sem rodapé "Generated with Claude Code" e sem link da sessão. Os commits também não levam a linha `Claude-Session`.
    O review, a definição de pronto e os testes que cada PR traz estão no ADR-005 (`docs/adr/005-processo-testes.md`).
-   Logo a seguir a abrir um PR, pede-se o review do CodeRabbit com `gh pr comment <nr> --body "@coderabbitai review"`: num repositório público com menos de 10 estrelas, ele não revê sozinho (decisão do dono, 2026-12-05). Nos PRs do Renovate, o dono pede-o à mão se quiser.
+   Logo a seguir a abrir um PR, pede-se o review do CodeRabbit com `gh pr comment <nr> --body "@coderabbitai review"`: num repositório público com menos de 10 estrelas, ele não revê sozinho (decisão do dono, 2026-12-05). Só 1 review de PR por hora no repositório, e **um pedido feito no limite perde-se** (responde «rate limited» e esquece): pede-se quando a vaga está livre, e com o loop ligado é o loop que faz a fila (passo 2 da skill). Antes do PR, a CLI (`~/.local/bin/coderabbit review --agent --base origin/main`, 3 por hora, quota própria) apanha o grosso. Nos PRs do Renovate, o dono pede-o à mão se quiser.
 5. Ao começar um ticket, passa para "Em curso"; ao abrir o PR, para "Em revisão". Só o utilizador aprova o merge.
    Estados possíveis: `Backlog`, `Pronto`, `Em curso`, `Em revisão`, `Feito`.
    ```sh

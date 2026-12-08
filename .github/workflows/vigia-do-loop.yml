@@ -1,0 +1,37 @@
+name: Vigia do loop
+
+# Alarme fora do Mac (#26): o loop corre numa sessão do Claude Code no Mac do dono. Se parar (limite
+# de consumo, sessão fechada, rede) ou se o CI do main ficar vermelho, este workflow falha e o GitHub
+# manda email ao dono. Só lê (scripts/src/vigia-do-loop.ts). Para o calar quando o loop para de
+# propósito, o painel (#100) diz «Loop parado de propósito».
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vigia-do-loop
+  cancel-in-progress: true
+
+jobs:
+  vigiar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Verificar o painel do loop e o CI do main
+        run: node scripts/src/vigia-do-loop.ts
+        env:
+          GH_TOKEN: ${{ github.token }}

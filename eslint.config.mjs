@@ -20,6 +20,41 @@ const CODIGO = '**/*.{ts,tsx,mts,cts,js,mjs,cjs}';
 const pacote = (...nomes) => ({ element: { type: 'package', captured: { nome: nomes } } });
 
 /**
+ * Dinheiro (ADR-001, secção 2; #48): fora dos testes, as apps e os pacotes não convertem nem
+ * arredondam valores com números de casas decimais; usam o pacote `dinheiro`. `Number.parseInt(x, 10)`
+ * continua permitido para algarismos. Se um ticket precisar de mais, para e pergunta ao dono.
+ * Os testes estão em scripts/src/dinheiro-lint.test.ts.
+ */
+const MENSAGEM_DINHEIRO =
+  'Dinheiro só com o pacote `dinheiro` (cêntimos inteiros, ADR-001 §2): nada de';
+const dinheiro = {
+  files: ['{apps,packages}/*/src/**/*.{ts,tsx,mts,cts}'],
+  ignores: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'],
+  rules: {
+    'no-restricted-globals': [
+      'error',
+      { name: 'parseFloat', message: `${MENSAGEM_DINHEIRO} parseFloat.` },
+    ],
+    'no-restricted-syntax': [
+      'error',
+      {
+        selector: "MemberExpression[object.name='Number'][property.name='parseFloat']",
+        message: `${MENSAGEM_DINHEIRO} Number.parseFloat.`,
+      },
+      {
+        selector:
+          ":matches(CallExpression, NewExpression)[callee.type='Identifier'][callee.name='Number']",
+        message: `${MENSAGEM_DINHEIRO} Number(...).`,
+      },
+      {
+        selector: 'CallExpression > MemberExpression.callee[property.name=/^to(Fixed|Precision)$/]',
+        message: `${MENSAGEM_DINHEIRO} .toFixed nem .toPrecision.`,
+      },
+    ],
+  },
+};
+
+/**
  * Fronteiras entre pacotes, apps e áreas do domínio (ADR-001, secções 1 e 6; ADR-005).
  * Tudo o que não está permitido aqui é proibido, incluindo ficheiros fora de qualquer elemento e
  * imports que não se resolvem. Os testes estão em scripts/src/fronteiras.test.ts.
@@ -192,6 +227,7 @@ export default tseslint.config(
     },
   },
   fronteiras,
+  dinheiro,
   {
     // Os ficheiros em JavaScript não pertencem a nenhum tsconfig.
     files: ['**/*.{js,mjs,cjs}'],
