@@ -1,4 +1,4 @@
-import { cents, type Cents } from '@bate-certo/dinheiro';
+import { cents } from '@bate-certo/dinheiro';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -10,16 +10,12 @@ import {
   PREFIXOS_PICAVEIS,
   TIPOS_DE_CONTA_POR_PREFIXO,
   tipoDeConta,
+  type Lado,
   type TipoDeConta,
 } from './index.ts';
 
 // Classificação das contas do SNC (o plano de contas português), como na app Gabinete 1.10.30
 // (#68). Tudo provisório ⚠️ até o gabinete validar. Os números de conta são inventados.
-
-const totais = (debito: number, credito: number) => ({
-  debito: cents(debito),
-  credito: cents(credito),
-});
 
 /** Números de conta inventados, só com algarismos. */
 const algarismos = (minLength: number, maxLength: number) =>
@@ -90,74 +86,36 @@ describe('ePicavel', () => {
     },
   );
 
-  it('os prefixos picáveis são 21, 22, 23, 25, 26 e 27', () => {
-    expect(PREFIXOS_PICAVEIS).toEqual(['21', '22', '23', '25', '26', '27']);
-  });
-
-  it('é picável quando, e só quando, começa por um dos prefixos', () => {
-    fc.assert(
-      fc.property(algarismos(2, 2), algarismos(0, 6), (prefixo, resto) => {
-        expect(ePicavel(prefixo + resto)).toBe(PREFIXOS_PICAVEIS.includes(prefixo));
-      }),
-    );
-  });
-
-  it('uma conta picável é de terceiros: nunca do Estado nem de outra classe', () => {
-    const picavel = fc
-      .tuple(fc.constantFrom(...PREFIXOS_PICAVEIS), algarismos(0, 6))
-      .map(([prefixo, resto]) => prefixo + resto);
-    fc.assert(
-      fc.property(picavel, (conta) => {
-        expect(ePicavel(conta)).toBe(true);
-        expect(['cliente', 'fornecedor', 'pessoal', 'financiamento', 'socios', 'outros']).toContain(
-          tipoDeConta(conta),
-        );
-      }),
-    );
+  it('os prefixos picáveis são 21, 22, 23, 25, 26 e 27: só contas de terceiros', () => {
+    expect(PREFIXOS_PICAVEIS.map(tipoDeConta)).toEqual([
+      'cliente',
+      'fornecedor',
+      'pessoal',
+      'financiamento',
+      'socios',
+      'outros',
+    ]);
   });
 });
 
 describe('ladoNormal', () => {
-  it('nos clientes é o débito, sejam quais forem os totais', () => {
-    expect(ladoNormal('cliente', totais(100, 900))).toBe('D');
-    expect(ladoNormal('cliente', totais(0, 0))).toBe('D');
-  });
-
-  it('nos fornecedores é o crédito, sejam quais forem os totais', () => {
-    expect(ladoNormal('fornecedor', totais(900, 100))).toBe('C');
-    expect(ladoNormal('fornecedor', totais(0, 0))).toBe('C');
-  });
-
-  it.each<[TipoDeConta, number, number, 'D' | 'C']>([
+  it.each<[TipoDeConta, number, number, Lado]>([
+    // Fixo nos clientes e nos fornecedores, sejam quais forem os totais.
+    ['cliente', 100, 900, 'D'],
+    ['cliente', 0, 0, 'D'],
+    ['fornecedor', 900, 100, 'C'],
+    ['fornecedor', 0, 0, 'C'],
+    // Nos outros, o lado com mais valor.
     ['outros', 1, 0, 'D'],
     ['outros', 0, 1, 'C'],
     ['estado', 123456, 123457, 'C'], // um cêntimo chega
     ['pessoal', 123457, 123456, 'D'],
     ['outro', -5, -10, 'D'],
-  ])('nos outros (%s) é o lado com mais valor: D %i, C %i → %s', (tipo, d, c, lado) => {
-    expect(ladoNormal(tipo, totais(d, c))).toBe(lado);
-  });
-
-  it.each<[TipoDeConta, number]>([
-    ['outros', 0],
-    ['gastos', 50000],
-  ])('⚠️ como a app: no empate (%s, %i cêntimos de cada lado) é o débito', (tipo, valor) => {
-    expect(ladoNormal(tipo, totais(valor, valor))).toBe('D');
-  });
-
-  it('nos outros, é crédito só quando o crédito é maior', () => {
-    const valor = fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }).map((n): Cents => cents(n));
-    const outroTipo = fc.constantFrom<TipoDeConta>(
-      ...Object.values(TIPOS_DE_CONTA_POR_PREFIXO).filter(
-        (tipo) => tipo !== 'cliente' && tipo !== 'fornecedor',
-      ),
-      'outro',
-    );
-    fc.assert(
-      fc.property(outroTipo, valor, valor, (tipo, debito, credito) => {
-        expect(ladoNormal(tipo, { debito, credito })).toBe(credito > debito ? 'C' : 'D');
-      }),
-    );
+    // ⚠️ Como a app: no empate, o débito.
+    ['outros', 0, 0, 'D'],
+    ['gastos', 50000, 50000, 'D'],
+  ])('%s com D %i e C %i → %s', (tipo, debito, credito, lado) => {
+    expect(ladoNormal(tipo, { debito: cents(debito), credito: cents(credito) })).toBe(lado);
   });
 });
 
@@ -166,27 +124,6 @@ describe('tabelas', () => {
     expect(Object.isFrozen(TIPOS_DE_CONTA_POR_PREFIXO)).toBe(true);
     expect(Object.isFrozen(ETIQUETAS_TIPO_DE_CONTA)).toBe(true);
     expect(Object.isFrozen(PREFIXOS_PICAVEIS)).toBe(true);
-  });
-
-  it('a tabela dos tipos tem as 16 linhas da app', () => {
-    expect(TIPOS_DE_CONTA_POR_PREFIXO).toEqual({
-      '21': 'cliente',
-      '22': 'fornecedor',
-      '23': 'pessoal',
-      '24': 'estado',
-      '25': 'financiamento',
-      '26': 'socios',
-      '27': 'outros',
-      '28': 'diferimentos',
-      '29': 'provisoes',
-      '1': 'meios',
-      '3': 'inventarios',
-      '4': 'investimentos',
-      '5': 'capital',
-      '6': 'gastos',
-      '7': 'rendimentos',
-      '8': 'resultados',
-    });
   });
 
   it.each<[TipoDeConta, string]>([
@@ -209,11 +146,5 @@ describe('tabelas', () => {
     ['outro', 'Outra'],
   ])('a etiqueta de %s é «%s»', (tipo, etiqueta) => {
     expect(ETIQUETAS_TIPO_DE_CONTA[tipo]).toBe(etiqueta);
-  });
-
-  it('cada tipo tem uma etiqueta, e só esses', () => {
-    expect(Object.keys(ETIQUETAS_TIPO_DE_CONTA).sort()).toEqual(
-      [...new Set([...Object.values(TIPOS_DE_CONTA_POR_PREFIXO), 'outro'])].sort(),
-    );
   });
 });

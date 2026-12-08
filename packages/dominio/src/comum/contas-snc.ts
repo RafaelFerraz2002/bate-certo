@@ -9,25 +9,32 @@
 
 import type { Cents } from '@bate-certo/dinheiro';
 
+/**
+ * ⚠️ Tipo de conta pelo prefixo: os dois primeiros algarismos na classe 2 (terceiros); nas outras
+ * classes, o primeiro algarismo. A classe 9 (contabilidade analítica) e a 0 não estão na tabela.
+ */
+export const TIPOS_DE_CONTA_POR_PREFIXO = Object.freeze({
+  '21': 'cliente',
+  '22': 'fornecedor',
+  '23': 'pessoal',
+  '24': 'estado',
+  '25': 'financiamento',
+  '26': 'socios',
+  '27': 'outros',
+  '28': 'diferimentos',
+  '29': 'provisoes',
+  '1': 'meios',
+  '3': 'inventarios',
+  '4': 'investimentos',
+  '5': 'capital',
+  '6': 'gastos',
+  '7': 'rendimentos',
+  '8': 'resultados',
+});
+
 /** O tipo de uma conta do SNC; `outro` quando a tabela não o conhece. */
 export type TipoDeConta =
-  | 'cliente'
-  | 'fornecedor'
-  | 'pessoal'
-  | 'estado'
-  | 'financiamento'
-  | 'socios'
-  | 'outros'
-  | 'diferimentos'
-  | 'provisoes'
-  | 'meios'
-  | 'inventarios'
-  | 'investimentos'
-  | 'capital'
-  | 'gastos'
-  | 'rendimentos'
-  | 'resultados'
-  | 'outro';
+  (typeof TIPOS_DE_CONTA_POR_PREFIXO)[keyof typeof TIPOS_DE_CONTA_POR_PREFIXO] | 'outro';
 
 /** Débito ou crédito. */
 export type Lado = 'D' | 'C';
@@ -37,30 +44,6 @@ export interface TotaisDebitoCredito {
   readonly debito: Cents;
   readonly credito: Cents;
 }
-
-/**
- * ⚠️ Tipo de conta pelo prefixo: os dois primeiros algarismos na classe 2 (terceiros); nas outras
- * classes, o primeiro algarismo. A classe 9 (contabilidade analítica) e a 0 não estão na tabela.
- */
-export const TIPOS_DE_CONTA_POR_PREFIXO: Readonly<Record<string, Exclude<TipoDeConta, 'outro'>>> =
-  Object.freeze({
-    '21': 'cliente',
-    '22': 'fornecedor',
-    '23': 'pessoal',
-    '24': 'estado',
-    '25': 'financiamento',
-    '26': 'socios',
-    '27': 'outros',
-    '28': 'diferimentos',
-    '29': 'provisoes',
-    '1': 'meios',
-    '3': 'inventarios',
-    '4': 'investimentos',
-    '5': 'capital',
-    '6': 'gastos',
-    '7': 'rendimentos',
-    '8': 'resultados',
-  });
 
 /** ⚠️ O nome de cada tipo, para mostrar. */
 export const ETIQUETAS_TIPO_DE_CONTA: Readonly<Record<TipoDeConta, string>> = Object.freeze({
@@ -96,10 +79,16 @@ export const PREFIXOS_PICAVEIS: readonly string[] = Object.freeze([
   '27',
 ]);
 
+/** ⚠️ Os tipos com lado normal fixo: os clientes devem à empresa e a empresa deve aos fornecedores. */
+const LADO_NORMAL_FIXO: Readonly<Partial<Record<TipoDeConta, Lado>>> = Object.freeze({
+  cliente: 'D',
+  fornecedor: 'C',
+});
+
+const tipoPorPrefixo: Readonly<Record<string, TipoDeConta>> = TIPOS_DE_CONTA_POR_PREFIXO;
+
 function tipoDoPrefixo(prefixo: string): TipoDeConta | undefined {
-  return Object.hasOwn(TIPOS_DE_CONTA_POR_PREFIXO, prefixo)
-    ? TIPOS_DE_CONTA_POR_PREFIXO[prefixo]
-    : undefined;
+  return Object.hasOwn(tipoPorPrefixo, prefixo) ? tipoPorPrefixo[prefixo] : undefined;
 }
 
 /** ⚠️ O tipo da conta pelo seu número: primeiro os dois algarismos, depois a classe. */
@@ -107,17 +96,15 @@ export function tipoDeConta(conta: string): TipoDeConta {
   return tipoDoPrefixo(conta.slice(0, 2)) ?? tipoDoPrefixo(conta.slice(0, 1)) ?? 'outro';
 }
 
-/** ⚠️ Se a conta se confere documento a documento (21, 22, 23, 25, 26 e 27). */
+/** ⚠️ Se a conta se confere documento a documento (começa por um dos `PREFIXOS_PICAVEIS`). */
 export function ePicavel(conta: string): boolean {
   return PREFIXOS_PICAVEIS.some((prefixo) => conta.startsWith(prefixo));
 }
 
 /**
- * ⚠️ O lado onde o saldo da conta costuma estar: débito nos clientes (devem-nos), crédito nos
- * fornecedores (devemos-lhes); nos outros, o lado com mais valor nos totais, e o débito no empate.
+ * ⚠️ O lado onde o saldo da conta costuma estar: o fixo do tipo (`LADO_NORMAL_FIXO`); nos outros,
+ * o lado com mais valor nos totais, e o débito no empate.
  */
 export function ladoNormal(tipo: TipoDeConta, totais: TotaisDebitoCredito): Lado {
-  if (tipo === 'cliente') return 'D';
-  if (tipo === 'fornecedor') return 'C';
-  return totais.credito > totais.debito ? 'C' : 'D';
+  return LADO_NORMAL_FIXO[tipo] ?? (totais.credito > totais.debito ? 'C' : 'D');
 }
