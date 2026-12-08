@@ -6,13 +6,13 @@
 // app como estão, até serem validadas com o gabinete (docs/origem-app-gabinete.md).
 
 /** ⚠️ A categoria das contas de movimento (`GroupingCategory`), as que recebem lançamentos. */
-export const CATEGORIA_DE_MOVIMENTO = 'GM';
+const CATEGORIA_DE_MOVIMENTO = 'GM';
 
 /**
  * ⚠️ Valores que, num campo de morada de um terceiro, contam como vazios: «desconhecido», «n/a» ou
  * «na», e só traços, só zeros ou só pontos.
  */
-export const MORADA_VAZIA = /^(desconhecido|n\/?a|-+|0+|\.+)$/i;
+const MORADA_VAZIA = /^(desconhecido|n\/?a|-+|0+|\.+)$/i;
 
 /** ⚠️ Entram as contas de movimento (GM) e as que não têm categoria. */
 export function contaEntra(categoria: string | null): boolean {
@@ -27,9 +27,8 @@ export function contaEntra(categoria: string | null): boolean {
 export function contasFolha(
   contas: readonly { readonly id: string; readonly categoria: string | null }[],
 ): ReadonlySet<string> {
-  if (contas.some((c) => c.categoria === CATEGORIA_DE_MOVIMENTO)) {
-    return new Set(contas.filter((c) => c.categoria === CATEGORIA_DE_MOVIMENTO).map((c) => c.id));
-  }
+  const deMovimento = contas.filter((c) => c.categoria === CATEGORIA_DE_MOVIMENTO);
+  if (deMovimento.length > 0) return new Set(deMovimento.map((c) => c.id));
   // Ordenadas, as subcontas de uma conta vêm logo a seguir a ela: basta ver a conta seguinte.
   const ids = [...new Set(contas.map((c) => c.id))].sort();
   return new Set(ids.filter((id, i) => !ids[i + 1]?.startsWith(id)));
@@ -58,18 +57,18 @@ export type TerceiroSaft = {
 };
 
 /**
- * ⚠️ Junta uma ficha de cliente ou fornecedor aos terceiros: cada conta fica com o primeiro NIF
- * visto e a primeira morada com rua ou localidade. Fichas sem conta, ou sem NIF nem morada, não
- * contam.
+ * ⚠️ Junta uma ficha de cliente ou fornecedor aos terceiros. De cada ficha só conta a primeira
+ * morada de faturação; cada conta fica com o primeiro NIF visto e a primeira morada com rua ou
+ * localidade. Fichas sem conta, ou sem NIF nem morada, não contam.
  */
 export function registarTerceiro(
   terceiros: Map<string, TerceiroSaft>,
   conta: string,
   nif: string,
-  morada: MoradaTerceiro | null,
+  moradasDeFaturacao: readonly MoradaTerceiro[],
 ): void {
   const novoNif = nif === '' ? null : nif;
-  const novaMorada = moradaPreenchida(morada);
+  const novaMorada = moradaPreenchida(moradasDeFaturacao[0] ?? null);
   if (conta === '' || (novoNif === null && novaMorada === null)) return;
   const anterior = terceiros.get(conta);
   terceiros.set(conta, {

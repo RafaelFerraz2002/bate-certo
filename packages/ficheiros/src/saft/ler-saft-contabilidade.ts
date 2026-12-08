@@ -11,7 +11,7 @@
 import { cents, type Cents } from '@bate-certo/dinheiro';
 import { SaxesParser } from 'saxes';
 
-import { decodificarXml } from './decodificar.ts';
+import { decodificarXml } from '../xml/decodificar.ts';
 import { lerMontante } from './montante.ts';
 import {
   campoDeMorada,
@@ -83,7 +83,7 @@ export async function lerSaftContabilidade(
   const parser = new SaxesParser({ xmlns: true });
   const leitor = new Leitor(() => parser.line);
   parser.on('opentag', (tag) => leitor.abrir(tag.local));
-  parser.on('closetag', () => leitor.fechar());
+  parser.on('closetag', (tag) => leitor.fechar(tag.local));
   parser.on('text', (texto) => leitor.acrescentar(texto));
   parser.on('cdata', (texto) => leitor.acrescentar(texto));
   parser.on('error', (erro) => {
@@ -108,22 +108,17 @@ type Ficha = {
   readonly caminho: string;
   readonly caminhoDaMorada: string;
   readonly campos: Campos;
-  /** Quantas moradas de faturação já abriram: só conta a primeira. */
-  moradas: number;
-  readonly morada: Campos;
+  /** As moradas de faturação (`BillingAddress`), pela ordem do ficheiro. */
+  readonly moradas: Campos[];
 };
-
-function novaFicha(caminho: string): Ficha {
-  const caminhoDaMorada = `${caminho}/BillingAddress`;
-  return { caminho, caminhoDaMorada, campos: new Map(), moradas: 0, morada: new Map() };
-}
 
 type ContaLida = Omit<ContaSaft, 'folha'>;
 
 /** Guarda o que interessa enquanto o XML passa, pelo caminho de cada elemento (sem prefixos). */
 class Leitor {
   private readonly linha: () => number;
-  private readonly pilha: string[] = [];
+  /** Os caminhos dos elementos abertos, do `AuditFile` ao atual. */
+  private readonly caminhos: string[] = [];
   private texto = '';
   private readonly cabecalho: Campos = new Map();
   private readonly moradaDaEmpresa: Campos = new Map();
@@ -138,27 +133,33 @@ class Leitor {
   }
 
   abrir(nome: string): void {
-    this.pilha.push(nome);
+    const pai = this.caminhos.at(-1);
+    const caminho = pai === undefined ? nome : `${pai}/${nome}`;
+    this.caminhos.push(caminho);
     this.texto = '';
-    const caminho = this.pilha.join('/');
     if (caminho === CONTA) this.conta = new Map();
     if (caminho === LANCAMENTOS) this.temLancamentos = true;
-    if (FICHAS.has(caminho)) this.ficha = novaFicha(caminho);
-    else if (caminho === this.ficha?.caminhoDaMorada) this.ficha.moradas++;
+    if (FICHAS.has(caminho)) {
+      this.ficha = {
+        caminho,
+        caminhoDaMorada: `${caminho}/BillingAddress`,
+        campos: new Map(),
+        moradas: [],
+      };
+    } else if (caminho === this.ficha?.caminhoDaMorada) this.ficha.moradas.push(new Map());
   }
 
   acrescentar(texto: string): void {
     this.texto += texto;
   }
 
-  fechar(): void {
-    const caminho = this.pilha.join('/');
-    const nome = this.pilha.pop() ?? '';
-    const destino = this.destino(this.pilha.join('/'));
+  fechar(nome: string): void {
+    const caminho = this.caminhos.pop() ?? '';
+    const destino = this.destino(this.caminhos.at(-1) ?? '');
     if (destino && !destino.has(nome)) destino.set(nome, this.texto.trim());
     this.texto = '';
-    if (caminho === CONTA) this.fecharConta();
-    else if (caminho === this.ficha?.caminho) this.fecharFicha(nome);
+    if (caminho === CONTA && this.conta) this.fecharConta(this.conta);
+    else if (caminho === this.ficha?.caminho) this.fecharFicha(this.ficha, nome);
   }
 
   resultado(): SaftContabilidade {
@@ -181,15 +182,12 @@ class Leitor {
     if (pai === CABECALHO) return this.cabecalho;
     if (pai === MORADA_DA_EMPRESA) return this.moradaDaEmpresa;
     if (pai === CONTA) return this.conta;
-    if (!this.ficha) return null;
-    if (pai === this.ficha.caminho) return this.ficha.campos;
-    // Como a app: só a primeira morada de faturação de cada ficha.
-    const naMorada = pai === this.ficha.caminhoDaMorada && this.ficha.moradas === 1;
-    return naMorada ? this.ficha.morada : null;
+    if (pai === this.ficha?.caminho) return this.ficha.campos;
+    if (pai === this.ficha?.caminhoDaMorada) return this.ficha.moradas.at(-1) ?? null;
+    return null;
   }
 
-  private fecharConta(): void {
-    const campos = this.conta ?? new Map<string, string>();
+  private fecharConta(campos: Campos): void {
     this.conta = null;
     const id = campos.get('AccountID') ?? '';
     const montante = (nome: string): Cents => {
@@ -218,13 +216,11 @@ class Leitor {
   }
 
   /** `tipo` é Customer ou Supplier: o NIF está em CustomerTaxID ou SupplierTaxID. */
-  private fecharFicha(tipo: string): void {
-    const ficha = this.ficha;
+  private fecharFicha(ficha: Ficha, tipo: string): void {
     this.ficha = null;
-    if (!ficha) return;
-    const morada = ficha.moradas > 0 ? lerMoradaDeTerceiro(ficha.morada) : null;
     const nif = ficha.campos.get(`${tipo}TaxID`) ?? '';
-    registarTerceiro(this.terceiros, ficha.campos.get('AccountID') ?? '', nif, morada);
+    const moradas = ficha.moradas.map(lerMoradaDeTerceiro);
+    registarTerceiro(this.terceiros, ficha.campos.get('AccountID') ?? '', nif, moradas);
   }
 }
 

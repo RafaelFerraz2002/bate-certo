@@ -5,6 +5,7 @@
 // A codificação vem da declaração do XML, nos primeiros 200 bytes: windows-1252 se falar em 1252,
 // 8859 ou latin; senão, UTF-8.
 
+import { Buffer } from 'node:buffer';
 import { TextDecoder } from 'node:util';
 
 const BYTES_DA_DECLARACAO = 200;
@@ -22,36 +23,22 @@ export function codificacaoDaDeclaracao(inicio: Uint8Array): Codificacao {
 /** Passa os bytes a texto aos bocados, com a codificação da declaração. */
 export async function* decodificarXml(bytes: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
   let decoder: TextDecoder | null = null;
-  const inicio: Uint8Array[] = [];
-  let lidos = 0;
+  // Os primeiros bocados, até haver bytes que cheguem para ler a declaração.
+  let inicio: Uint8Array[] = [];
   for await (const pedaco of bytes) {
     if (decoder) {
       yield decoder.decode(pedaco, { stream: true });
       continue;
     }
     inicio.push(pedaco);
-    lidos += pedaco.length;
-    if (lidos >= BYTES_DA_DECLARACAO) {
-      const juntos = juntar(inicio);
+    const juntos = Buffer.concat(inicio);
+    if (juntos.length >= BYTES_DA_DECLARACAO) {
       decoder = new TextDecoder(codificacaoDaDeclaracao(juntos));
+      inicio = [];
       yield decoder.decode(juntos, { stream: true });
     }
   }
-  if (decoder) {
-    yield decoder.decode();
-    return;
-  }
-  // Ficheiro com menos de 200 bytes.
-  const juntos = juntar(inicio);
-  yield new TextDecoder(codificacaoDaDeclaracao(juntos)).decode(juntos);
-}
-
-function juntar(pedacos: readonly Uint8Array[]): Uint8Array {
-  const juntos = new Uint8Array(pedacos.reduce((total, p) => total + p.length, 0));
-  let posicao = 0;
-  for (const pedaco of pedacos) {
-    juntos.set(pedaco, posicao);
-    posicao += pedaco.length;
-  }
-  return juntos;
+  // Um ficheiro com menos de 200 bytes só se decodifica no fim.
+  decoder ??= new TextDecoder(codificacaoDaDeclaracao(Buffer.concat(inicio)));
+  yield decoder.decode(Buffer.concat(inicio));
 }

@@ -10,7 +10,7 @@ const DECIMAL_DO_SAFT = /^[+-]?(\d+(\.\d{0,2})?|\.\d{1,2})$/;
 /** Um valor do SAF-T em cêntimos, ou `null` se o texto não for um valor. Vazio conta como zero. */
 export function lerMontante(texto: string): Cents | null {
   const limpo = texto.trim();
-  // Como a app: um saldo vazio ou em falta é zero.
+  // ⚠️ Como a app: um saldo vazio ou em falta é zero.
   if (limpo === '') return cents(0);
   if (!DECIMAL_DO_SAFT.test(limpo)) return null;
   // Com no máximo 2 casas, o `lerValor` lê o ponto como separador dos cêntimos (GL-10).

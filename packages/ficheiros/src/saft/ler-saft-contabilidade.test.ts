@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { execFile } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -50,11 +51,6 @@ function saft({
 function conta(id: string, categoria: string | null, extra = ''): string {
   const cat = categoria === null ? '' : `<GroupingCategory>${categoria}</GroupingCategory>`;
   return `<Account><AccountID>${id}</AccountID><AccountDescription>Conta ${id}</AccountDescription>${extra}${cat}</Account>`;
-}
-
-/** Bytes de um texto com carateres até U+00FF, um byte por caráter. */
-function bytesLatin1(texto: string): Uint8Array {
-  return Uint8Array.from(texto, (c) => c.charCodeAt(0));
 }
 
 describe('lerSaftContabilidade: ficheiro de referência', () => {
@@ -302,7 +298,7 @@ describe('lerSaftContabilidade: XML', () => {
       declaracao: '<?xml version="1.0" encoding="Windows-1252"?>',
       cabecalho: '<CompanyName>Ação \u0080 Lda</CompanyName>',
     });
-    const { cabecalho } = await ler(bytesLatin1(xml));
+    const { cabecalho } = await ler(Buffer.from(xml, 'latin1'));
     expect(cabecalho.empresa).toBe('Ação € Lda');
   });
 

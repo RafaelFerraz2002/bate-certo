@@ -1,11 +1,7 @@
+import { Buffer } from 'node:buffer';
 import { describe, expect, it } from 'vitest';
 
 import { codificacaoDaDeclaracao, decodificarXml } from './decodificar.ts';
-
-/** Bytes de um texto com carateres até U+00FF, um byte por caráter (como o latin1). */
-function bytesLatin1(texto: string): Uint8Array {
-  return Uint8Array.from(texto, (c) => c.charCodeAt(0));
-}
 
 async function* aosBocados(bytes: Uint8Array, tamanho: number): AsyncGenerator<Uint8Array> {
   for (let i = 0; i < bytes.length; i += tamanho) {
@@ -31,19 +27,19 @@ describe('codificacaoDaDeclaracao', () => {
     ['<?xml version="1.0"?>', 'utf-8'],
     ['<AuditFile/>', 'utf-8'],
   ])('%s → %s', (declaracao, codificacao) => {
-    expect(codificacaoDaDeclaracao(bytesLatin1(declaracao))).toBe(codificacao);
+    expect(codificacaoDaDeclaracao(Buffer.from(declaracao, 'latin1'))).toBe(codificacao);
   });
 
   it('só olha para os primeiros 200 bytes, como a app', () => {
     const longe = `${' '.repeat(200)}<?xml version="1.0" encoding="windows-1252"?>`;
-    expect(codificacaoDaDeclaracao(bytesLatin1(longe))).toBe('utf-8');
+    expect(codificacaoDaDeclaracao(Buffer.from(longe, 'latin1'))).toBe('utf-8');
   });
 });
 
 describe('decodificarXml', () => {
   it('lê windows-1252 quando a declaração o diz, com o € e as letras acentuadas', async () => {
     const xml = '<?xml version="1.0" encoding="Windows-1252"?><a>Café \u0080 5</a>';
-    expect(await decodificar(bytesLatin1(xml))).toBe(
+    expect(await decodificar(Buffer.from(xml, 'latin1'))).toBe(
       '<?xml version="1.0" encoding="Windows-1252"?><a>Café € 5</a>',
     );
   });
@@ -63,7 +59,7 @@ describe('decodificarXml', () => {
 
   it('decide a codificação antes de ler mais de 200 bytes, mesmo num ficheiro grande', async () => {
     const xml = `<?xml version="1.0" encoding="windows-1252"?><a>${'x'.repeat(500)}é</a>`;
-    expect(await decodificar(bytesLatin1(xml), 64)).toBe(xml);
+    expect(await decodificar(Buffer.from(xml, 'latin1'), 64)).toBe(xml);
   });
 
   it('um ficheiro vazio dá texto vazio', async () => {

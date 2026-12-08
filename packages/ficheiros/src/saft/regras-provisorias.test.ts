@@ -83,15 +83,17 @@ describe('⚠️ regra da folha', () => {
 describe('⚠️ terceiros: o primeiro NIF e a primeira morada de cada conta', () => {
   it('guarda o primeiro NIF visto e a primeira morada com rua ou localidade', () => {
     const terceiros = new Map<string, TerceiroSaft>();
-    registarTerceiro(terceiros, '2111', '500000001', null);
-    registarTerceiro(terceiros, '2111', '500000002', {
-      morada: 'Rua A',
-      localidade: '',
-      pais: 'PT',
-    });
-    registarTerceiro(terceiros, '2111', '', { morada: 'Rua B', localidade: '', pais: 'PT' });
-    registarTerceiro(terceiros, '2211', '', { morada: '', localidade: '', pais: 'PT' });
-    registarTerceiro(terceiros, '', '500000003', null);
+    registarTerceiro(terceiros, '2111', '500000001', []);
+    registarTerceiro(terceiros, '2111', '500000002', [
+      { morada: 'Rua A', localidade: '', pais: 'PT' },
+      { morada: 'Rua Z', localidade: '', pais: 'PT' },
+    ]);
+    registarTerceiro(terceiros, '2111', '', [{ morada: 'Rua B', localidade: '', pais: 'PT' }]);
+    registarTerceiro(terceiros, '2211', '', [
+      { morada: '', localidade: '', pais: 'PT' },
+      { morada: 'Rua C', localidade: '', pais: 'PT' },
+    ]);
+    registarTerceiro(terceiros, '', '500000003', []);
     expect([...terceiros.values()]).toEqual([
       { conta: '2111', nif: '500000001', morada: { morada: 'Rua A', localidade: '', pais: 'PT' } },
     ]);
