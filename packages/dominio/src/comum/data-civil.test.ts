@@ -119,8 +119,11 @@ describe('diasEntre', () => {
   it('muda de sinal quando se trocam as datas', () => {
     fc.assert(
       fc.property(dataQualquer, dataQualquer, (a, b) => {
-        expect(diasEntre(a, b)).toBe(-diasEntre(b, a));
+        // `|| 0` normaliza o -0 do mesmo dia (o toBe distingue +0 de -0).
+        expect(diasEntre(a, b)).toBe(-diasEntre(b, a) || 0);
       }),
+      // O mesmo dia corre sempre: dá 0 nos dois sentidos.
+      { examples: [[d(2031, 4, 17), d(2031, 4, 17)]] },
     );
   });
 });
