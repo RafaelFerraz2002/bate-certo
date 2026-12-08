@@ -84,6 +84,25 @@ describe('procurarSoma (R6, nível 3)', () => {
     expect(procurarSoma(cents(300), itens(-100, -200))).toEqual({ semSolucao: true });
   });
 
+  it('R6: um pool sem solução possível dá semSolucao logo, sem gastar os passos (/code-review)', () => {
+    // O corte segue o sinal dos itens: somas de valores positivos nunca chegam a um alvo ≤ 0.
+    const limites = { maxPool: 22, maxPassos: 100 };
+    expect(procurarSoma(cents(-300), itens(...repetir(22, 100)), limites)).toEqual({
+      semSolucao: true,
+    });
+    expect(procurarSoma(cents(0), itens(...repetir(22, 100)), limites)).toEqual({
+      semSolucao: true,
+    });
+    expect(procurarSoma(cents(300), itens(...repetir(22, -100)), limites)).toEqual({
+      semSolucao: true,
+    });
+  });
+
+  it('R6: alvo zero com itens a zero', () => {
+    expect(valores(procurarSoma(cents(0), itens(100, 0, 0)))).toEqual([0, 0]);
+    expect(valores(procurarSoma(cents(-5), itens(0, -5, 0)))).toEqual([0, -5]);
+  });
+
   it('R6: alvo zero com um valor e o seu estorno', () => {
     expect(valores(procurarSoma(cents(0), itens(500, -500)))).toEqual([500, -500]);
   });
@@ -140,6 +159,26 @@ describe('procurarSoma (R6, nível 3)', () => {
       expect(posicoes(procurarSoma(cents(600), lista, { maxPassos: 5 }))).toEqual([0, 1, 2]);
     });
 
+    it("R6: com preferir: 'menor', os ramos já sem hipótese não gastam passos (/code-review)", () => {
+      // Pool de 22: 100 + 200 + 300 aparece ao 4.º passo e depois só se visitam os pares, sem os
+      // 19 irmãos de 3 itens já sem hipótese: 1 + 22 + C(22, 2) + 1 = 255.
+      const lista = itens(100, 200, 300, ...repetir(20, 1));
+      expect(
+        posicoes(procurarSoma(cents(600), lista, { preferir: 'menor', maxPassos: 255 })),
+      ).toEqual([0, 1, 2]);
+      expect(procurarSoma(cents(600), lista, { preferir: 'menor', maxPassos: 254 })).toEqual({
+        limiteAtingido: true,
+      });
+    });
+
+    it('R6: um limite passado como undefined fica com o valor por omissão (/code-review)', () => {
+      const lista = itens(100, 200, 300, 400, 200);
+      expect(posicoes(procurarSoma(cents(600), lista, { preferir: undefined }))).toEqual([0, 1, 2]);
+      expect(posicoes(procurarSoma(cents(600), lista, { maxPassos: undefined }))).toEqual([
+        0, 1, 2,
+      ]);
+    });
+
     it('R6: os limites por omissão são os da app, provisórios (⚠️), numa constante congelada', () => {
       expect(LIMITES_SOMA_POR_OMISSAO).toEqual({
         maxItens: 8,
@@ -167,6 +206,7 @@ describe('procurarSoma (R6, nível 3)', () => {
       ['maxItens negativo', { maxItens: -1 }],
       ['maxPool com casas decimais', { maxPool: 1.5 }],
       ['maxPassos que não é um número', { maxPassos: Number.NaN }],
+      ['preferir desconhecido', { preferir: 'maior' as LimitesSoma['preferir'] }],
     ])('recusa limites inválidos: %s', (_nome, limites) => {
       expect(() => procurarSoma(cents(100), itens(50, 50), limites)).toThrow(RangeError);
     });

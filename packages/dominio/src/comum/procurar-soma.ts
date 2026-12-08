@@ -47,23 +47,39 @@ export type ResultadoSoma<T> =
 /** Uma solução tem pelo menos 2 itens: um só item igual ao alvo é o emparelhamento 1:1, não este. */
 const MIN_ITENS = 2;
 
-function validarLimites(limites: LimitesSoma): void {
+/** Os limites pedidos, com os por omissão onde faltam (um `undefined` explícito também falta). */
+function completarLimites(limites: Partial<LimitesSoma>): LimitesSoma {
+  const omissao = LIMITES_SOMA_POR_OMISSAO;
+  const completos = {
+    maxItens: limites.maxItens ?? omissao.maxItens,
+    maxPool: limites.maxPool ?? omissao.maxPool,
+    maxPassos: limites.maxPassos ?? omissao.maxPassos,
+    preferir: limites.preferir ?? omissao.preferir,
+  };
   for (const nome of ['maxItens', 'maxPool', 'maxPassos'] as const) {
-    const valor = limites[nome];
+    const valor = completos[nome];
     if (!Number.isSafeInteger(valor) || valor < 0) {
       throw new RangeError(`O limite ${nome} tem de ser um inteiro ≥ 0 (recebido: ${valor}).`);
     }
   }
+  if (completos.preferir !== 'primeira' && completos.preferir !== 'menor') {
+    throw new RangeError(
+      `preferir tem de ser 'primeira' ou 'menor' (recebido: ${String(completos.preferir)}).`,
+    );
+  }
+  return completos;
 }
 
 /**
- * "Passou do alvo": com todos os valores do mesmo lado do zero, a soma só se afasta e o ramo corta-se.
- * Com sinais misturados não se corta (a app cortava e perdia soluções).
+ * "Passou do alvo": com todos os valores do mesmo lado do zero, a soma só se afasta nesse sentido e o
+ * ramo corta-se (o sentido vem dos itens, por isso um alvo do outro lado do zero corta logo). Com
+ * sinais misturados não se corta (a app cortava e perdia soluções).
  */
 function criarCorte(alvo: Cents, pool: readonly ItemSoma[]): (soma: number) => boolean {
-  if (pool.some((item) => item.valor > 0) && pool.some((item) => item.valor < 0))
-    return () => false;
-  return alvo > 0 ? (soma) => soma > alvo : (soma) => soma < alvo;
+  const temPositivos = pool.some((item) => item.valor > 0);
+  const temNegativos = pool.some((item) => item.valor < 0);
+  if (temPositivos && temNegativos) return () => false;
+  return temNegativos ? (soma) => soma < alvo : (soma) => soma > alvo;
 }
 
 /**
@@ -78,9 +94,7 @@ export function procurarSoma<T extends ItemSoma>(
   itens: readonly T[],
   limites: Partial<LimitesSoma> = {},
 ): ResultadoSoma<T> {
-  const efetivos = { ...LIMITES_SOMA_POR_OMISSAO, ...limites };
-  validarLimites(efetivos);
-  const { maxItens, maxPool, maxPassos, preferir } = efetivos;
+  const { maxItens, maxPool, maxPassos, preferir } = completarLimites(limites);
   const pool = itens.slice(0, maxPool);
   somar(pool.map((item) => cents(Math.abs(item.valor))));
   const passaDoAlvo = criarCorte(alvo, pool);
@@ -96,7 +110,7 @@ export function procurarSoma<T extends ItemSoma>(
 
   const visitar = (inicio: number, soma: number): void => {
     passos += 1;
-    if (passos > maxPassos || escolha.length > tamanhoMaximo()) return;
+    if (passos > maxPassos) return;
     if (soma === alvo && escolha.length >= MIN_ITENS) {
       melhor = [...escolha];
       return;
@@ -110,7 +124,8 @@ export function procurarSoma<T extends ItemSoma>(
       escolha.push(item);
       visitar(posicao + 1, novaSoma);
       escolha.pop();
-      if (acabou()) return;
+      // Com 'menor', uma solução encontrada encolhe o tamanho máximo: os irmãos já não cabem.
+      if (acabou() || escolha.length >= tamanhoMaximo()) return;
     }
   };
   visitar(0, 0);
