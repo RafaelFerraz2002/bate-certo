@@ -173,6 +173,30 @@ describe('lerSaftContabilidade: plano de contas', () => {
     ]);
   });
 
+  it('uma conta sem descrição nem saldos fica com a descrição vazia e os saldos a zero', async () => {
+    const { contas } = await ler(
+      saft({
+        contas:
+          '<Account><AccountID>11</AccountID><GroupingCategory>GM</GroupingCategory></Account>',
+      }),
+    );
+    expect(contas).toStrictEqual([
+      {
+        id: '11',
+        descricao: '',
+        aberturaDebito: 0,
+        aberturaCredito: 0,
+        fechoDebito: 0,
+        fechoCredito: 0,
+        saldoAbertura: 0,
+        saldoFecho: 0,
+        categoria: 'GM',
+        codigoAgrupamento: null,
+        folha: true,
+      },
+    ]);
+  });
+
   it('guarda o GroupingCode, e uma categoria vazia conta como sem categoria', async () => {
     const { contas } = await ler(
       saft({
