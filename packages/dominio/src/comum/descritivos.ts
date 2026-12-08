@@ -6,7 +6,7 @@
 // é provisório ⚠️, como na app, até o gabinete validar: a lista de paragem, os tamanhos mínimos
 // (4 letras, 3 algarismos) e os pesos (2 e 1).
 
-import { normalizarTexto } from './texto.ts';
+import { normalizarTexto, semZerosAEsquerda } from './texto.ts';
 
 /**
  * Palavras de paragem ⚠️: palavras genéricas da língua e da banca que não ajudam a desempatar. A
@@ -46,7 +46,7 @@ export const PALAVRAS_DE_PARAGEM: readonly string[] = Object.freeze([
  * Pesos da afinidade ⚠️: cada número em comum vale 2 e cada palavra vale 1. Como na app, conta
  * como número qualquer termo que comece por algarismo (também uma palavra como «12AB»).
  */
-export const PESOS_AFINIDADE = Object.freeze({ numero: 2, palavra: 1 } as const);
+export const PESOS_AFINIDADE = Object.freeze({ numero: 2, palavra: 1 });
 
 /** Tamanhos mínimos ⚠️: as palavras mais curtas e os números com menos algarismos não contam. */
 const MINIMO_LETRAS = 4;
@@ -62,11 +62,7 @@ const COMECA_POR_ALGARISMO = /^\d/;
  * pode ter algarismos («FT2025A»), desde que não seja só algarismos.
  */
 export function palavrasDoDescritivo(descritivo: string): ReadonlySet<string> {
-  return new Set(
-    partes(descritivo).filter(
-      (parte) => !SO_ALGARISMOS.test(parte) && parte.length >= MINIMO_LETRAS,
-    ),
-  );
+  return new Set(separar(descritivo).palavras);
 }
 
 /**
@@ -74,23 +70,21 @@ export function palavrasDoDescritivo(descritivo: string): ReadonlySet<string> {
  * número só de zeros («000») fica vazio.
  */
 export function numerosDoDescritivo(descritivo: string): ReadonlySet<string> {
-  return new Set(
-    partes(descritivo)
-      .filter((parte) => SO_ALGARISMOS.test(parte) && parte.length >= MINIMO_ALGARISMOS)
-      .map((parte) => parte.replace(/^0+/, '')),
-  );
+  return new Set(separar(descritivo).numeros);
 }
 
 /** As palavras e os números de um descritivo, juntos: os termos que a afinidade compara. */
 export function termosDoDescritivo(descritivo: string): ReadonlySet<string> {
-  return new Set([...palavrasDoDescritivo(descritivo), ...numerosDoDescritivo(descritivo)]);
+  const { palavras, numeros } = separar(descritivo);
+  return new Set([...palavras, ...numeros]);
 }
 
 /** Soma os pesos dos termos em comum. Recebe os termos já calculados, para os reaproveitar. */
 export function afinidade(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+  const [menor, maior] = a.size <= b.size ? [a, b] : [b, a];
   let total = 0;
-  for (const termo of a) {
-    if (b.has(termo)) total += pesoDoTermo(termo);
+  for (const termo of menor) {
+    if (maior.has(termo)) total += pesoDoTermo(termo);
   }
   return total;
 }
@@ -99,9 +93,17 @@ function pesoDoTermo(termo: string): number {
   return COMECA_POR_ALGARISMO.test(termo) ? PESOS_AFINIDADE.numero : PESOS_AFINIDADE.palavra;
 }
 
-/** As partes do descritivo normalizado, entre separadores, sem as palavras de paragem. */
-function partes(descritivo: string): string[] {
-  return normalizarTexto(descritivo)
-    .split(SEPARADORES)
-    .filter((parte) => parte !== '' && !PARAGEM.has(parte));
+/** Separa o descritivo normalizado em palavras e números, sem as palavras de paragem. */
+function separar(descritivo: string): { palavras: string[]; numeros: string[] } {
+  const palavras: string[] = [];
+  const numeros: string[] = [];
+  for (const parte of normalizarTexto(descritivo).split(SEPARADORES)) {
+    if (parte === '' || PARAGEM.has(parte)) continue;
+    if (SO_ALGARISMOS.test(parte)) {
+      if (parte.length >= MINIMO_ALGARISMOS) numeros.push(semZerosAEsquerda(parte));
+    } else if (parte.length >= MINIMO_LETRAS) {
+      palavras.push(parte);
+    }
+  }
+  return { palavras, numeros };
 }

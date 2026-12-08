@@ -5,7 +5,7 @@
 // «TRF FT 12/2025»). Estas funções tiram-nos do texto para se compararem. As regras são
 // provisórias ⚠️, como na app, até o gabinete validar.
 
-import { normalizarTexto } from './texto.ts';
+import { normalizarTexto, semZerosAEsquerda } from './texto.ts';
 
 /** Os separadores dentro de uma lista de números: «12/13», «12, 13», «12; 13», «12-13». */
 const SEPARADORES = /[/ ,;-]+/;
@@ -14,30 +14,24 @@ const SEPARADORES = /[/ ,;-]+/;
  * «Nº», «N.º», «N°», «N.» ou «NO» seguido de números. ⚠️ Como na app, o N não precisa de começar
  * a palavra: em «ANO 2025», o 2025 também conta.
  */
-const DEPOIS_DE_NUMERO = /N\s*[ºO°.]+\s*([0-9][0-9/ ,;-]*)/g;
+const DEPOIS_DE_NUMERO = /N\s*[\u00baO\u00b0.]+\s*([0-9][0-9/ ,;-]*)/g;
 
-/** Um tipo de documento (FT, FA, FR, FS, FAT, Fatura, Factura, Doc…) seguido de números. */
+/**
+ * Um tipo de documento (FT, FA, FR, FS, FAT, Fatura, Factura, Doc…) seguido de números. Igual à
+ * app, carácter a carácter, para se comparar (FACTURA já cabe em FACT).
+ */
 const DEPOIS_DO_TIPO =
-  /\b(?:FT|FA|FR|FS|FAT|FACT\w*|FATURA\w*|FACTURA\w*|DOC\w*)\b\.?\s*(?:N\s*[ºO°.]*)?\s*((?:[A-Z]{0,4}\s?\d[\d/ ,;-]*)+)/g;
+  /\b(?:FT|FA|FR|FS|FAT|FACT\w*|FATURA\w*|FACTURA\w*|DOC\w*)\b\.?\s*(?:N\s*[\u00baO\u00b0.]*)?\s*((?:[A-Z]{0,4}\s?\d[\d/ ,;-]*)+)/g;
 
 /** O número completo a seguir ao nº, com letras, barras, pontos e hífenes: «6180/17». */
-const NUMERO_COMPLETO = /N\s*[ºO°.]+\s*([A-Z]{0,4}\s?[0-9][0-9A-Z/.-]*)/;
-
-const semZerosAEsquerda = (numero: string) => numero.replace(/^0+/, '');
+const NUMERO_COMPLETO = /N\s*[\u00baO\u00b0.]+\s*([A-Z]{0,4}\s?[0-9][0-9A-Z/.-]*)/;
 
 /**
  * Os números depois de «nº»: «V/Fatura nº 0788» → 788; «FT Nº 2286/2288/» → 2286 e 2288. Sem
  * zeros à esquerda; um algarismo chega.
  */
 export function numerosDeDocumento(descritivo: string): string[] {
-  const numeros: string[] = [];
-  for (const [, lista = ''] of normalizarTexto(descritivo).matchAll(DEPOIS_DE_NUMERO)) {
-    for (const parte of lista.split(SEPARADORES)) {
-      const numero = semZerosAEsquerda(parte);
-      if (numero.length >= 1) numeros.push(numero);
-    }
-  }
-  return numeros;
+  return numerosDepois(DEPOIS_DE_NUMERO, descritivo, 1);
 }
 
 /**
@@ -45,14 +39,7 @@ export function numerosDeDocumento(descritivo: string): string[] {
  * 2025/12» → 2025 e 12. Sem as letras e os zeros à esquerda; precisa de 2 algarismos ou mais.
  */
 export function numerosReferidos(descritivo: string): string[] {
-  const numeros: string[] = [];
-  for (const [, lista = ''] of normalizarTexto(descritivo).matchAll(DEPOIS_DO_TIPO)) {
-    for (const parte of lista.split(SEPARADORES)) {
-      const numero = semZerosAEsquerda(parte.replace(/^[A-Z]+/, ''));
-      if (numero.length >= 2) numeros.push(numero);
-    }
-  }
-  return numeros;
+  return numerosDepois(DEPOIS_DO_TIPO, descritivo, 2, (parte) => parte.replace(/^[A-Z]+/, ''));
 }
 
 /**
@@ -77,6 +64,20 @@ export function todosOsNumeros(descritivo: string): string[] {
  * 3 algarismos ou mais: «2025788» e «788». Um número vazio nunca coincide.
  */
 export function numerosCoincidem(a: string, b: string): boolean {
-  if (a === '' || b === '') return false;
-  return a === b || (a.length >= 3 && b.length >= 3 && (a.endsWith(b) || b.endsWith(a)));
+  return (
+    a !== '' && (a === b || (a.length >= 3 && b.length >= 3 && (a.endsWith(b) || b.endsWith(a))))
+  );
+}
+
+/** As listas de números que o padrão apanha, partidas, limpas e sem zeros à esquerda. */
+function numerosDepois(
+  padrao: RegExp,
+  descritivo: string,
+  minimo: number,
+  limpar = (parte: string) => parte,
+): string[] {
+  return [...normalizarTexto(descritivo).matchAll(padrao)]
+    .flatMap(([, lista = '']) => lista.split(SEPARADORES))
+    .map((parte) => semZerosAEsquerda(limpar(parte)))
+    .filter((numero) => numero.length >= minimo);
 }

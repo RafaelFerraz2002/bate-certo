@@ -110,7 +110,7 @@ erDiagram
 | **Exportação** | Um ficheiro gerado para importar no Primavera. | Empresa, propostas incluídas, motivo (primeira exportação ou reexportação), quem gerou, quando. | Um ficheiro é sempre de uma só empresa, porque o Primavera importa para uma empresa de cada vez. Formato ❓: o gabinete não importa lançamentos hoje (GL-03, #29). |
 | **Documento em falta** | Um item da lista a enviar ao cliente. | Empresa, período, movimento ou fatura de origem, descrição, estado. | Vem do banco e do e-Fatura. Hoje a lista é feita em Word e enviada só por email (GL-04) ✅. |
 
-A conciliação e-Fatura (EF-01) e a de terceiros (CT-01 a CT-03) ainda não estão modeladas. ⚠️ A hipótese é que usem o mesmo emparelhamento: no e-Fatura, um documento comunicado à AT ↔ um lançamento de compra; nos terceiros, uma fatura ↔ um ou mais pagamentos. Modela-se quando se decidir a ordem dos épicos (#15).
+A conciliação e-Fatura (EF-01) e a de terceiros (CT-01 a CT-03) ainda não estão modeladas. ⚠️ A hipótese é que usem o mesmo emparelhamento: no e-Fatura, um documento comunicado à AT ↔ um lançamento de compra; nos terceiros, uma fatura ↔ um ou mais pagamentos. Modela-se quando se decidir a ordem dos épicos (#15). As regras da app interna para tirar os números de documento dos descritivos já estão portadas, como provisórias ⚠️ (#66, `docs/origem-app-gabinete.md`).
 
 ## 4. Regras de negócio
 
@@ -171,7 +171,7 @@ O sistema tenta, por esta ordem:
 
 1. **Exato:** o mesmo valor e sentido, dentro da janela, e **um só candidato possível**. Junta-se sozinho (R2).
 2. **Provável:** o mesmo valor e sentido, mas mais do que um candidato. Desempata-se pela proximidade das datas e pelas palavras e números comuns no descritivo ou na referência. Fica sugerido para uma pessoa confirmar.
-   - **Palavras e números comuns** ⚠️ (da app interna, 1.10.30; #66): os termos de um descritivo são as palavras com 4 letras ou mais e os números com 3 algarismos ou mais (sem zeros à esquerda), sem acentos, em maiúsculas e fora de uma lista de palavras de paragem (DE, TRF, PAGAMENTO, LDA…). Cada número em comum vale 2 e cada palavra vale 1; como na app, um termo que começa por algarismo conta como número. Código: `packages/dominio/src/comum/descritivos.ts`.
+   - **Palavras e números comuns** ⚠️ (da app interna, 1.10.30; #66): os termos de um descritivo são as palavras com 4 letras ou mais e os números com 3 algarismos ou mais (sem zeros à esquerda), sem acentos, em maiúsculas e fora de uma lista de palavras de paragem (DE, TRF, PAGAMENTO, LDA…). Cada número em comum vale 2 e cada palavra vale 1; como na app, um termo que começa por algarismo conta como número.
 3. **Vários para um:** um movimento corresponde a várias linhas, ou o contrário, com até 8 movimentos a ±7 dias uns dos outros ⚠️ (valores da app interna). Por exemplo, um pagamento que liquida várias faturas, ou a comissão e o imposto do selo contra um só lançamento. Se houver uma diferença (a comissão que o banco já descontou), o emparelhamento só fica completo com uma proposta de lançamento para essa diferença.
 4. **Manual:** a pessoa escolhe o par.
 
