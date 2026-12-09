@@ -23,13 +23,13 @@ const NUMERO = String.raw`\bN\s*(?!O(?![.\d]))[\u00baO\u00b0.]+`;
 const DEPOIS_DE_NUMERO = new RegExp(String.raw`${NUMERO}\s*([0-9][0-9/ ,;-]*)`, 'g');
 
 /**
- * Um tipo de documento (FT, FA, FR, FS, FAT, Fatura, Factura, Doc…) seguido de números,
- * com ou sem «nº» pelo meio. Igual à app, menos o «nº» (#112); FACTURA já cabe em FACT, como na app.
+ * Um tipo de documento (FT, FA, FR, FS, FAT, Fatura, Factura, Doc…) seguido de números. Igual à
+ * app, carácter a carácter, para se comparar (FACTURA já cabe em FACT). O N a seguir ao tipo, com
+ * ou sem «º», não usa o `NUMERO`: aí o N já começa sempre a palavra e as letras antes do número
+ * saem, por isso o #112 não muda nada; com o `NUMERO`, «FT N   592» deixava de dar 592.
  */
-const DEPOIS_DO_TIPO = new RegExp(
-  String.raw`\b(?:FT|FA|FR|FS|FAT|FACT\w*|FATURA\w*|FACTURA\w*|DOC\w*)\b\.?\s*(?:${NUMERO})?\s*((?:[A-Z]{0,4}\s?\d[\d/ ,;-]*)+)`,
-  'g',
-);
+const DEPOIS_DO_TIPO =
+  /\b(?:FT|FA|FR|FS|FAT|FACT\w*|FATURA\w*|FACTURA\w*|DOC\w*)\b\.?\s*(?:N\s*[\u00baO\u00b0.]*)?\s*((?:[A-Z]{0,4}\s?\d[\d/ ,;-]*)+)/g;
 
 /** O número completo a seguir ao nº, com letras, barras, pontos e hífenes: «5310/19». */
 const NUMERO_COMPLETO = new RegExp(String.raw`${NUMERO}\s*([A-Z]{0,4}\s?[0-9][0-9A-Z/.-]*)`);

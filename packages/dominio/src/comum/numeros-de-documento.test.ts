@@ -92,10 +92,14 @@ describe('o «nº» só no início de uma palavra (#112)', () => {
     expect(numeroCompletoDoDocumento(descritivo)).toBe(completo);
   });
 
+  // Nas referências, o N a seguir ao tipo fica como na app, com ou sem «º»: o #112 não o muda.
   it.each([
     ['FT No.592', ['592']],
-    ['FT no 592', ['592']], // sem o «nº», «no» é uma palavra curta e as letras saem
-    ['FT N 592', ['592']], // um N sozinho já não é «nº», mas sai como letra: como na app
+    ['FT no 592', ['592']],
+    ['FT N 592', ['592']],
+    ['FT N   592', ['592']], // o N sozinho, com vários espaços
+    ['FT N A2025/77', ['2025', '77']], // o N sozinho antes de uma série
+    ['FT NO   15', ['15']],
   ])('nas referências: «%s» → %j', (descritivo, esperado) => {
     expect(numerosReferidos(descritivo)).toEqual(esperado);
   });
