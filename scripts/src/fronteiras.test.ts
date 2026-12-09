@@ -23,12 +23,15 @@ async function errosDeFronteira(ficheiro: string, codigo: string): Promise<strin
     .map((m) => m.message);
 }
 
+// Cada teste corre o ESLint a sério: no CI, com a cobertura ligada, passa dos 5 s por omissão (#115).
+const LIMITE = { timeout: 30_000 };
+
 const MENSAGEM_BASE_DE_DADOS = 'Só o código em apps/api/src/database pode usar a base de dados.';
 const MENSAGEM_INTERFACE = 'O domínio é lógica pura: não importa React nem NestJS.';
 const MENSAGEM_AREAS =
   'Uma área do domínio não importa outra área; o que é partilhado vai para comum/.';
 
-describe('fronteiras do domínio', () => {
+describe('fronteiras do domínio', LIMITE, () => {
   it('o dominio não pode importar o pg', async () => {
     const erros = await errosDeFronteira(
       'packages/dominio/src/bancaria/exemplo.ts',
@@ -86,7 +89,7 @@ describe('fronteiras do domínio', () => {
   });
 });
 
-describe('fronteiras entre pacotes e apps', () => {
+describe('fronteiras entre pacotes e apps', LIMITE, () => {
   it('a base de dados da API pode importar o pg', async () => {
     const erros = await errosDeFronteira(
       'apps/api/src/database/exemplo.ts',
@@ -175,7 +178,7 @@ describe('fronteiras entre pacotes e apps', () => {
   });
 });
 
-describe('ficheiros e imports desconhecidos', () => {
+describe('ficheiros e imports desconhecidos', LIMITE, () => {
   it('um ficheiro fora de apps, packages e scripts dá erro', async () => {
     const erros = await errosDeFronteira('instalador/exemplo.ts', 'export const x = 1;\n');
     expect(erros).not.toEqual([]);
@@ -208,7 +211,7 @@ describe('ficheiros e imports desconhecidos', () => {
   });
 });
 
-describe('ficheiros de configuração', () => {
+describe('ficheiros de configuração', LIMITE, () => {
   // Com as regras com tipos ligadas, como no `pnpm lint`: um vite.config.ts ou drizzle.config.ts
   // fica fora do `include` do tsconfig de cada pacote e não pode partir o lint.
   const eslintCompleto = new ESLint({ cwd: raiz });
