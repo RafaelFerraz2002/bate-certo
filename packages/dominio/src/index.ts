@@ -1,1 +1,1 @@
-export {};
+export * from './comum/index.ts';
