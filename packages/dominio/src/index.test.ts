@@ -11,4 +11,20 @@ describe('@bate-certo/dominio', () => {
     expect(typeof dominio.ladoNormal).toBe('function');
     expect(dominio.ETIQUETAS_TIPO_DE_CONTA.fornecedor).toBe('Fornecedor');
   });
+
+  it('exporta as datas civis e as do Primavera', () => {
+    expect(Object.keys(dominio)).toEqual(
+      expect.arrayContaining([
+        'DATAS_PRIMAVERA',
+        'compararDatas',
+        'criarDataCivil',
+        'diaAnterior',
+        'diaSeguinte',
+        'diasEntre',
+        'fimDoMes',
+        'lerDataPrimavera',
+        'somarDias',
+      ]),
+    );
+  });
 });
