@@ -1,5 +1,7 @@
 // Portado da app Gabinete 1.10.30: app/ccengine.js (docNumbers, refNumbers, fullDocNo, allNumbers,
-// numMatch). Mudanças: funções tipadas e puras; a normalização vem de texto.ts (#66).
+// numMatch). Mudanças: funções tipadas e puras; a normalização vem de texto.ts (#66). O «nº» só
+// se reconhece no início de uma palavra, e o «O» no lugar do «º» só com um «.» ou um algarismo
+// colado (erro da app; decisão do dono, #112): a app lia «ANO 2025», «pago NO 15» e «NOTA 2025».
 //
 // Nas contas correntes, os descritivos trazem os números dos documentos («V/Fatura nº 0788»,
 // «TRF FT 12/2025»). Estas funções tiram-nos do texto para se compararem. As regras são
@@ -11,20 +13,25 @@ import { normalizarTexto, semZerosAEsquerda } from './texto.ts';
 const SEPARADORES = /[/ ,;-]+/;
 
 /**
- * «Nº», «N.º», «N°», «N.» ou «NO» seguido de números. ⚠️ Como na app, o N não precisa de começar
- * a palavra: em «ANO 2025», o 2025 também conta.
+ * O «nº» no início de uma palavra: «Nº», «N.º», «N°», «N.», e «NO» só com um «.» ou um algarismo
+ * colado («NO.15», «NO15»). ⚠️ Não contam «ANO 2025», «pago no 15» nem «NOTA 2025» (#112).
  */
-const DEPOIS_DE_NUMERO = /N\s*[\u00baO\u00b0.]+\s*([0-9][0-9/ ,;-]*)/g;
+const NUMERO = String.raw`\bN(?:\s*[\u00ba\u00b0.]+|O(?:\.+|(?=\d)))`;
+
+/** O «nº» seguido de números. */
+const DEPOIS_DE_NUMERO = new RegExp(String.raw`${NUMERO}\s*([0-9][0-9/ ,;-]*)`, 'g');
 
 /**
- * Um tipo de documento (FT, FA, FR, FS, FAT, Fatura, Factura, Doc…) seguido de números. Igual à
- * app, carácter a carácter, para se comparar (FACTURA já cabe em FACT).
+ * Um tipo de documento (FT, FA, FR, FS, FAT, Fatura, Factura, Doc…) seguido de números,
+ * com ou sem «nº» pelo meio. Igual à app, menos o «nº» (#112); FACTURA já cabe em FACT, como na app.
  */
-const DEPOIS_DO_TIPO =
-  /\b(?:FT|FA|FR|FS|FAT|FACT\w*|FATURA\w*|FACTURA\w*|DOC\w*)\b\.?\s*(?:N\s*[\u00baO\u00b0.]*)?\s*((?:[A-Z]{0,4}\s?\d[\d/ ,;-]*)+)/g;
+const DEPOIS_DO_TIPO = new RegExp(
+  String.raw`\b(?:FT|FA|FR|FS|FAT|FACT\w*|FATURA\w*|FACTURA\w*|DOC\w*)\b\.?\s*(?:${NUMERO})?\s*((?:[A-Z]{0,4}\s?\d[\d/ ,;-]*)+)`,
+  'g',
+);
 
 /** O número completo a seguir ao nº, com letras, barras, pontos e hífenes: «5310/19». */
-const NUMERO_COMPLETO = /N\s*[\u00baO\u00b0.]+\s*([A-Z]{0,4}\s?[0-9][0-9A-Z/.-]*)/;
+const NUMERO_COMPLETO = new RegExp(String.raw`${NUMERO}\s*([A-Z]{0,4}\s?[0-9][0-9A-Z/.-]*)`);
 
 /**
  * Os números depois de «nº»: «V/Fatura nº 0788» → 788; «FT Nº 3141/3142/» → 3141 e 3142. Sem
