@@ -1,0 +1,99 @@
+{
+  "cabecalho": {
+    "versao": "1.04_01",
+    "empresa": "Café Inventado & Filhos, Lda",
+    "nif": "500000001",
+    "exercicio": 2025,
+    "inicio": "2025-01-01",
+    "fim": "2025-12-31",
+    "morada": "Rua da Experiência, 12, 9999-001 Vila Nenhures"
+  },
+  "contas": [
+    {
+      "id": "1211",
+      "descricao": "Banco Imaginário – conta 1",
+      "aberturaDebito": 150000,
+      "aberturaCredito": 0,
+      "fechoDebito": 275035,
+      "fechoCredito": 0,
+      "saldoAbertura": 150000,
+      "saldoFecho": 275035,
+      "categoria": "GM",
+      "codigoAgrupamento": "121",
+      "folha": true
+    },
+    {
+      "id": "2111001",
+      "descricao": "Cliente <Exemplo> Um",
+      "aberturaDebito": 32050,
+      "aberturaCredito": 2005,
+      "fechoDebito": 0,
+      "fechoCredito": 75,
+      "saldoAbertura": 30045,
+      "saldoFecho": -75,
+      "categoria": "GM",
+      "codigoAgrupamento": "2111",
+      "folha": true
+    },
+    {
+      "id": "2211001",
+      "descricao": "Fornecedor Exemplo Dois",
+      "aberturaDebito": 0,
+      "aberturaCredito": 123456,
+      "fechoDebito": 0,
+      "fechoCredito": 0,
+      "saldoAbertura": -123456,
+      "saldoFecho": 0,
+      "categoria": "GM",
+      "codigoAgrupamento": "2211",
+      "folha": true
+    },
+    {
+      "id": "278",
+      "descricao": "Conta antiga sem categoria",
+      "aberturaDebito": 1000,
+      "aberturaCredito": 0,
+      "fechoDebito": 1000,
+      "fechoCredito": 0,
+      "saldoAbertura": 1000,
+      "saldoFecho": 1000,
+      "categoria": null,
+      "codigoAgrupamento": null,
+      "folha": false
+    }
+  ],
+  "terceiros": [
+    {
+      "conta": "2111001",
+      "nif": "500000003",
+      "morada": {
+        "morada": "Avenida Inventada, 3",
+        "localidade": "9999-002 Lugar Fictício",
+        "pais": "PT"
+      }
+    },
+    {
+      "conta": "2111002",
+      "nif": "500000005",
+      "morada": null
+    },
+    {
+      "conta": "2211001",
+      "nif": "500000006",
+      "morada": {
+        "morada": "",
+        "localidade": "Terra Inventada",
+        "pais": "ES"
+      }
+    },
+    {
+      "conta": "2211002",
+      "nif": null,
+      "morada": {
+        "morada": "Travessa do Exemplo",
+        "localidade": "9999-005",
+        "pais": "PT"
+      }
+    }
+  ]
+}
