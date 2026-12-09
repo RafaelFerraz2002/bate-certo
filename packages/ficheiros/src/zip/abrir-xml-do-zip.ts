@@ -4,8 +4,8 @@
 // em português, também quando o diretório central aponta para fora do ficheiro, quando os dados
 // comprimidos estão danificados e quando o .xml está cifrado (a app não os distinguia); ignora o
 // lixo do macOS (__MACOSX/ e ._), que a app podia escolher (erro da app, decisão do dono no PR #103);
-// não confunde a assinatura do fim do diretório escrita dentro do comentário do ZIP (se vários
-// candidatos acabarem no fim do ficheiro, fica o que tem um diretório central coerente); confere o
+// não confunde a assinatura do fim do diretório escrita dentro do comentário do ZIP (prefere o
+// candidato com um diretório central coerente, conferido entrada a entrada); confere o
 // CRC-32 do XML com o do diretório central e dá o erro de ficheiro danificado se não bater (a app não
 // o confere: desvio autorizado pelo dono, 2026-12-08, no PR #103).
 // ⚠️ Provisório: lê só o primeiro .xml (docs/origem-app-gabinete.md).
@@ -68,36 +68,67 @@ function estrutura(zip: Buffer, posicao: number, assinatura: number, tamanho: nu
 
 /**
  * Se o diretório central que o candidato a fim do diretório (na posição dada) anuncia é coerente:
- * acaba antes do candidato (deslocamento + tamanho) e começa pela assinatura de uma entrada central.
+ * acaba exatamente onde o candidato começa (sem ZIP64, não há nada entre os dois) e, percorrido
+ * entrada a entrada, tem o número de entradas que o candidato diz.
  */
 function diretorioCoerente(zip: Buffer, posicao: number, candidato: Buffer): boolean {
-  const inicio = candidato.readUInt32LE(16);
-  return (
-    inicio + candidato.readUInt32LE(12) <= posicao && zip.readUInt32LE(inicio) === ENTRADA_CENTRAL
-  );
+  const total = candidato.readUInt16LE(10);
+  let entrada = candidato.readUInt32LE(16);
+  if (entrada + candidato.readUInt32LE(12) !== posicao) return false;
+  for (let k = 0; k < total; k++) {
+    if (
+      entrada + TAMANHO_ENTRADA_CENTRAL > posicao ||
+      zip.readUInt32LE(entrada) !== ENTRADA_CENTRAL
+    ) {
+      return false;
+    }
+    // A entrada tem tamanho fixo mais o nome, o campo extra e o comentário.
+    entrada +=
+      TAMANHO_ENTRADA_CENTRAL +
+      zip.readUInt16LE(entrada + 28) +
+      zip.readUInt16LE(entrada + 30) +
+      zip.readUInt16LE(entrada + 32);
+  }
+  return entrada === posicao;
+}
+
+interface Candidato {
+  registo: Buffer;
+  /** O comentário que anuncia acaba no fim do ficheiro. */
+  noFim: boolean;
+  coerente: boolean;
+}
+
+/** Os candidatos a fim do diretório, de trás para a frente, dentro do tamanho máximo do comentário. */
+function candidatos(zip: Buffer): Candidato[] {
+  const limite = Math.max(0, zip.length - TAMANHO_FIM_DO_DIRETORIO - TAMANHO_MAXIMO_COMENTARIO);
+  const lista: Candidato[] = [];
+  for (let i = zip.length - TAMANHO_FIM_DO_DIRETORIO; i >= limite; i--) {
+    if (zip.readUInt32LE(i) !== FIM_DO_DIRETORIO) continue;
+    const registo = fatia(zip, i, TAMANHO_FIM_DO_DIRETORIO);
+    lista.push({
+      registo,
+      noFim: i + TAMANHO_FIM_DO_DIRETORIO + registo.readUInt16LE(20) === zip.length,
+      coerente: diretorioCoerente(zip, i, registo),
+    });
+  }
+  return lista;
 }
 
 /**
- * O registo do fim do diretório central: procura-se de trás para a frente, por causa do comentário.
- * Um candidato só vale se o comentário que anuncia acabar no fim do ficheiro, porque a assinatura pode
- * aparecer dentro do próprio comentário. Se vários acabarem no fim (um comentário que é ele próprio um
- * fim do diretório com comprimento 0), fica o primeiro com um diretório central coerente; se nenhum
- * for coerente, o primeiro que acaba no fim. Se nenhum acabar no fim (bytes a mais depois do ZIP),
- * fica o último candidato, como na app.
+ * O registo do fim do diretório central. A assinatura pode aparecer dentro do próprio comentário,
+ * por isso fica, por esta ordem: o primeiro candidato coerente cujo comentário acaba no fim do
+ * ficheiro; o primeiro coerente (bytes a mais depois do ZIP); o primeiro que acaba no fim; e, se
+ * nenhum servir, o último candidato, como na app.
  */
 function fimDoDiretorio(zip: Buffer): Buffer {
-  const limite = Math.max(0, zip.length - TAMANHO_FIM_DO_DIRETORIO - TAMANHO_MAXIMO_COMENTARIO);
-  let ultimo: Buffer | undefined;
-  let acabaNoFim: Buffer | undefined;
-  for (let i = zip.length - TAMANHO_FIM_DO_DIRETORIO; i >= limite; i--) {
-    if (zip.readUInt32LE(i) !== FIM_DO_DIRETORIO) continue;
-    const candidato = fatia(zip, i, TAMANHO_FIM_DO_DIRETORIO);
-    ultimo ??= candidato;
-    if (i + TAMANHO_FIM_DO_DIRETORIO + candidato.readUInt16LE(20) !== zip.length) continue;
-    if (diretorioCoerente(zip, i, candidato)) return candidato;
-    acabaNoFim ??= candidato;
-  }
-  return acabaNoFim ?? ultimo ?? naoEZip();
+  const lista = candidatos(zip);
+  const escolhido =
+    lista.find((c) => c.noFim && c.coerente) ??
+    lista.find((c) => c.coerente) ??
+    lista.find((c) => c.noFim) ??
+    lista[0];
+  return escolhido?.registo ?? naoEZip();
 }
 
 /**

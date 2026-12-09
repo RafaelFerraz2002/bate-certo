@@ -57,8 +57,8 @@ function entradaCentral({ nome, metodo, descritor, campos }: Comum, posicao: num
   return Buffer.concat([central, nome]);
 }
 
-/** Gera um ZIP com as entradas pela ordem dada e, se pedido, um comentário no fim. */
-export function criarZip(entradas: EntradaDeTeste[], comentario = ''): Buffer {
+/** Gera um ZIP com as entradas pela ordem dada e, se pedido, um comentário no fim (texto em UTF-8, ou os bytes tal como estão). */
+export function criarZip(entradas: EntradaDeTeste[], comentario: string | Buffer = ''): Buffer {
   const partes: Buffer[] = [];
   const centrais: Buffer[] = [];
   let posicao = 0;
@@ -86,7 +86,9 @@ export function criarZip(entradas: EntradaDeTeste[], comentario = ''): Buffer {
   }
 
   const diretorio = Buffer.concat(centrais);
-  const textoComentario = Buffer.from(comentario, 'utf8');
+  const textoComentario = Buffer.isBuffer(comentario)
+    ? comentario
+    : Buffer.from(comentario, 'utf8');
   const fim = Buffer.alloc(22);
   fim.writeUInt32LE(0x06054b50, 0);
   fim.writeUInt16LE(entradas.length, 8);

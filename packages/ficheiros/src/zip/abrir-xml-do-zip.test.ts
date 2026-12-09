@@ -96,9 +96,49 @@ describe('abrirXmlDoZip', () => {
     // o candidato falso também acaba no fim do ficheiro; o seu diretório central não é coerente.
     const falso = Buffer.alloc(22);
     falso.writeUInt32LE(0x06054b50, 0);
-    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }], falso.toString('latin1'));
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }], falso);
 
     expect(await lerXml(zip)).toBe(XML);
+  });
+
+  it('não aceita um fim do diretório falso, no comentário, que aponta para o diretório verdadeiro com 0 entradas', async () => {
+    // O falso acaba no fim do ficheiro e traz a posição e o tamanho do diretório verdadeiro, mas
+    // diz que tem 0 entradas: não é coerente com o diretório que anuncia.
+    const ficheiros = [{ nome: 'saft.xml', conteudo: XML }];
+    const semFalso = criarZip(ficheiros, ' '.repeat(22));
+    const fim = semFalso.length - 22 - 22;
+    const falso = Buffer.alloc(22);
+    falso.writeUInt32LE(0x06054b50, 0);
+    falso.writeUInt32LE(semFalso.readUInt32LE(fim + 12), 12);
+    falso.writeUInt32LE(semFalso.readUInt32LE(fim + 16), 16);
+    const zip = criarZip(ficheiros, falso);
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
+  it('não aceita um fim do diretório falso cujas entradas não cabem no diretório que anuncia', async () => {
+    // O falso ocupa o comentário todo: diz que tem 1 entrada num diretório de 4 bytes, logo antes dele.
+    const ficheiros = [{ nome: 'saft.xml', conteudo: XML }];
+    const posicaoDoFalso = criarZip(ficheiros, ' '.repeat(22)).length - 22;
+    const falso = Buffer.alloc(22);
+    falso.writeUInt32LE(0x06054b50, 0);
+    falso.writeUInt16LE(1, 10);
+    falso.writeUInt32LE(4, 12);
+    falso.writeUInt32LE(posicaoDoFalso - 4, 16);
+    const zip = criarZip(ficheiros, falso);
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
+  it('com bytes a mais depois do ZIP, prefere o fim do diretório coerente a um falso que acaba no fim do ficheiro', async () => {
+    // O falso está no comentário e anuncia um comentário que acaba exatamente no fim dos bytes a mais.
+    const bytesAMais = Buffer.from('bytes a mais');
+    const falso = Buffer.alloc(22);
+    falso.writeUInt32LE(0x06054b50, 0);
+    falso.writeUInt16LE(bytesAMais.length, 20);
+    const zip = criarZip([{ nome: 'saft.xml', conteudo: XML }], falso);
+
+    expect(await lerXml(Buffer.concat([zip, bytesAMais]))).toBe(XML);
   });
 
   it('continua a ler um ZIP com bytes a mais depois do fim (como a app)', async () => {
