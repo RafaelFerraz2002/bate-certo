@@ -1,8 +1,9 @@
 // Portado da app Gabinete 1.10.30: app/ccengine.js (fromSaft: Header, GeneralLedgerAccounts/Account,
 // Customer/Supplier) e app/contas.js (lerSaft: a regra da folha). Mudanças: um só leitor por
 // streaming (saxes, ADR-001 §5) em vez de expressões regulares sobre o XML inteiro em memória; os
-// valores passam do texto para Cents com o pacote `dinheiro`; trata os prefixos de namespace e todas
-// as entidades do XML (a app lia vazio um SAF-T com prefixos); erros em português; tipos readonly.
+// valores passam do texto para Cents com o pacote `dinheiro`; trata os prefixos de namespace, as
+// entidades predefinidas do XML e as numéricas (a app lia vazio um SAF-T com prefixos; as entidades
+// declaradas num DTD são recusadas como XML mal formado); erros em português; tipos readonly.
 // Decisões do dono (2026-12-09, PR #108): um ficheiro UTF-8 com bytes que não são UTF-8 é recusado
 // (a app trocava-os por «�»); o tipo do SAF-T decide-se pelo `TaxAccountingBasis` (C ou I são de
 // contabilidade, mesmo sem lançamentos) e, só se faltar, pela falta de `GeneralLedgerEntries`, como

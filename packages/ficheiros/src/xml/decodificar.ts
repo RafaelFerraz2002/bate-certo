@@ -43,7 +43,9 @@ export async function* decodificarXml(bytes: AsyncIterable<Uint8Array>): AsyncGe
       yield decodificar(decoder, pedaco, true);
       continue;
     }
-    inicio.push(pedaco);
+    // Copia-se: a fonte pode reutilizar o mesmo Uint8Array no bocado seguinte. Depois de haver
+    // decoder, cada bocado é lido antes de se pedir o seguinte, por isso não precisa de cópia.
+    inicio.push(Buffer.from(pedaco));
     const juntos = Buffer.concat(inicio);
     if (juntos.length >= BYTES_DA_DECLARACAO) {
       decoder = criarDecoder(juntos);

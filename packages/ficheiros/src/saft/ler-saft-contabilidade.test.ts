@@ -370,6 +370,18 @@ describe('lerSaftContabilidade: XML', () => {
     );
   });
 
+  it('recusa as entidades declaradas num DTD: só aceita as predefinidas do XML e as numéricas', async () => {
+    await expect(
+      ler(
+        saft({
+          declaracao:
+            '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE AuditFile [<!ENTITY empresa "Exemplo">]>',
+          cabecalho: '<CompanyName>&empresa;</CompanyName>',
+        }),
+      ),
+    ).rejects.toBeInstanceOf(ErroSaft);
+  });
+
   it('uma entidade que o XML não define é um XML mal formado', async () => {
     await expect(
       ler(saft({ cabecalho: '<CompanyName>Caf&eacute;</CompanyName>' })),

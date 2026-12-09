@@ -107,6 +107,26 @@ describe('decodificarXml', () => {
     expect(await decodificar(Buffer.from(xml, 'latin1'), 64)).toBe(xml);
   });
 
+  it('não perde bytes quando a fonte reutiliza o mesmo Uint8Array em cada bocado', async () => {
+    // Algumas fontes (leituras para um buffer fixo) escrevem cada bocado por cima do anterior.
+    async function* mesmoBuffer(bytes: Uint8Array, tamanho: number): AsyncGenerator<Uint8Array> {
+      const reutilizado = new Uint8Array(tamanho);
+      for (let i = 0; i < bytes.length; i += tamanho) {
+        const fatia = bytes.subarray(i, i + tamanho);
+        reutilizado.set(fatia);
+        yield reutilizado.subarray(0, fatia.length);
+        await Promise.resolve();
+      }
+    }
+    for (const xml of ['<a>curto</a>', `<a>${'x'.repeat(500)}é</a>`]) {
+      let texto = '';
+      for await (const pedaco of decodificarXml(mesmoBuffer(new TextEncoder().encode(xml), 16))) {
+        texto += pedaco;
+      }
+      expect(texto).toBe(xml);
+    }
+  });
+
   it('um ficheiro vazio dá texto vazio', async () => {
     expect(await decodificar(new Uint8Array())).toBe('');
   });
