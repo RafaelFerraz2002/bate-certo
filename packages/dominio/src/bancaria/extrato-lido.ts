@@ -141,12 +141,15 @@ export interface Movimento {
  * recebe: não aplica as correções nem olha para o estado da leitura, que se tratam antes.
  */
 export function paraMovimento(lido: MovimentoLido): Movimento {
-  if (lido.valor <= 0) {
+  // A linha pode chegar de fora (JSON, base de dados): o valor confirma-se como cêntimos inteiros,
+  // da mesma forma nos dois lados.
+  const valor = cents(lido.valor);
+  if (valor <= 0) {
     throw new RangeError(
-      `O valor de um movimento lido tem de ser positivo; o sentido vem do lado D ou C (recebido: ${lido.valor} cêntimos).`,
+      `O valor de um movimento lido tem de ser positivo; o sentido vem do lado D ou C (recebido: ${valor} cêntimos).`,
     );
   }
-  // O tipo já só deixa D ou C, mas a linha pode chegar de fora (JSON, base de dados).
+  // O tipo já só deixa D ou C, mas pela mesma razão confirma-se.
   const lado: string = lido.lado;
   if (lado !== 'D' && lado !== 'C') {
     throw new RangeError(`O lado de um movimento lido é D ou C (recebido: «${lado}»).`);
@@ -154,7 +157,7 @@ export function paraMovimento(lido: MovimentoLido): Movimento {
   return Object.freeze({
     data: lido.dataLancamento,
     dataValor: lido.dataValor,
-    valor: lado === 'C' ? lido.valor : cents(0 - lido.valor),
+    valor: lado === 'C' ? valor : cents(0 - valor),
     descritivo: lido.descritivo,
   });
 }

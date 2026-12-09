@@ -83,6 +83,15 @@ describe('paraMovimento', () => {
     },
   );
 
+  it.each(['C', 'D'] as const)(
+    'recusa um valor lido que não é um número inteiro de cêntimos, nos dois lados (lado %s)',
+    (lado) => {
+      // A linha pode chegar de fora (JSON, base de dados) sem passar pelo `cents`.
+      const lido = { ...movimentoLido({ lado }), valor: 1.5 } as unknown as MovimentoLido;
+      expect(() => paraMovimento(lido)).toThrow('Os cêntimos têm de ser um número inteiro seguro');
+    },
+  );
+
   it.each(['c', 'Cr', ''])(
     'recusa um lado que não é D nem C («%s»), em vez de o tratar como débito (/code-review)',
     (lado) => {
