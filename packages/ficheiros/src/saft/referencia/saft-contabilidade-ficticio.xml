@@ -1,0 +1,200 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SAF-T de contabilidade fictício, escrito à mão para o teste de referência (ticket #70).
+     Empresa, nomes, moradas, NIF e valores inventados; os NIF têm o dígito de controlo inválido. -->
+<AuditFile xmlns="urn:OECD:StandardAuditFile-Tax:PT_1.04_01">
+  <Header>
+    <AuditFileVersion>1.04_01</AuditFileVersion>
+    <CompanyID>Conservatória Fictícia 1</CompanyID>
+    <TaxRegistrationNumber>500000001</TaxRegistrationNumber>
+    <TaxAccountingBasis>C</TaxAccountingBasis>
+    <CompanyName>Caf&#233; Inventado &amp; Filhos, Lda</CompanyName>
+    <CompanyAddress>
+      <AddressDetail>Rua da Experiência, 12</AddressDetail>
+      <City>Vila Nenhures</City>
+      <PostalCode>9999-001</PostalCode>
+      <Country>PT</Country>
+    </CompanyAddress>
+    <FiscalYear>2025</FiscalYear>
+    <StartDate>2025-01-01</StartDate>
+    <EndDate>2025-12-31</EndDate>
+    <CurrencyCode>EUR</CurrencyCode>
+    <DateCreated>2026-01-15</DateCreated>
+    <TaxEntity>Global</TaxEntity>
+    <ProductCompanyTaxID>500000002</ProductCompanyTaxID>
+    <SoftwareCertificateNumber>0</SoftwareCertificateNumber>
+    <ProductID>Programa Fictício</ProductID>
+    <ProductVersion>1.0</ProductVersion>
+  </Header>
+  <MasterFiles>
+    <GeneralLedgerAccounts>
+      <TaxonomyReference>S</TaxonomyReference>
+      <Account>
+        <AccountID>12</AccountID>
+        <AccountDescription>Depósitos à ordem</AccountDescription>
+        <OpeningDebitBalance>1500.00</OpeningDebitBalance>
+        <OpeningCreditBalance>0.00</OpeningCreditBalance>
+        <ClosingDebitBalance>2750.35</ClosingDebitBalance>
+        <ClosingCreditBalance>0.00</ClosingCreditBalance>
+        <GroupingCategory>GR</GroupingCategory>
+      </Account>
+      <Account>
+        <AccountID>121</AccountID>
+        <AccountDescription>Banco Imaginário</AccountDescription>
+        <OpeningDebitBalance>1500.00</OpeningDebitBalance>
+        <OpeningCreditBalance>0.00</OpeningCreditBalance>
+        <ClosingDebitBalance>2750.35</ClosingDebitBalance>
+        <ClosingCreditBalance>0.00</ClosingCreditBalance>
+        <GroupingCategory>GA</GroupingCategory>
+        <GroupingCode>12</GroupingCode>
+      </Account>
+      <Account>
+        <AccountID>1211</AccountID>
+        <AccountDescription>Banco Imaginário &#8211; conta 1</AccountDescription>
+        <OpeningDebitBalance>1500.00</OpeningDebitBalance>
+        <OpeningCreditBalance>0.00</OpeningCreditBalance>
+        <ClosingDebitBalance>2750.35</ClosingDebitBalance>
+        <ClosingCreditBalance>0.00</ClosingCreditBalance>
+        <GroupingCategory>GM</GroupingCategory>
+        <GroupingCode>121</GroupingCode>
+        <TaxonomyCode>2</TaxonomyCode>
+      </Account>
+      <Account>
+        <AccountID>2111001</AccountID>
+        <AccountDescription>Cliente &lt;Exemplo&gt; Um</AccountDescription>
+        <OpeningDebitBalance>320.5</OpeningDebitBalance>
+        <OpeningCreditBalance>20.05</OpeningCreditBalance>
+        <ClosingDebitBalance>0</ClosingDebitBalance>
+        <ClosingCreditBalance>.75</ClosingCreditBalance>
+        <GroupingCategory>GM</GroupingCategory>
+        <GroupingCode>2111</GroupingCode>
+        <TaxonomyCode>10</TaxonomyCode>
+      </Account>
+      <Account>
+        <AccountID>2211001</AccountID>
+        <AccountDescription>Fornecedor Exemplo Dois</AccountDescription>
+        <OpeningDebitBalance>0.00</OpeningDebitBalance>
+        <OpeningCreditBalance>1234.56</OpeningCreditBalance>
+        <ClosingDebitBalance></ClosingDebitBalance>
+        <GroupingCategory>GM</GroupingCategory>
+        <GroupingCode>2211</GroupingCode>
+        <TaxonomyCode>37</TaxonomyCode>
+      </Account>
+      <Account>
+        <AccountID>278</AccountID>
+        <AccountDescription>Conta antiga sem categoria</AccountDescription>
+        <OpeningDebitBalance>10.00</OpeningDebitBalance>
+        <OpeningCreditBalance>0.00</OpeningCreditBalance>
+        <ClosingDebitBalance>10.00</ClosingDebitBalance>
+        <ClosingCreditBalance>0.00</ClosingCreditBalance>
+      </Account>
+    </GeneralLedgerAccounts>
+    <Customer>
+      <CustomerID>C1</CustomerID>
+      <AccountID>2111001</AccountID>
+      <CustomerTaxID>500000003</CustomerTaxID>
+      <CompanyName>Cliente Exemplo Um</CompanyName>
+      <BillingAddress>
+        <AddressDetail>Avenida Inventada, 3</AddressDetail>
+        <City>Lugar Fictício</City>
+        <PostalCode>9999-002</PostalCode>
+        <Country>PT</Country>
+      </BillingAddress>
+      <ShipToAddress>
+        <AddressDetail>Armazém que não conta</AddressDetail>
+        <City>Outro Lugar</City>
+        <PostalCode>9999-003</PostalCode>
+        <Country>PT</Country>
+      </ShipToAddress>
+      <SelfBillingIndicator>0</SelfBillingIndicator>
+    </Customer>
+    <Customer>
+      <CustomerID>C2</CustomerID>
+      <AccountID>2111001</AccountID>
+      <CustomerTaxID>500000004</CustomerTaxID>
+      <CompanyName>Segunda ficha da mesma conta</CompanyName>
+      <BillingAddress>
+        <AddressDetail>Rua que não conta</AddressDetail>
+        <City>Nenhures</City>
+        <PostalCode>9999-004</PostalCode>
+        <Country>PT</Country>
+      </BillingAddress>
+      <SelfBillingIndicator>0</SelfBillingIndicator>
+    </Customer>
+    <Customer>
+      <CustomerID>C3</CustomerID>
+      <AccountID>2111002</AccountID>
+      <CustomerTaxID>500000005</CustomerTaxID>
+      <CompanyName>Cliente sem morada</CompanyName>
+      <BillingAddress>
+        <AddressDetail>Desconhecido</AddressDetail>
+        <City>n/a</City>
+        <PostalCode>0000</PostalCode>
+        <Country>PT</Country>
+      </BillingAddress>
+      <SelfBillingIndicator>0</SelfBillingIndicator>
+    </Customer>
+    <Supplier>
+      <SupplierID>F1</SupplierID>
+      <AccountID>2211001</AccountID>
+      <SupplierTaxID>500000006</SupplierTaxID>
+      <CompanyName>Fornecedor Exemplo Dois</CompanyName>
+      <BillingAddress>
+        <AddressDetail>-</AddressDetail>
+        <City>Terra Inventada</City>
+        <PostalCode>0</PostalCode>
+        <Country>ES</Country>
+      </BillingAddress>
+      <SelfBillingIndicator>0</SelfBillingIndicator>
+    </Supplier>
+    <Supplier>
+      <SupplierID>F2</SupplierID>
+      <AccountID>2211002</AccountID>
+      <SupplierTaxID></SupplierTaxID>
+      <CompanyName>Fornecedor sem NIF</CompanyName>
+      <BillingAddress>
+        <AddressDetail>Travessa do Exemplo</AddressDetail>
+        <City>.</City>
+        <PostalCode>9999-005</PostalCode>
+        <Country>PT</Country>
+      </BillingAddress>
+      <SelfBillingIndicator>0</SelfBillingIndicator>
+    </Supplier>
+  </MasterFiles>
+  <GeneralLedgerEntries>
+    <NumberOfEntries>1</NumberOfEntries>
+    <TotalDebit>1250.35</TotalDebit>
+    <TotalCredit>1250.35</TotalCredit>
+    <Journal>
+      <JournalID>1</JournalID>
+      <Description>Diário fictício</Description>
+      <Transaction>
+        <TransactionID>2025-01-01 1 1</TransactionID>
+        <Period>1</Period>
+        <TransactionDate>2025-01-10</TransactionDate>
+        <SourceID>Exemplo</SourceID>
+        <Description>Recebimento fictício</Description>
+        <DocArchivalNumber>1</DocArchivalNumber>
+        <TransactionType>N</TransactionType>
+        <GLPostingDate>2025-01-10</GLPostingDate>
+        <Lines>
+          <DebitLine>
+            <RecordID>1</RecordID>
+            <AccountID>1211</AccountID>
+            <SourceDocumentID>Exemplo 1</SourceDocumentID>
+            <SystemEntryDate>2025-01-10T10:00:00</SystemEntryDate>
+            <Description>Recebimento fictício</Description>
+            <DebitAmount>1250.35</DebitAmount>
+          </DebitLine>
+          <CreditLine>
+            <RecordID>2</RecordID>
+            <AccountID>2111001</AccountID>
+            <SourceDocumentID>Exemplo 1</SourceDocumentID>
+            <SystemEntryDate>2025-01-10T10:00:00</SystemEntryDate>
+            <Description>Recebimento fictício</Description>
+            <CreditAmount>1250.35</CreditAmount>
+          </CreditLine>
+        </Lines>
+      </Transaction>
+    </Journal>
+  </GeneralLedgerEntries>
+</AuditFile>
