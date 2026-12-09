@@ -90,8 +90,8 @@ describe('o «nº» só no início de uma palavra (#112)', () => {
 
   it.each([
     ['FT No.592', ['592']],
-    ['FT nº 592', ['592']],
     ['FT no 592', ['592']], // sem o «nº», «no» é uma palavra curta e as letras saem
+    ['FT N 592', ['592']], // um N sozinho já não é «nº», mas sai como letra: como na app
   ])('nas referências: «%s» → %j', (descritivo, esperado) => {
     expect(numerosReferidos(descritivo)).toEqual(esperado);
   });
