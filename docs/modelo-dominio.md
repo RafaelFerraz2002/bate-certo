@@ -112,6 +112,16 @@ erDiagram
 
 A conciliação e-Fatura (EF-01) e a de terceiros (CT-01 a CT-03) ainda não estão modeladas. ⚠️ A hipótese é que usem o mesmo emparelhamento: no e-Fatura, um documento comunicado à AT ↔ um lançamento de compra; nos terceiros, uma fatura ↔ um ou mais pagamentos. Modela-se quando se decidir a ordem dos épicos (#15). As regras da app interna para tirar os números de documento dos descritivos já estão portadas, como provisórias ⚠️ (#66, `docs/origem-app-gabinete.md`).
 
+**Tipo de conta** ⚠️ (como na app interna do gabinete, #68; `packages/dominio/src/comum/contas-snc.ts`): o número da conta do SNC diz o que ela é. Na classe 2 (terceiros) contam os dois primeiros algarismos: 21 clientes, 22 fornecedores, 23 pessoal, 24 Estado, 25 financiamentos, 26 sócios, 27 outros devedores e credores, 28 diferimentos, 29 provisões. Nas outras classes conta o primeiro: 1 meios financeiros (a 12 é um banco), 3 inventários, 4 investimentos, 5 capital, 6 gastos, 7 rendimentos, 8 resultados. O resto fica sem tipo.
+- **Contas picáveis** ⚠️: as 21, 22, 23, 25, 26 e 27 conferem-se documento a documento (cada fatura com o seu pagamento); nas outras, só os saldos e os lançamentos repetidos, a não ser que uma pessoa ligue a conferência nessa conta.
+- **Lado normal** ⚠️: o lado onde o saldo costuma estar. Débito nos clientes (devem à empresa), crédito nos fornecedores (a empresa deve-lhes); nas outras contas, o lado com mais valor nos totais dos movimentos do período (sem a abertura), e o débito no empate.
+  - ❓ **A regra portada nem sempre acerta no lado normal contabilístico.** Olha só para os dois primeiros algarismos (21 ou 22), mas há subcontas lá dentro que funcionam ao contrário. Saldo devedor quer dizer que o saldo fica do lado do débito (alguém deve à empresa); saldo credor, do lado do crédito (a empresa deve a alguém).
+    - **218 Adiantamentos de clientes:** o cliente pagou antes de receber a fatura, por isso é a empresa que lhe deve a mercadoria ou o serviço. O saldo costuma ser **credor**; a regra diz débito.
+    - **219 Perdas por imparidade acumuladas:** o valor das dívidas de clientes que a empresa já dá como provavelmente perdido. Serve para abater ao que os clientes devem, por isso o saldo costuma ser **credor**; a regra diz débito.
+    - **228 Adiantamentos a fornecedores:** a empresa pagou antes de receber a fatura, por isso é o fornecedor que lhe deve. O saldo costuma ser **devedor**; a regra diz crédito.
+
+    Pode ser um erro da app Gabinete. O código porta a regra como está, porque o #68 não autoriza mudá-la. Fica por validar com o gabinete, e o dono decide se abre um ticket para a corrigir.
+
 ## 4. Regras de negócio
 
 Cada regra tem um identificador que não muda. Se uma regra deixar de valer, marca-se como **retirada** e o número não se reutiliza.
