@@ -9,3 +9,4 @@ export {
   type SaftContabilidade,
   type TerceiroSaft,
 } from './saft/ler-saft-contabilidade.ts';
+export { abrirXmlDoZip } from './zip/abrir-xml-do-zip.ts';

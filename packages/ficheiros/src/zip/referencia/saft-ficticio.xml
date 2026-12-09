@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="Windows-1252"?>
+<AuditFile xmlns="urn:OECD:StandardAuditFile-Tax:PT_1.04_01">
+  <Header>
+    <AuditFileVersion>1.04_01</AuditFileVersion>
+    <CompanyName>Empresa Fictícia de Demonstração, Lda.</CompanyName>
+    <FiscalYear>2026</FiscalYear>
+    <StartDate>2026-01-01</StartDate>
+    <EndDate>2026-12-31</EndDate>
+    <CurrencyCode>EUR</CurrencyCode>
+  </Header>
+  <GeneralLedgerEntries>
+    <Journal>
+      <JournalID>BAN</JournalID>
+      <Description>Operações bancárias (fictício)</Description>
+      <Transaction>
+        <TransactionID>2026-01-15 BAN 1</TransactionID>
+        <Period>1</Period>
+        <TransactionDate>2026-01-15</TransactionDate>
+        <Description>Pagamento à Papelaria Imaginária</Description>
+        <Lines>
+          <DebitLine><AccountID>221</AccountID><DebitAmount>123.45</DebitAmount></DebitLine>
+          <CreditLine><AccountID>12</AccountID><CreditAmount>123.45</CreditAmount></CreditLine>
+        </Lines>
+      </Transaction>
+    </Journal>
+  </GeneralLedgerEntries>
+</AuditFile>
