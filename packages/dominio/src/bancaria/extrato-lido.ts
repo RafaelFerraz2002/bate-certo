@@ -1,0 +1,149 @@
+// Portado da app Gabinete 1.10.30: app/parser.js (a forma da saída de parse: meta, rows, opening,
+// closing, warnings e os estados das linhas) e app/recengine.js (mergeBank: o valor com sinal de
+// cada linha). Mudanças: tipos explícitos e readonly; as correções da pessoa são um registo à parte
+// (CorrecaoMovimento), em vez dos campos ref, expect, err, status, checked e prevStatus acrescentados
+// às linhas; dinheiro em Cents; datas civis de comum; o saldo inicial e o final levam a origem; o
+// valor de um movimento lido é sempre positivo (a app deixava passar o zero, como linha a rever).
+
+import { cents, type Cents } from '@bate-certo/dinheiro';
+
+import type { DataCivil } from '../comum/index.ts';
+
+/** O lado do movimento no extrato: `D` (débito, o dinheiro sai) ou `C` (crédito, o dinheiro entra). */
+export type LadoMovimento = 'D' | 'C';
+
+/**
+ * ⚠️ Provisório (nomes e significado como na app Gabinete): como o leitor confia numa linha.
+ * - `ok`: o montante e o saldo lidos batem com a cadeia de saldos;
+ * - `auto`: um deles bate e o outro foi corrigido pelo leitor (era igual ou parecido);
+ * - `rever`: o resto; uma pessoa tem de confirmar a linha.
+ */
+export type EstadoLeitura = 'ok' | 'auto' | 'rever';
+
+/** Onde estava a linha no documento, para a mostrar ao lado do original. */
+export interface PosicaoNaPagina {
+  /** O número da página, como o leitor a conta. */
+  readonly pagina: number;
+  /** O topo e o fundo da linha na página, nas unidades do leitor. */
+  readonly topo: number;
+  readonly fundo: number;
+}
+
+/** Uma linha do extrato, como o leitor a deixou. Não se altera: as correções ficam à parte. */
+export interface MovimentoLido {
+  /** O dia do movimento (data de lançamento). É a que conta para o mês (R10) e o emparelhamento (R6). */
+  readonly dataLancamento: DataCivil;
+  /** O dia em que o dinheiro conta para os juros, segundo o banco. */
+  readonly dataValor: DataCivil;
+  /** O montante, sempre maior do que zero; o sentido está no `lado`. */
+  readonly valor: Cents;
+  readonly lado: LadoMovimento;
+  readonly descritivo: string;
+  /** O saldo da conta que o extrato mostra depois deste movimento, quando o mostra. */
+  readonly saldoLido?: Cents;
+  /** A confiança do leitor nesta linha, de 0 (nenhuma) a 1 (total). */
+  readonly confianca: number;
+  readonly estado: EstadoLeitura;
+  readonly posicao?: PosicaoNaPagina;
+  /** A data não se leu e o leitor preencheu-a (por exemplo, com a do movimento anterior). */
+  readonly dataPreenchida: boolean;
+}
+
+/** O que o extrato diz sobre a conta e sobre ele próprio. Cada campo só existe se se leu. */
+export interface MetadadosExtrato {
+  readonly iban?: string;
+  /** Se o dígito de controlo do IBAN lido está certo. */
+  readonly ibanValido?: boolean;
+  readonly banco?: string;
+  /** O código internacional do banco (BIC ou SWIFT). */
+  readonly bic?: string;
+  /** O número da conta, para quando o extrato não traz o IBAN. */
+  readonly numeroConta?: string;
+  readonly numeroExtrato?: string;
+}
+
+/** Os dias que o extrato cobre, do primeiro ao último, inclusive. */
+export interface PeriodoExtrato {
+  readonly inicio: DataCivil;
+  readonly fim: DataCivil;
+}
+
+/**
+ * De onde veio um saldo do extrato:
+ * - `lido`: está escrito no extrato;
+ * - `deduzido`: só o saldo inicial; calculado para trás a partir do primeiro movimento com saldo;
+ * - `totais`: só o saldo final; o inicial mais os créditos menos os débitos da linha de totais.
+ */
+export type OrigemSaldo = 'lido' | 'deduzido' | 'totais';
+
+/** Um saldo do extrato e de onde veio. O valor tem sinal: negativo é uma conta a descoberto. */
+export interface SaldoExtrato<Origem extends OrigemSaldo = OrigemSaldo> {
+  readonly valor: Cents;
+  readonly origem: Origem;
+}
+
+/** Um extrato bancário como o leitor o deixou (de um PDF ou de um MT940). */
+export interface ExtratoLido {
+  readonly metadados: MetadadosExtrato;
+  /** Falta se o extrato não o diz e não tem movimentos. */
+  readonly periodo?: PeriodoExtrato;
+  /** Falta se o extrato não o diz e não se pôde deduzir. */
+  readonly saldoInicial?: SaldoExtrato<'lido' | 'deduzido'>;
+  /** Falta se o extrato não o diz nem tem linha de totais. */
+  readonly saldoFinal?: SaldoExtrato<'lido' | 'totais'>;
+  readonly movimentos: readonly MovimentoLido[];
+  /** Avisos do leitor para a pessoa, em português. */
+  readonly avisos: readonly string[];
+}
+
+/** Os campos de um movimento lido que uma pessoa pode corrigir, com o tipo de cada um. */
+export interface CamposCorrigiveis {
+  readonly dataLancamento: DataCivil;
+  readonly dataValor: DataCivil;
+  readonly descritivo: string;
+  readonly valor: Cents;
+  readonly lado: LadoMovimento;
+  readonly saldoLido: Cents | undefined;
+}
+
+/**
+ * Uma correção feita por uma pessoa a um campo de um movimento lido. O movimento lido não muda: a
+ * cadeia de saldos recalcula-se a partir dele e das correções.
+ */
+export type CorrecaoMovimento = {
+  readonly [Campo in keyof CamposCorrigiveis]: {
+    /** A posição do movimento em `ExtratoLido.movimentos`, a contar do zero. */
+    readonly movimento: number;
+    readonly campo: Campo;
+    readonly valorLido: CamposCorrigiveis[Campo];
+    readonly valorNovo: CamposCorrigiveis[Campo];
+  };
+}[keyof CamposCorrigiveis];
+
+/**
+ * Uma linha do extrato no modelo de domínio. Ainda sem a conta e a importação, que se juntam quando
+ * se guarda, nem a referência do banco.
+ */
+export interface Movimento {
+  /** A data de lançamento do extrato. */
+  readonly data: DataCivil;
+  readonly dataValor: DataCivil;
+  /** R5: positivo é dinheiro que entra na conta (crédito no extrato); negativo, que sai (débito). */
+  readonly valor: Cents;
+  readonly descritivo: string;
+}
+
+/** Converte um movimento lido no movimento do domínio, com o sinal do R5. */
+export function paraMovimento(lido: MovimentoLido): Movimento {
+  if (lido.valor <= 0) {
+    throw new RangeError(
+      `O valor de um movimento lido tem de ser positivo; o sentido vem do lado D ou C (recebido: ${lido.valor} cêntimos).`,
+    );
+  }
+  return Object.freeze({
+    data: lido.dataLancamento,
+    dataValor: lido.dataValor,
+    valor: lido.lado === 'C' ? lido.valor : cents(0 - lido.valor),
+    descritivo: lido.descritivo,
+  });
+}

@@ -1,1 +1,15 @@
-export {};
+export {
+  paraMovimento,
+  type CamposCorrigiveis,
+  type CorrecaoMovimento,
+  type EstadoLeitura,
+  type ExtratoLido,
+  type LadoMovimento,
+  type MetadadosExtrato,
+  type Movimento,
+  type MovimentoLido,
+  type OrigemSaldo,
+  type PeriodoExtrato,
+  type PosicaoNaPagina,
+  type SaldoExtrato,
+} from './extrato-lido.ts';
