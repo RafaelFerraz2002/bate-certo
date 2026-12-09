@@ -116,6 +116,19 @@ describe('abrirXmlDoZip', () => {
     expect(await lerXml(zip)).toBe(XML);
   });
 
+  it('não aceita um fim do diretório falso, no comentário, com um diretório vazio na sua própria posição', async () => {
+    // O falso acaba no fim do ficheiro e diz: 0 entradas, tamanho 0, diretório a começar onde ele
+    // próprio está. É coerente, mas vazio: o verdadeiro, com entradas, ganha.
+    const ficheiros = [{ nome: 'saft.xml', conteudo: XML }];
+    const posicaoDoFalso = criarZip(ficheiros, ' '.repeat(22)).length - 22;
+    const falso = Buffer.alloc(22);
+    falso.writeUInt32LE(0x06054b50, 0);
+    falso.writeUInt32LE(posicaoDoFalso, 16);
+    const zip = criarZip(ficheiros, falso);
+
+    expect(await lerXml(zip)).toBe(XML);
+  });
+
   it('não aceita um fim do diretório falso cujas entradas não cabem no diretório que anuncia', async () => {
     // O falso ocupa o comentário todo: diz que tem 1 entrada num diretório de 4 bytes, logo antes dele.
     const ficheiros = [{ nome: 'saft.xml', conteudo: XML }];

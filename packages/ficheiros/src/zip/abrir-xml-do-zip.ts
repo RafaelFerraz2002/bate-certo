@@ -5,7 +5,7 @@
 // comprimidos estão danificados e quando o .xml está cifrado (a app não os distinguia); ignora o
 // lixo do macOS (__MACOSX/ e ._), que a app podia escolher (erro da app, decisão do dono no PR #103);
 // não confunde a assinatura do fim do diretório escrita dentro do comentário do ZIP (prefere o
-// candidato com um diretório central coerente, conferido entrada a entrada); confere o
+// candidato com um diretório central coerente, conferido entrada a entrada, e não vazio); confere o
 // CRC-32 do XML com o do diretório central e dá o erro de ficheiro danificado se não bater (a app não
 // o confere: desvio autorizado pelo dono, 2026-12-08, no PR #103).
 // ⚠️ Provisório: lê só o primeiro .xml (docs/origem-app-gabinete.md).
@@ -116,18 +116,25 @@ function candidatos(zip: Buffer): Candidato[] {
 }
 
 /**
+ * A ordem de preferência de um candidato (menor é melhor): coerente e com entradas; coerente mas
+ * vazio (um diretório vazio cabe num comentário de 22 bytes); incoerente. Em cada grau, primeiro o
+ * que acaba no fim do ficheiro e depois o que deixa bytes a mais depois do ZIP.
+ */
+function prioridade(c: Candidato): number {
+  const grau = c.coerente ? (c.registo.readUInt16LE(10) > 0 ? 0 : 2) : 4;
+  return grau + (c.noFim ? 0 : 1);
+}
+
+/**
  * O registo do fim do diretório central. A assinatura pode aparecer dentro do próprio comentário,
- * por isso fica, por esta ordem: o primeiro candidato coerente cujo comentário acaba no fim do
- * ficheiro; o primeiro coerente (bytes a mais depois do ZIP); o primeiro que acaba no fim; e, se
- * nenhum servir, o último candidato, como na app.
+ * por isso fica o candidato com melhor `prioridade`; no empate, o primeiro de trás para a frente,
+ * como na app (que fica sempre com o último do ficheiro).
  */
 function fimDoDiretorio(zip: Buffer): Buffer {
-  const lista = candidatos(zip);
-  const escolhido =
-    lista.find((c) => c.noFim && c.coerente) ??
-    lista.find((c) => c.coerente) ??
-    lista.find((c) => c.noFim) ??
-    lista[0];
+  let escolhido: Candidato | undefined;
+  for (const c of candidatos(zip)) {
+    if (!escolhido || prioridade(c) < prioridade(escolhido)) escolhido = c;
+  }
   return escolhido?.registo ?? naoEZip();
 }
 
