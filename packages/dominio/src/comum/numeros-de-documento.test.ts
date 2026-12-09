@@ -63,9 +63,9 @@ describe('numeroCompletoDoDocumento: o primeiro nº, por inteiro', () => {
 });
 
 // ⚠️ Desvio à app (#112): o «nº» só se reconhece no início de uma palavra, e o «O» no lugar do «º»
-// só conta com um «.» ou um algarismo colado. A app dava 2025 em «Renda do ano 2025» (o mesmo
-// teste, nas duas tabelas acima, mudou por isso), 15 em «Pago no 15» e «TA2025» em «Nota 2025 nº
-// 5310/19».
+// só conta com um «.» ou um algarismo colado. A app dava 2025 em «Renda do ano 2025» (o caso saiu
+// das duas tabelas acima, onde estava com o resultado da app, e passou para aqui), 15 em «Pago no
+// 15» e «TA2025» em «Nota 2025 nº 5310/19». O resto do «nº» fica como na app («n.o», «NO.º»).
 describe('o «nº» só no início de uma palavra (#112)', () => {
   it.each([
     ['Renda do ano 2025', [], ''],
@@ -83,6 +83,10 @@ describe('o «nº» só no início de uma palavra (#112)', () => {
     ['n° 15', ['15'], '15'],
     ['n.° 15', ['15'], '15'],
     ['V/Nº 15', ['15'], '15'], // a barra também separa palavras
+    ['Fatura n.o 15', ['15'], '15'], // o «O» depois do ponto, como na app
+    ['Fatura N.O 0788', ['788'], '788'],
+    ['NO.º 15', ['15'], '15'],
+    ['V/FTNº 0788', [], ''], // ⚠️ colado ao tipo, o N não começa a palavra
   ])('«%s» → %j e «%s»', (descritivo, numeros, completo) => {
     expect(numerosDeDocumento(descritivo)).toEqual(numeros);
     expect(numeroCompletoDoDocumento(descritivo)).toBe(completo);

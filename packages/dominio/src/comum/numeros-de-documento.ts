@@ -13,10 +13,11 @@ import { normalizarTexto, semZerosAEsquerda } from './texto.ts';
 const SEPARADORES = /[/ ,;-]+/;
 
 /**
- * O «nº» no início de uma palavra: «Nº», «N.º», «N°», «N.», e «NO» só com um «.» ou um algarismo
- * colado («NO.15», «NO15»). ⚠️ Não contam «ANO 2025», «pago no 15» nem «NOTA 2025» (#112).
+ * O «nº» («Nº», «N.º», «N°», «N.», «N.O», «NO.15»…), como na app, mas só no início de uma palavra
+ * e sem um «O» logo a seguir ao N que não tenha um «.» ou um algarismo colado. ⚠️ Não contam «ANO
+ * 2025», «pago no 15» nem «NOTA 2025» (#112).
  */
-const NUMERO = String.raw`\bN(?:\s*[\u00ba\u00b0.]+|O(?:\.+|(?=\d)))`;
+const NUMERO = String.raw`\bN\s*(?!O(?![.\d]))[\u00baO\u00b0.]+`;
 
 /** O «nº» seguido de números. */
 const DEPOIS_DE_NUMERO = new RegExp(String.raw`${NUMERO}\s*([0-9][0-9/ ,;-]*)`, 'g');
