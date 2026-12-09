@@ -172,6 +172,7 @@ O sistema tenta, por esta ordem:
 1. **Exato:** o mesmo valor e sentido, dentro da janela, e **um só candidato possível**. Junta-se sozinho (R2).
 2. **Provável:** o mesmo valor e sentido, mas mais do que um candidato. Desempata-se pela proximidade das datas e pelas palavras e números comuns no descritivo ou na referência. Fica sugerido para uma pessoa confirmar.
 3. **Vários para um:** um movimento corresponde a várias linhas, ou o contrário, com até 8 movimentos a ±7 dias uns dos outros ⚠️ (valores da app interna). Por exemplo, um pagamento que liquida várias faturas, ou a comissão e o imposto do selo contra um só lançamento. Se houver uma diferença (a comissão que o banco já descontou), o emparelhamento só fica completo com uma proposta de lançamento para essa diferença.
+   A procura do conjunto que soma o valor (`procurarSoma`, #67) tem limites com nome, que cada uso pode mudar. Nestes grupos, são os da app interna ⚠️ (`LIMITES_SOMA_POR_OMISSAO`): procura só nos 22 primeiros candidatos, desiste ao fim de 60 000 passos e fica com a primeira solução que encontra. Quando desiste, diz que o limite foi atingido, em vez de dizer que não há solução.
 4. **Manual:** a pessoa escolhe o par.
 
 Casos especiais:

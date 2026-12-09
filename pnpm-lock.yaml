@@ -275,6 +275,10 @@ importers:
         version: 5.1.2(@types/node@24.19.4)(@vitest/coverage-v8@5.1.2)(vite@8.4.0(@types/node@24.19.4))
 
   packages/dominio:
+    dependencies:
+      '@bate-certo/dinheiro':
+        specifier: workspace:*
+        version: link:../dinheiro
     devDependencies:
       fast-check:
         specifier: 4.11.0
