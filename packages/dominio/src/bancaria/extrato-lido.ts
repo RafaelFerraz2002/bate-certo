@@ -9,7 +9,11 @@ import { cents, type Cents } from '@bate-certo/dinheiro';
 
 import type { DataCivil } from '../comum/index.ts';
 
-/** O lado do movimento no extrato: `D` (débito, o dinheiro sai) ou `C` (crédito, o dinheiro entra). */
+/**
+ * O lado do movimento no extrato: `D` (débito, o dinheiro sai) ou `C` (crédito, o dinheiro entra).
+ * É o ponto de vista do banco, o contrário do `Lado` das contas da contabilidade (`comum`): um
+ * crédito no extrato é um débito na conta 12.
+ */
 export type LadoMovimento = 'D' | 'C';
 
 /**
@@ -69,17 +73,22 @@ export interface PeriodoExtrato {
 }
 
 /**
- * De onde veio um saldo do extrato:
- * - `lido`: está escrito no extrato;
- * - `deduzido`: só o saldo inicial; calculado para trás a partir do primeiro movimento com saldo;
- * - `totais`: só o saldo final; o inicial mais os créditos menos os débitos da linha de totais.
+ * O saldo antes do primeiro movimento, com sinal (negativo é uma conta a descoberto), e de onde veio:
+ * `lido` (está escrito no extrato) ou `deduzido` (calculado para trás a partir do primeiro
+ * movimento com saldo).
  */
-export type OrigemSaldo = 'lido' | 'deduzido' | 'totais';
-
-/** Um saldo do extrato e de onde veio. O valor tem sinal: negativo é uma conta a descoberto. */
-export interface SaldoExtrato<Origem extends OrigemSaldo = OrigemSaldo> {
+export interface SaldoInicial {
   readonly valor: Cents;
-  readonly origem: Origem;
+  readonly origem: 'lido' | 'deduzido';
+}
+
+/**
+ * O saldo depois do último movimento, com sinal, e de onde veio: `lido` (está escrito no extrato) ou
+ * `totais` (o saldo inicial mais os créditos menos os débitos da linha de totais).
+ */
+export interface SaldoFinal {
+  readonly valor: Cents;
+  readonly origem: 'lido' | 'totais';
 }
 
 /** Um extrato bancário como o leitor o deixou (de um PDF ou de um MT940). */
@@ -88,37 +97,31 @@ export interface ExtratoLido {
   /** Falta se o extrato não o diz e não tem movimentos. */
   readonly periodo?: PeriodoExtrato;
   /** Falta se o extrato não o diz e não se pôde deduzir. */
-  readonly saldoInicial?: SaldoExtrato<'lido' | 'deduzido'>;
+  readonly saldoInicial?: SaldoInicial;
   /** Falta se o extrato não o diz nem tem linha de totais. */
-  readonly saldoFinal?: SaldoExtrato<'lido' | 'totais'>;
+  readonly saldoFinal?: SaldoFinal;
   readonly movimentos: readonly MovimentoLido[];
   /** Avisos do leitor para a pessoa, em português. */
   readonly avisos: readonly string[];
 }
 
-/** Os campos de um movimento lido que uma pessoa pode corrigir, com o tipo de cada um. */
-export interface CamposCorrigiveis {
-  readonly dataLancamento: DataCivil;
-  readonly dataValor: DataCivil;
-  readonly descritivo: string;
-  readonly valor: Cents;
-  readonly lado: LadoMovimento;
-  readonly saldoLido: Cents | undefined;
-}
+/** Os campos de um movimento lido que uma pessoa pode corrigir. */
+export type CampoCorrigivel =
+  'dataLancamento' | 'dataValor' | 'descritivo' | 'valor' | 'lado' | 'saldoLido';
 
 /**
- * Uma correção feita por uma pessoa a um campo de um movimento lido. O movimento lido não muda: a
- * cadeia de saldos recalcula-se a partir dele e das correções.
+ * Uma correção feita por uma pessoa a um campo de um movimento lido, com os valores do tipo desse
+ * campo. O movimento lido não muda: a cadeia de saldos recalcula-se a partir dele e das correções.
  */
 export type CorrecaoMovimento = {
-  readonly [Campo in keyof CamposCorrigiveis]: {
+  readonly [Campo in CampoCorrigivel]: {
     /** A posição do movimento em `ExtratoLido.movimentos`, a contar do zero. */
     readonly movimento: number;
     readonly campo: Campo;
-    readonly valorLido: CamposCorrigiveis[Campo];
-    readonly valorNovo: CamposCorrigiveis[Campo];
+    readonly valorLido: MovimentoLido[Campo];
+    readonly valorNovo: MovimentoLido[Campo];
   };
-}[keyof CamposCorrigiveis];
+}[CampoCorrigivel];
 
 /**
  * Uma linha do extrato no modelo de domínio. Ainda sem a conta e a importação, que se juntam quando

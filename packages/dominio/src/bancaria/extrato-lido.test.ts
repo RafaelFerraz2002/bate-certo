@@ -10,6 +10,8 @@ import {
   type LadoMovimento,
   type Movimento,
   type MovimentoLido,
+  type SaldoFinal,
+  type SaldoInicial,
 } from './extrato-lido.ts';
 
 // Os descritivos e os valores são todos inventados.
@@ -96,46 +98,29 @@ describe('tipos do extrato lido', () => {
   });
 
   it('o saldo inicial não vem da linha de totais, e o final não se deduz do primeiro movimento', () => {
-    expectTypeOf<ExtratoLido['saldoInicial']>().toEqualTypeOf<
-      { readonly valor: Cents; readonly origem: 'lido' | 'deduzido' } | undefined
-    >();
-    expectTypeOf<ExtratoLido['saldoFinal']>().toEqualTypeOf<
-      { readonly valor: Cents; readonly origem: 'lido' | 'totais' } | undefined
-    >();
+    expectTypeOf({ valor: cents(1), origem: 'totais' as const }).not.toExtend<SaldoInicial>();
+    expectTypeOf({ valor: cents(1), origem: 'deduzido' as const }).not.toExtend<SaldoFinal>();
   });
 
   it('o dinheiro é sempre Cents: um número qualquer não entra (verificado pelo pnpm typecheck)', () => {
     expectTypeOf<MovimentoLido['valor']>().toEqualTypeOf<Cents>();
     expectTypeOf<Movimento['valor']>().toEqualTypeOf<Cents>();
-    expectTypeOf<number>().not.toExtend<MovimentoLido['valor']>();
-
-    // @ts-expect-error um number solto não é Cents
-    const valorSolto: MovimentoLido = { ...movimentoLido(), valor: 1234 };
-    // @ts-expect-error um number solto não é Cents, nem no saldo lido
-    const saldoSolto: MovimentoLido = { ...movimentoLido(), saldoLido: 1234 };
-    expect([valorSolto.valor, saldoSolto.saldoLido]).toEqual([1234, 1234]);
+    expectTypeOf({ ...movimentoLido(), valor: 1234 }).not.toExtend<MovimentoLido>();
+    expectTypeOf({ ...movimentoLido(), saldoLido: 1234 }).not.toExtend<MovimentoLido>();
   });
 
   it('os tipos são readonly (verificado pelo pnpm typecheck)', () => {
-    const lido = movimentoLido();
-    const extrato: ExtratoLido = { metadados: {}, movimentos: [lido], avisos: [] };
-    const movimento = paraMovimento(lido);
+    expectTypeOf<ExtratoLido['movimentos']>().toEqualTypeOf<readonly MovimentoLido[]>();
+    expectTypeOf<ExtratoLido['avisos']>().toEqualTypeOf<readonly string[]>();
 
-    const tentativas = [
-      () => {
-        // @ts-expect-error o movimento lido não se altera: corrige-se com uma CorrecaoMovimento
-        lido.valor = cents(1);
-      },
-      () => {
-        // @ts-expect-error a lista de movimentos do extrato não se altera
-        extrato.movimentos[0] = lido;
-      },
-      () => {
-        // @ts-expect-error o movimento do domínio também é readonly
-        movimento.valor = cents(1);
-      },
-    ];
-    expect(tentativas).toHaveLength(3);
+    const lido = movimentoLido();
+    const movimento = paraMovimento(lido);
+    expectTypeOf(() => {
+      // @ts-expect-error o movimento lido não se altera: corrige-se com uma CorrecaoMovimento
+      lido.valor = cents(1);
+      // @ts-expect-error o movimento do domínio também é readonly
+      movimento.valor = cents(1);
+    }).toBeFunction();
   });
 
   it('uma correção guarda o campo, o valor lido e o valor novo, do mesmo tipo do campo', () => {
@@ -148,7 +133,12 @@ describe('tipos do extrato lido', () => {
         valorLido: criarDataCivil(2031, 3, 13),
         valorNovo: criarDataCivil(2031, 3, 31),
       },
-      { movimento: 1, campo: 'descritivo', valorLido: 'TRE', valorNovo: 'TRF' },
+      {
+        movimento: 1,
+        campo: 'descritivo',
+        valorLido: 'RENDA FICT1CIA',
+        valorNovo: 'RENDA FICTICIA',
+      },
       { movimento: 2, campo: 'saldoLido', valorLido: undefined, valorNovo: cents(-50) },
     ];
     expect(correcoes.map((c) => c.campo)).toEqual([
@@ -159,13 +149,11 @@ describe('tipos do extrato lido', () => {
       'saldoLido',
     ]);
 
-    // @ts-expect-error o valor novo tem o tipo do campo corrigido
-    const misturada: CorrecaoMovimento = {
+    expectTypeOf({
       movimento: 0,
-      campo: 'valor',
+      campo: 'valor' as const,
       valorLido: cents(1),
-      valorNovo: 'D',
-    };
-    expect(misturada.campo).toBe('valor');
+      valorNovo: 'D' as const,
+    }).not.toExtend<CorrecaoMovimento>();
   });
 });
