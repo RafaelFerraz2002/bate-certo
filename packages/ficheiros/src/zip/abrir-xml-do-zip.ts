@@ -9,6 +9,10 @@
 // CRC-32 do XML com o do diretório central e dá o erro de ficheiro danificado se não bater (a app não
 // o confere: desvio autorizado pelo dono, 2026-12-08, no PR #103).
 // ⚠️ Provisório: lê só o primeiro .xml (docs/origem-app-gabinete.md).
+// Limitação (decisão do dono, 2026-12-09, no PR #103): o ZIP fica todo em memória antes de começar,
+// mesmo quando chega como stream, porque o diretório central está no fim do ficheiro; só a saída do
+// XML é aos bocados. Num XML sem compressão, isso quer dizer o XML inteiro em memória (dentro do ZIP).
+// Ler a entrada aos bocados fica para um ticket próprio, se algum ficheiro real o pedir.
 
 import { Buffer } from 'node:buffer';
 import { Readable } from 'node:stream';
