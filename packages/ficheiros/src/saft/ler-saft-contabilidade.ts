@@ -3,7 +3,10 @@
 // streaming (saxes, ADR-001 §5) em vez de expressões regulares sobre o XML inteiro em memória; os
 // valores passam do texto para Cents com o pacote `dinheiro`; trata os prefixos de namespace e todas
 // as entidades do XML (a app lia vazio um SAF-T com prefixos); erros em português; tipos readonly.
-// As regras provisórias ⚠️ estão em regras-provisorias.ts.
+// Decisões do dono (2026-12-09, PR #108): um ficheiro UTF-8 com bytes que não são UTF-8 é recusado
+// (a app trocava-os por «�»); o tipo do SAF-T decide-se pelo `TaxAccountingBasis` (C ou I são de
+// contabilidade, mesmo sem lançamentos) e, só se faltar, pela falta de `GeneralLedgerEntries`, como
+// na app. As regras provisórias ⚠️ estão em regras-provisorias.ts.
 //
 // Lê o cabeçalho, o plano de contas e as fichas de clientes e fornecedores do SAF-T de
 // contabilidade. Os lançamentos ficam para o ticket seguinte: aqui só se confirma que existem.
@@ -11,13 +14,14 @@
 import { cents, type Cents } from '@bate-certo/dinheiro';
 import { SaxesParser } from 'saxes';
 
-import { decodificarXml } from '../xml/decodificar.ts';
+import { decodificarXml, ErroCodificacao } from '../xml/decodificar.ts';
 import { lerMontante } from './montante.ts';
 import {
   campoDeMorada,
   contaEntra,
   contasFolha,
   registarTerceiro,
+  saftDeContabilidade,
   type MoradaTerceiro,
   type TerceiroSaft,
 } from './regras-provisorias.ts';
@@ -89,9 +93,19 @@ export async function lerSaftContabilidade(
   parser.on('error', (erro) => {
     throw new ErroSaft(`O ficheiro não é um XML válido (linha ${parser.line}).`, { cause: erro });
   });
-  for await (const texto of decodificarXml(bytes)) parser.write(texto);
+  for await (const texto of decodificarSaft(bytes)) parser.write(texto);
   parser.close();
   return leitor.resultado();
+}
+
+/** O texto do ficheiro, com os erros de codificação como `ErroSaft`. */
+async function* decodificarSaft(bytes: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
+  try {
+    yield* decodificarXml(bytes);
+  } catch (erro) {
+    if (erro instanceof ErroCodificacao) throw new ErroSaft(erro.message, { cause: erro });
+    throw erro;
+  }
 }
 
 const CABECALHO = 'AuditFile/Header';
@@ -163,7 +177,8 @@ class Leitor {
   }
 
   resultado(): SaftContabilidade {
-    if (!this.temLancamentos) {
+    const base = this.cabecalho.get('TaxAccountingBasis') || null;
+    if (!saftDeContabilidade(base, this.temLancamentos)) {
       throw new ErroSaft('É preciso o SAF-T de contabilidade, não o de faturação.');
     }
     const todas = [...this.contas.values()];

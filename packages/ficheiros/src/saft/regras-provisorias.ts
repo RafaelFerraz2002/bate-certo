@@ -1,10 +1,19 @@
 // Portado da app Gabinete 1.10.30: app/ccengine.js (fromSaft: as contas que entram, os NIF e as
 // moradas dos terceiros) e app/contas.js (lerSaft: a regra da folha). Mudanças: a regra da folha
-// sem contas GM compara as contas ordenadas, em vez de cada conta com todas (o resultado é o mesmo).
+// sem contas GM compara as contas ordenadas, em vez de cada conta com todas (o resultado é o mesmo);
+// o tipo do SAF-T (contabilidade ou faturação) decide-se pelo `TaxAccountingBasis` do cabeçalho, e
+// não só pela falta de `GeneralLedgerEntries`, para aceitar o SAF-T de uma empresa parada (decisão
+// do dono, 2026-12-09, no PR #108).
 //
 // ⚠️ Regras provisórias da leitura do SAF-T de contabilidade, todas aqui (ticket #70): portadas da
 // app como estão, até serem validadas com o gabinete (docs/origem-app-gabinete.md). A única fora
 // daqui é a do saldo vazio, que conta como zero: fica em montante.ts, onde se lê cada valor.
+
+/**
+ * ⚠️ Os `TaxAccountingBasis` de contabilidade: C (contabilidade) e I (contabilidade integrada com a
+ * faturação). Os outros (F, P, E, S, R, T…) são de faturação, recibos ou transporte.
+ */
+const BASES_DE_CONTABILIDADE: ReadonlySet<string> = new Set(['C', 'I']);
 
 /** ⚠️ A categoria das contas de movimento (`GroupingCategory`), as que recebem lançamentos. */
 const CATEGORIA_DE_MOVIMENTO = 'GM';
@@ -14,6 +23,16 @@ const CATEGORIA_DE_MOVIMENTO = 'GM';
  * «na», e só traços, só zeros ou só pontos.
  */
 const MORADA_VAZIA = /^(desconhecido|n\/?a|-+|0+|\.+)$/i;
+
+/**
+ * ⚠️ Se o SAF-T é de contabilidade. Decide o `TaxAccountingBasis` do cabeçalho: C ou I são de
+ * contabilidade, mesmo sem lançamentos (uma empresa parada); os outros são de faturação. Sem
+ * `TaxAccountingBasis` (ou vazio), fica a regra da app: é de contabilidade se tiver
+ * `GeneralLedgerEntries`.
+ */
+export function saftDeContabilidade(base: string | null, temLancamentos: boolean): boolean {
+  return base === null ? temLancamentos : BASES_DE_CONTABILIDADE.has(base);
+}
 
 /** ⚠️ Entram as contas de movimento (GM) e as que não têm categoria. */
 export function contaEntra(categoria: string | null): boolean {

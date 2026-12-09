@@ -5,6 +5,7 @@ import {
   contaEntra,
   contasFolha,
   registarTerceiro,
+  saftDeContabilidade,
   type TerceiroSaft,
 } from './regras-provisorias.ts';
 
@@ -41,6 +42,26 @@ describe('⚠️ contas que entram', () => {
     ['AM', false],
   ])('categoria %s → %s', (categoria, entra) => {
     expect(contaEntra(categoria)).toBe(entra);
+  });
+});
+
+describe('⚠️ SAF-T de contabilidade ou de faturação', () => {
+  it.each([
+    ['C', false, true],
+    ['I', false, true],
+    ['C', true, true],
+    ['F', true, false],
+    ['P', true, false],
+    ['T', false, false],
+  ])('TaxAccountingBasis %s, com lançamentos %s → %s', (base, temLancamentos, esperado) => {
+    expect(saftDeContabilidade(base, temLancamentos)).toBe(esperado);
+  });
+
+  it.each([
+    [true, true],
+    [false, false],
+  ])('sem TaxAccountingBasis, decidem os lançamentos (%s → %s)', (temLancamentos, esperado) => {
+    expect(saftDeContabilidade(null, temLancamentos)).toBe(esperado);
   });
 });
 

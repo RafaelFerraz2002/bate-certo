@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { describe, expect, it } from 'vitest';
 
-import { codificacaoDaDeclaracao, decodificarXml } from './decodificar.ts';
+import { codificacaoDaDeclaracao, decodificarXml, ErroCodificacao } from './decodificar.ts';
 
 async function* aosBocados(bytes: Uint8Array, tamanho: number): AsyncGenerator<Uint8Array> {
   for (let i = 0; i < bytes.length; i += tamanho) {
@@ -53,6 +53,48 @@ describe('decodificarXml', () => {
     for (const tamanho of [1, 2, 3, 200, 1000]) {
       expect(await decodificar(bytes, tamanho)).toBe(xml);
     }
+  });
+
+  it('lê os carateres de vários bytes partidos entre bocados depois dos primeiros 200 bytes', async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><a>${'x'.repeat(200)}${'Ação € 😀 '.repeat(50)}</a>`;
+    const bytes = new TextEncoder().encode(xml);
+    for (const tamanho of [1, 2, 3, 5, 7, 64]) {
+      expect(await decodificar(bytes, tamanho)).toBe(xml);
+    }
+  });
+
+  it('recusa um byte que não é UTF-8 num ficheiro UTF-8, em português', async () => {
+    const inicio = `<?xml version="1.0" encoding="UTF-8"?><a>${'x'.repeat(300)}`;
+    // «é» em windows-1252 (0xE9) seguido de um carácter normal: não é UTF-8.
+    const bytes = Buffer.concat([Buffer.from(inicio), Buffer.from([0xe9]), Buffer.from('x</a>')]);
+    for (const tamanho of [1, 7, 1000]) {
+      await expect(decodificar(bytes, tamanho)).rejects.toThrow(
+        new ErroCodificacao(
+          'O ficheiro tem bytes que não são UTF-8, e o XML diz (ou assume, sem declaração) que é UTF-8.',
+        ),
+      );
+    }
+  });
+
+  it('recusa um ficheiro sem declaração com bytes que não são UTF-8', async () => {
+    await expect(decodificar(Buffer.from('<a>Caf\u00e9</a>', 'latin1'))).rejects.toBeInstanceOf(
+      ErroCodificacao,
+    );
+  });
+
+  it('recusa um ficheiro UTF-8 que acaba a meio de um carácter', async () => {
+    const bytes = new TextEncoder().encode(`<a>${'x'.repeat(300)}€`).subarray(0, -1);
+    await expect(decodificar(bytes)).rejects.toBeInstanceOf(ErroCodificacao);
+  });
+
+  it('em windows-1252 não recusa nenhum byte', async () => {
+    const declaracao = '<?xml version="1.0" encoding="windows-1252"?>';
+    const bytes = Buffer.concat([
+      Buffer.from(`${declaracao}<a>`),
+      Buffer.from([0x81, 0xe9]),
+      Buffer.from('</a>'),
+    ]);
+    expect(await decodificar(bytes)).toBe(`${declaracao}<a>\u0081é</a>`);
   });
 
   it('tira o BOM do UTF-8', async () => {

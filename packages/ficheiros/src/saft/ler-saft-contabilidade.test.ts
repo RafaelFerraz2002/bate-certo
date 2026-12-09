@@ -302,11 +302,66 @@ describe('lerSaftContabilidade: XML', () => {
     expect(cabecalho.empresa).toBe('Ação € Lda');
   });
 
-  it('recusa o SAF-T de faturação (sem GeneralLedgerEntries)', async () => {
+  it('recusa um ficheiro UTF-8 com bytes que não são UTF-8, em português', async () => {
+    const [antes, depois] = saft({ cabecalho: '<CompanyName>Caf#</CompanyName>' }).split('#');
+    const bytes = Buffer.concat([
+      Buffer.from(antes ?? ''),
+      Buffer.from([0xe9]),
+      Buffer.from(depois ?? ''),
+    ]);
+    await expect(ler(bytes)).rejects.toThrow(
+      new ErroSaft(
+        'O ficheiro tem bytes que não são UTF-8, e o XML diz (ou assume, sem declaração) que é UTF-8.',
+      ),
+    );
+  });
+
+  it('sem TaxAccountingBasis, recusa o SAF-T de faturação (sem GeneralLedgerEntries)', async () => {
     const faturacao = saft({ lancamentos: '<SourceDocuments></SourceDocuments>' });
     await expect(ler(faturacao)).rejects.toThrow(
       new ErroSaft('É preciso o SAF-T de contabilidade, não o de faturação.'),
     );
+  });
+
+  it.each(['C', 'I'])(
+    '⚠️ TaxAccountingBasis %s é de contabilidade, mesmo sem GeneralLedgerEntries (empresa parada)',
+    async (base) => {
+      const parada = saft({
+        cabecalho: `<TaxAccountingBasis>${base}</TaxAccountingBasis>`,
+        contas: conta('11', 'GM'),
+        lancamentos: '',
+      });
+      const { contas } = await ler(parada);
+      expect(contas.map((c) => c.id)).toStrictEqual(['11']);
+    },
+  );
+
+  it.each(['F', 'P', 'E', 'S', 'R', 'T'])(
+    '⚠️ TaxAccountingBasis %s é de faturação, mesmo com GeneralLedgerEntries',
+    async (base) => {
+      const faturacao = saft({ cabecalho: `<TaxAccountingBasis>${base}</TaxAccountingBasis>` });
+      await expect(ler(faturacao)).rejects.toThrow(
+        new ErroSaft('É preciso o SAF-T de contabilidade, não o de faturação.'),
+      );
+    },
+  );
+
+  it('um TaxAccountingBasis vazio conta como em falta: decidem os GeneralLedgerEntries', async () => {
+    const vazio = saft({
+      cabecalho: '<TaxAccountingBasis> </TaxAccountingBasis>',
+      lancamentos: '',
+    });
+    await expect(ler(vazio)).rejects.toBeInstanceOf(ErroSaft);
+  });
+
+  it('um erro ao ler os bytes passa como está', async () => {
+    const erro = new Error('disco');
+    async function* falha(): AsyncGenerator<Uint8Array> {
+      yield new TextEncoder().encode('<?xml version="1.0"?>');
+      await Promise.resolve();
+      throw erro;
+    }
+    await expect(lerSaftContabilidade(falha())).rejects.toBe(erro);
   });
 
   it('um XML mal formado dá erro em português, com a linha', async () => {
