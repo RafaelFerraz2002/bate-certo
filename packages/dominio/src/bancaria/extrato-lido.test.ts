@@ -82,6 +82,14 @@ describe('paraMovimento', () => {
       );
     },
   );
+
+  it.each(['c', 'Cr', ''])(
+    'recusa um lado que não é D nem C («%s»), em vez de o tratar como débito (/code-review)',
+    (lado) => {
+      const lido = { ...movimentoLido(), lado } as unknown as MovimentoLido;
+      expect(() => paraMovimento(lido)).toThrow('O lado de um movimento lido é D ou C');
+    },
+  );
 });
 
 describe('tipos do extrato lido', () => {

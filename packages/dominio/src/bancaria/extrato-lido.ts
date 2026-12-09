@@ -136,17 +136,25 @@ export interface Movimento {
   readonly descritivo: string;
 }
 
-/** Converte um movimento lido no movimento do domínio, com o sinal do R5. */
+/**
+ * Converte um movimento lido no movimento do domínio, com o sinal do R5. Converte a linha que
+ * recebe: não aplica as correções nem olha para o estado da leitura, que se tratam antes.
+ */
 export function paraMovimento(lido: MovimentoLido): Movimento {
   if (lido.valor <= 0) {
     throw new RangeError(
       `O valor de um movimento lido tem de ser positivo; o sentido vem do lado D ou C (recebido: ${lido.valor} cêntimos).`,
     );
   }
+  // O tipo já só deixa D ou C, mas a linha pode chegar de fora (JSON, base de dados).
+  const lado: string = lido.lado;
+  if (lado !== 'D' && lado !== 'C') {
+    throw new RangeError(`O lado de um movimento lido é D ou C (recebido: «${lado}»).`);
+  }
   return Object.freeze({
     data: lido.dataLancamento,
     dataValor: lido.dataValor,
-    valor: lido.lado === 'C' ? lido.valor : cents(0 - lido.valor),
+    valor: lado === 'C' ? lido.valor : cents(0 - lido.valor),
     descritivo: lido.descritivo,
   });
 }
