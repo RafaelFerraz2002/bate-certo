@@ -99,23 +99,60 @@ describe('ePicavel', () => {
 });
 
 describe('ladoNormal', () => {
-  it.each<[TipoDeConta, number, number, Lado]>([
+  it.each<[string, number, number, Lado]>([
     // Fixo nos clientes e nos fornecedores, sejam quais forem os totais.
-    ['cliente', 100, 900, 'D'],
-    ['cliente', 0, 0, 'D'],
-    ['fornecedor', 900, 100, 'C'],
-    ['fornecedor', 0, 0, 'C'],
+    ['2111', 100, 900, 'D'],
+    ['2111', 0, 0, 'D'],
+    ['2211', 900, 100, 'C'],
+    ['2211', 0, 0, 'C'],
     // Nos outros, o lado com mais valor.
-    ['outros', 1, 0, 'D'],
-    ['outros', 0, 1, 'C'],
-    ['estado', 123456, 123457, 'C'], // um cêntimo chega
-    ['pessoal', 123457, 123456, 'D'],
-    ['outro', -5, -10, 'D'],
+    ['2781', 1, 0, 'D'],
+    ['2781', 0, 1, 'C'],
+    ['2431', 123456, 123457, 'C'], // um cêntimo chega
+    ['2311', 123457, 123456, 'D'],
+    ['9111', -5, -10, 'D'],
     // ⚠️ Como a app: no empate, o débito.
-    ['outros', 0, 0, 'D'],
-    ['gastos', 50000, 50000, 'D'],
-  ])('%s com D %i e C %i → %s', (tipo, debito, credito, lado) => {
-    expect(ladoNormal(tipo, { debito: cents(debito), credito: cents(credito) })).toBe(lado);
+    ['2781', 0, 0, 'D'],
+    ['6221', 50000, 50000, 'D'],
+  ])('%s com D %i e C %i → %s', (conta, debito, credito, lado) => {
+    expect(ladoNormal(conta, { debito: cents(debito), credito: cents(credito) })).toBe(lado);
+  });
+
+  // ⚠️ Exceções pelos três primeiros algarismos (#113), a validar com o gabinete. Desvio à app,
+  // que punha toda a 21 a débito e toda a 22 a crédito. Os totais vão sempre para o lado
+  // contrário, para se ver que não contam.
+  it.each<[string, Lado, string]>([
+    ['2111', 'D', 'clientes: o cliente deve à empresa'],
+    ['2181', 'C', 'adiantamentos de clientes: a empresa deve ao cliente'],
+    ['2191', 'C', 'imparidade de clientes: abate ao que os clientes devem'],
+    ['2211', 'C', 'fornecedores: a empresa deve ao fornecedor'],
+    ['2281', 'D', 'adiantamentos a fornecedores: o fornecedor deve à empresa'],
+    ['2291', 'C', 'o resto da 22 continua a crédito'],
+    ['218', 'C', 'bastam os três algarismos'],
+    ['21', 'D', 'com dois algarismos, o lado da 21'],
+  ])('%s → %s (%s)', (conta, lado) => {
+    const totaisDoOutroLado =
+      lado === 'D'
+        ? { debito: cents(0), credito: cents(900) }
+        : { debito: cents(900), credito: cents(0) };
+    expect(ladoNormal(conta, totaisDoOutroLado)).toBe(lado);
+  });
+
+  it('nas 21 e 22, o lado não depende dos totais', () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom('21', '22'),
+        algarismos(0, 6),
+        fc.integer(),
+        fc.integer(),
+        (prefixo, resto, debito, credito) => {
+          const conta = prefixo + resto;
+          expect(ladoNormal(conta, { debito: cents(debito), credito: cents(credito) })).toBe(
+            ladoNormal(conta, { debito: cents(0), credito: cents(0) }),
+          );
+        },
+      ),
+    );
   });
 });
 

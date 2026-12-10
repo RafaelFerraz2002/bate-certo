@@ -114,13 +114,13 @@ A conciliação e-Fatura (EF-01) e a de terceiros (CT-01 a CT-03) ainda não est
 
 **Tipo de conta** ⚠️ (como na app interna do gabinete, #68; `packages/dominio/src/comum/contas-snc.ts`): o número da conta do SNC diz o que ela é. Na classe 2 (terceiros) contam os dois primeiros algarismos: 21 clientes, 22 fornecedores, 23 pessoal, 24 Estado, 25 financiamentos, 26 sócios, 27 outros devedores e credores, 28 diferimentos, 29 provisões. Nas outras classes conta o primeiro: 1 meios financeiros (a 12 é um banco), 3 inventários, 4 investimentos, 5 capital, 6 gastos, 7 rendimentos, 8 resultados. O resto fica sem tipo.
 - **Contas picáveis** ⚠️: as 21, 22, 23, 25, 26 e 27 conferem-se documento a documento (cada fatura com o seu pagamento); nas outras, só os saldos e os lançamentos repetidos, a não ser que uma pessoa ligue a conferência nessa conta.
-- **Lado normal** ⚠️: o lado onde o saldo costuma estar. Débito nos clientes (devem à empresa), crédito nos fornecedores (a empresa deve-lhes); nas outras contas, o lado com mais valor nos totais dos movimentos do período (sem a abertura), e o débito no empate.
-  - ❓ **A regra portada nem sempre acerta no lado normal contabilístico.** Olha só para os dois primeiros algarismos (21 ou 22), mas há subcontas lá dentro que funcionam ao contrário. Saldo devedor quer dizer que o saldo fica do lado do débito (alguém deve à empresa); saldo credor, do lado do crédito (a empresa deve a alguém).
-    - **218 Adiantamentos de clientes:** o cliente pagou antes de receber a fatura, por isso é a empresa que lhe deve a mercadoria ou o serviço. O saldo costuma ser **credor**; a regra diz débito.
-    - **219 Perdas por imparidade acumuladas:** o valor das dívidas de clientes que a empresa já dá como provavelmente perdido. Serve para abater ao que os clientes devem, por isso o saldo costuma ser **credor**; a regra diz débito.
-    - **228 Adiantamentos a fornecedores:** a empresa pagou antes de receber a fatura, por isso é o fornecedor que lhe deve. O saldo costuma ser **devedor**; a regra diz crédito.
+- **Lado normal** ⚠️: o lado onde o saldo costuma estar. Saldo devedor quer dizer que o saldo fica do lado do débito (alguém deve à empresa); saldo credor, do lado do crédito (a empresa deve a alguém). Débito nos clientes (devem à empresa), crédito nos fornecedores (a empresa deve-lhes); nas outras contas, o lado com mais valor nos totais dos movimentos do período (sem a abertura), e o débito no empate.
+  - ⚠️ **Exceções nas 21 e 22, pelos três primeiros algarismos** (#113, a validar com o gabinete). Há subcontas dos clientes e dos fornecedores que funcionam ao contrário:
+    - **218 Adiantamentos de clientes → crédito.** Um adiantamento é um pagamento feito antes da fatura. Aqui foi o cliente que pagou primeiro, por isso é a empresa que lhe deve a mercadoria ou o serviço.
+    - **219 Perdas por imparidade acumuladas → crédito.** Imparidade é o valor das dívidas de clientes que a empresa já dá como provavelmente perdido (por exemplo, um cliente em insolvência). Serve para abater ao que os clientes devem, por isso fica do lado contrário.
+    - **228 Adiantamentos a fornecedores → débito.** Aqui foi a empresa que pagou primeiro, por isso é o fornecedor que lhe deve.
 
-    Pode ser um erro da app Gabinete. O código porta a regra como está, porque o #68 não autoriza mudá-la. Fica por validar com o gabinete, e o dono decide se abre um ticket para a corrigir.
+    O resto da 21 continua a débito e o resto da 22 a crédito. A app Gabinete punha toda a 21 a débito e toda a 22 a crédito, e uma 218 com o seu saldo credor normal aparecia como "de sinal contrário"; o desvio foi decidido pelo dono (`docs/origem-app-gabinete.md`). Outras subcontas com exceções (por exemplo nas 23 a 27) ficam para quando o gabinete responder.
 
 ## 4. Regras de negócio
 

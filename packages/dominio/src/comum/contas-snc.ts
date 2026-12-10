@@ -1,7 +1,9 @@
 // Portado da app Gabinete 1.10.30: app/ccengine.js (KIND, KIND_LBL, MATCH e o lado normal em
-// analyze). Mudanças: tabelas tipadas e congeladas num só sítio; totais em `Cents`. A regra fica
-// igual. Provisório ⚠️ até o gabinete validar: a tabela dos tipos, as contas picáveis e o lado
-// normal (#68).
+// analyze). Mudanças: tabelas tipadas e congeladas num só sítio; totais em `Cents`; o lado normal
+// recebe o número da conta e tem exceções pelos três primeiros algarismos (218 e 219 a crédito,
+// 228 a débito), onde a app punha toda a 21 a débito e toda a 22 a crédito (desvio decidido pelo
+// dono no #113). Provisório ⚠️ até o gabinete validar: a tabela dos tipos, as contas picáveis e o
+// lado normal, com as exceções (#68, #113).
 //
 // O SNC (Sistema de Normalização Contabilística) é o plano de contas português: o número da conta
 // diz o que ela é. A 21 são os clientes, a 22 os fornecedores, a 12 um banco (classe 1, meios
@@ -83,15 +85,28 @@ export const PREFIXOS_PICAVEIS: readonly string[] = Object.freeze([
 ]);
 
 /**
- * ⚠️ Os tipos com lado normal fixo, como na app: débito em toda a 21 (os clientes devem à empresa)
- * e crédito em toda a 22 (a empresa deve aos fornecedores). ❓ Não acerta sempre no lado normal
- * contabilístico: a 218 (adiantamentos de clientes) e a 219 (imparidade) costumam ter saldo credor,
- * e a 228 (adiantamentos a fornecedores) saldo devedor. Possível erro da app, a validar com o
- * gabinete (`docs/modelo-dominio.md`, "Lado normal"); a regra porta-se como está (#68).
+ * ⚠️ Os tipos com lado normal fixo, como na app: débito na 21 (os clientes devem à empresa) e
+ * crédito na 22 (a empresa deve aos fornecedores), menos as subcontas de `LADO_NORMAL_EXCECOES`.
  */
 const LADO_NORMAL_FIXO: Readonly<Partial<Record<TipoDeConta, Lado>>> = Object.freeze({
   cliente: 'D',
   fornecedor: 'C',
+});
+
+/**
+ * ⚠️ As subcontas da 21 e da 22 com o saldo normal do outro lado, pelos três primeiros algarismos
+ * (#113, a validar com o gabinete; a app não as tem):
+ * - 218 adiantamentos de clientes: o cliente pagou antes da fatura, por isso é a empresa que lhe
+ *   deve (crédito);
+ * - 219 perdas por imparidade acumuladas: o que a empresa já dá como provavelmente perdido nas
+ *   dívidas de clientes; abate ao que eles devem (crédito);
+ * - 228 adiantamentos a fornecedores: a empresa pagou antes da fatura, por isso é o fornecedor que
+ *   lhe deve (débito).
+ */
+const LADO_NORMAL_EXCECOES: Readonly<Record<string, Lado>> = Object.freeze({
+  '218': 'C',
+  '219': 'C',
+  '228': 'D',
 });
 
 const tipoPorPrefixo: Readonly<Record<string, TipoDeConta>> = TIPOS_DE_CONTA_POR_PREFIXO;
@@ -115,10 +130,16 @@ export function ePicavel(conta: string): boolean {
 }
 
 /**
- * ⚠️ O lado onde o saldo da conta costuma estar: o fixo do tipo (`LADO_NORMAL_FIXO`); nos outros,
- * o lado com mais valor nos totais, e o débito no empate. ❓ Decide só pelo tipo, por isso erra nas
- * subcontas 218, 219 e 228 (ver `LADO_NORMAL_FIXO`).
+ * ⚠️ O lado onde o saldo da conta costuma estar: o das exceções (`LADO_NORMAL_EXCECOES`), senão o
+ * fixo do tipo (`LADO_NORMAL_FIXO`); nos outros, o lado com mais valor nos totais, e o débito no
+ * empate.
  */
-export function ladoNormal(tipo: TipoDeConta, totais: TotaisDebitoCredito): Lado {
-  return LADO_NORMAL_FIXO[tipo] ?? (totais.credito > totais.debito ? 'C' : 'D');
+export function ladoNormal(conta: string, totais: TotaisDebitoCredito): Lado {
+  const prefixo = conta.slice(0, 3);
+  const excecao = Object.hasOwn(LADO_NORMAL_EXCECOES, prefixo)
+    ? LADO_NORMAL_EXCECOES[prefixo]
+    : undefined;
+  return (
+    excecao ?? LADO_NORMAL_FIXO[tipoDeConta(conta)] ?? (totais.credito > totais.debito ? 'C' : 'D')
+  );
 }
