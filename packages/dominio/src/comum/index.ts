@@ -21,14 +21,6 @@ export {
 } from './data-civil.ts';
 export { DATAS_PRIMAVERA, lerDataPrimavera, type DataPrimavera } from './data-primavera.ts';
 export {
-  LIMITES_SOMA_POR_OMISSAO,
-  procurarSoma,
-  type ItemSoma,
-  type LimitesSoma,
-  type PreferenciaSoma,
-  type ResultadoSoma,
-} from './procurar-soma.ts';
-export {
   afinidade,
   numerosDoDescritivo,
   palavrasDoDescritivo,
@@ -43,4 +35,12 @@ export {
   numerosReferidos,
   todosOsNumeros,
 } from './numeros-de-documento.ts';
+export {
+  LIMITES_SOMA_POR_OMISSAO,
+  procurarSoma,
+  type ItemSoma,
+  type LimitesSoma,
+  type PreferenciaSoma,
+  type ResultadoSoma,
+} from './procurar-soma.ts';
 export { normalizarTexto } from './texto.ts';
