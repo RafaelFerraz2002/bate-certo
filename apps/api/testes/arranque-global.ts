@@ -4,7 +4,7 @@ import type { TestProject } from 'vitest/node';
 import { migrarBase } from '../src/database/migrar.ts';
 import {
   apagarBase,
-  criarBase,
+  criarBaseOuDesfazer,
   prepararBase,
   testarLigacao,
   type ClientConfig,
@@ -53,10 +53,6 @@ export async function setup(project: TestProject): Promise<void> {
   });
 
   const nome = `bate_certo_teste_${randomBytes(4).toString('hex')}`;
-  await criarBase(su, nome);
-  superutilizador = su;
-  nomeBase = nome;
-
   const base = { host: su.host, port: su.port, database: nome };
   const pgAdmin: ClientConfig = {
     ...base,
@@ -69,7 +65,10 @@ export async function setup(project: TestProject): Promise<void> {
     ...(senhaApp ? { password: senhaApp } : {}),
   };
 
-  await migrarBase(pgAdmin);
+  // Se as migrações falharem, a base é apagada logo aqui (sem depender do teardown).
+  await criarBaseOuDesfazer(su, nome, () => migrarBase(pgAdmin));
+  superutilizador = su;
+  nomeBase = nome;
 
   project.provide('pgApp', pgApp);
   project.provide('pgAdmin', pgAdmin);

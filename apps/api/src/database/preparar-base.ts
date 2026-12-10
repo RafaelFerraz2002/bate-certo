@@ -88,6 +88,30 @@ export async function criarBase(superutilizador: ClientConfig, nome: string): Pr
   });
 }
 
+/**
+ * Cria a base e corre o passo seguinte (as migrações, no arranque dos testes). Se o passo falhar,
+ * apaga a base e volta a lançar o erro: nenhuma base fica para trás, chegue ou não quem chama a
+ * fazer a limpeza.
+ */
+export async function criarBaseOuDesfazer<T>(
+  superutilizador: ClientConfig,
+  nome: string,
+  passo: () => Promise<T>,
+): Promise<T> {
+  await criarBase(superutilizador, nome);
+  try {
+    return await passo();
+  } catch (erro) {
+    await apagarBase(superutilizador, nome).catch((erroAoApagar: unknown) => {
+      throw new AggregateError(
+        [erro, erroAoApagar],
+        `O passo depois de criar a base ${nome} falhou, e apagá-la também falhou.`,
+      );
+    });
+    throw erro;
+  }
+}
+
 /** Apaga a base, mesmo com ligações abertas. */
 export async function apagarBase(superutilizador: ClientConfig, nome: string): Promise<void> {
   validarNome(nome);

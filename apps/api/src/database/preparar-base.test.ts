@@ -2,7 +2,13 @@ import { randomBytes } from 'node:crypto';
 import net from 'node:net';
 import pg from 'pg';
 import { describe, expect, inject, it } from 'vitest';
-import { apagarBase, criarBase, prepararBase, testarLigacao } from './preparar-base.ts';
+import {
+  apagarBase,
+  criarBase,
+  criarBaseOuDesfazer,
+  prepararBase,
+  testarLigacao,
+} from './preparar-base.ts';
 
 const superutilizador = inject('pgSuperutilizador');
 
@@ -65,6 +71,39 @@ describe('criarBase e apagarBase', () => {
     }
     const depois = await consultar('select 1 from pg_database where datname = $1', [nome]);
     expect(depois).toHaveLength(0);
+  });
+});
+
+describe('criarBaseOuDesfazer', () => {
+  const nomeNovo = () => `bate_certo_teste_${randomBytes(4).toString('hex')}`;
+  const existe = async (nome: string) =>
+    (await consultar('select 1 from pg_database where datname = $1', [nome])).length === 1;
+
+  it('apaga a base e volta a lançar o erro se o passo seguinte falhar', async () => {
+    // Como o arranque dos testes: se as migrações falharem, a base não fica para trás.
+    const nome = nomeNovo();
+    const falha = new Error('as migrações falharam');
+    let existiaNoPasso = false;
+    await expect(
+      criarBaseOuDesfazer(superutilizador, nome, async () => {
+        existiaNoPasso = await existe(nome);
+        throw falha;
+      }),
+    ).rejects.toBe(falha);
+    expect(existiaNoPasso).toBe(true);
+    expect(await existe(nome)).toBe(false);
+  });
+
+  it('deixa a base e devolve o resultado do passo seguinte', async () => {
+    const nome = nomeNovo();
+    try {
+      await expect(
+        criarBaseOuDesfazer(superutilizador, nome, () => Promise.resolve(7)),
+      ).resolves.toBe(7);
+      expect(await existe(nome)).toBe(true);
+    } finally {
+      await apagarBase(superutilizador, nome);
+    }
   });
 });
 
