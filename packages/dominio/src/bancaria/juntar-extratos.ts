@@ -18,6 +18,7 @@ import { formatar, somar, type Cents } from '@bate-certo/dinheiro';
 
 import {
   compararDatas,
+  criarDataCivil,
   diaAnterior,
   diasEntre,
   diaSeguinte,
@@ -81,8 +82,8 @@ interface AvisoEntreExtratos {
  * ⚠️ Provisório (como a app): o que pode estar mal na passagem para um extrato da mesma conta.
  * - `repetido`: tem o mesmo período que o extrato anterior;
  * - `falta`: há dias, de `de` a `ate`, que nenhum extrato cobre;
- * - `sobreposicao`: começa antes de os extratos anteriores acabarem, ou está dentro de um deles (os
- *   movimentos repetidos não se tiram aqui: R4, na importação);
+ * - `sobreposicao`: começa antes do maior fim já coberto, ou nesse mesmo dia, ou está dentro de um
+ *   extrato anterior (os movimentos repetidos não se tiram aqui: R4, na importação);
  * - `saldo`: o saldo inicial não é o saldo final do extrato que vem antes dele na cadeia: o que acaba
  *   no dia antes de ele começar; sem esse, numa sobreposição parcial, o que cobre até mais tarde
  *   (como a app); num extrato contido noutro, sem nenhum que acabe no dia antes, não se confere.
@@ -236,6 +237,13 @@ interface Passagem {
 
 const chaveDoDia = ({ ano, mes, dia }: DataCivil): string => `${ano}-${mes}-${dia}`;
 
+/** A primeira data que a `DataCivil` aceita: nenhum extrato acaba no dia antes dela. */
+const PRIMEIRO_DIA_POSSIVEL = criarDataCivil(1, 1, 1);
+
+/** A chave do dia antes de `data`, ou `undefined` se `data` é a primeira data possível. */
+const chaveDoDiaAnterior = (data: DataCivil): string | undefined =>
+  compararDatas(data, PRIMEIRO_DIA_POSSIVEL) === 0 ? undefined : chaveDoDia(diaAnterior(data));
+
 /** As passagens de cada extrato da lista ordenada para o seguinte. */
 function passagens(extratos: readonly ExtratoComPeriodo[]): Passagem[] {
   const lista: Passagem[] = [];
@@ -245,7 +253,8 @@ function passagens(extratos: readonly ExtratoComPeriodo[]): Passagem[] {
   extratos.forEach((extrato, posicao) => {
     const seguinte = { extrato, posicao };
     if (anteriores !== undefined) {
-      const encadeado = acabaNoDia.get(chaveDoDia(diaAnterior(extrato.periodo.inicio)));
+      const diaAntes = chaveDoDiaAnterior(extrato.periodo.inicio);
+      const encadeado = diaAntes === undefined ? undefined : acabaNoDia.get(diaAntes);
       lista.push({ ...anteriores, encadeado, seguinte });
     }
     const fim = chaveDoDia(extrato.periodo.fim);

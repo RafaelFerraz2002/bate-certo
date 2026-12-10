@@ -223,4 +223,9 @@ describe('formatarData', () => {
     expect(formatarData(d(1, 1, 1))).toBe('01/01/0001');
     expect(formatarData(d(987, 6, 7))).toBe('07/06/0987');
   });
+
+  it('na mensagem de uma data impossível, o ano aparece como veio', () => {
+    expect(() => d(-1, 1, 1)).toThrow('Data impossível: 01/01/-1 (o ano vai de 1 a 9999).');
+    expect(() => d(0, 1, 1)).toThrow('Data impossível: 01/01/0000 (o ano vai de 1 a 9999).');
+  });
 });

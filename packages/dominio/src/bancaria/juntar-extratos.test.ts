@@ -447,6 +447,15 @@ describe('juntarExtratos', () => {
     expect(juntos.movimentos).toHaveLength(1);
   });
 
+  it('um extrato que começa na primeira data possível (01/01/0001) não dá erro', () => {
+    const primeiroDia = criarDataCivil(1, 1, 1);
+    const a = extrato('a.pdf', primeiroDia, criarDataCivil(1, 1, 31), 1000);
+    const b = extrato('b.pdf', primeiroDia, criarDataCivil(1, 1, 10), 1000);
+
+    expect(tipos(juntarExtratos([a, b]).avisos)).toEqual(['sobreposicao']);
+    expect(sequenciaContinua([a, b]).avisos).toEqual([]);
+  });
+
   it('sem extratos, não há movimentos nem avisos', () => {
     expect(juntarExtratos([])).toEqual({ extratos: [], movimentos: [], avisos: [] });
   });
