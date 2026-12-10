@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
-import { criarGerador } from '@bate-certo/dados-ficticios';
+import { criarGerador, type LayoutExtrato } from '@bate-certo/dados-ficticios';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
@@ -12,6 +12,32 @@ import { ibanValido, nifValido, procurarDadosReais } from './dados-reais.ts';
 // O gerador não pode importar os scripts, por isso a confirmação faz-se aqui, com o próprio check.
 
 const SEMENTES = Array.from({ length: 300 }, (_, i) => i);
+const LAYOUTS: readonly LayoutExtrato[] = [
+  'debito-credito',
+  'coluna-com-sinal',
+  'sufixo-dc',
+  'datas-curtas',
+];
+
+/** Tudo o que o gerador sabe fazer, a partir de uma semente: o texto que o check vai ler. */
+function tudoDoGerador(semente: number) {
+  const gerador = criarGerador(semente);
+  const gabinetes = gerador.gabinetes();
+  const contas = gabinetes.flatMap((g) => g.empresas.flatMap((e) => e.contas));
+  const extratos = contas.map((conta) => gerador.extrato(conta, { valoresRepetidos: 3 }));
+  const paginas = extratos.flatMap((extrato, i) =>
+    gerador.paginas(extrato, { layout: LAYOUTS[i % LAYOUTS.length] ?? 'debito-credito' }),
+  );
+  return {
+    gabinetes,
+    extratos,
+    seguidos: contas.map((conta) => gerador.extratosSeguidos(conta, { quantidade: 3 })),
+    lancamentos: gerador.lancamentos({ quantidade: 30 }),
+    espelhos: extratos.map((extrato) => gerador.espelhoDoExtrato(extrato)),
+    paginas,
+    ruido: gerador.comRuido(paginas, { probabilidade: 0.3 }),
+  };
+}
 
 describe('o gerador e o check de dados reais (#63)', () => {
   it('nenhum NIF nem IBAN gerado tem o dígito de controlo válido', () => {
@@ -24,9 +50,9 @@ describe('o gerador e o check de dados reais (#63)', () => {
     }
   });
 
-  it('o check não encontra nada nos dados gerados', () => {
-    for (const semente of SEMENTES.slice(0, 50)) {
-      const texto = JSON.stringify(criarGerador(semente).gabinetes(), null, 1);
+  it('o check não encontra nada em nada do que o gerador dá', () => {
+    for (const semente of SEMENTES.slice(0, 40)) {
+      const texto = JSON.stringify(tudoDoGerador(semente), null, 1);
       expect(procurarDadosReais(texto, new Set())).toEqual([]);
     }
   });

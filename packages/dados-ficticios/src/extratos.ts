@@ -1,10 +1,11 @@
 // Extratos bancários fictícios (#63): um extrato de uma conta num período, com movimentos plausíveis
 // em português de Portugal, cujo saldo final é sempre o inicial mais a soma dos movimentos.
 
-import type { Cents } from '@bate-certo/dinheiro';
+import { cents, somar, type Cents } from '@bate-certo/dinheiro';
 
 import type { Aleatorio } from './aleatorio.ts';
-import type { DataFicticia } from './datas.ts';
+import { diasNoMes, somarDias, data, compararDatas, type DataFicticia } from './datas.ts';
+import { gerarMovimentos, type MovimentoBruto } from './extratos-movimentos.ts';
 import type { ContaBancariaFicticia } from './gabinetes.ts';
 
 export type TipoMovimento =
@@ -64,12 +65,165 @@ export interface OpcoesExtratosSeguidos extends Omit<OpcoesExtrato, 'fim'> {
   readonly sobreposicao?: { readonly depoisDe: number; readonly dias: number };
 }
 
+function fimDoMes(dia: DataFicticia): DataFicticia {
+  return data(dia.ano, dia.mes, diasNoMes(dia.ano, dia.mes));
+}
+
+function validarMovimentos(movimentos: number | undefined): void {
+  if (movimentos !== undefined && (!Number.isInteger(movimentos) || movimentos < 0)) {
+    throw new RangeError(`O número de movimentos não pode ser negativo (recebido: ${movimentos}).`);
+  }
+}
+
+/** Junta os saldos correntes aos movimentos e congela o extrato. */
+function montarExtrato(
+  conta: ContaBancariaFicticia,
+  periodo: { readonly inicio: DataFicticia; readonly fim: DataFicticia },
+  saldoInicial: Cents,
+  brutos: readonly MovimentoBruto[],
+): ExtratoFicticio {
+  let saldo = saldoInicial;
+  const movimentos = brutos.map((bruto) => {
+    saldo = somar([saldo, bruto.valor]);
+    return Object.freeze({ ...bruto, saldo });
+  });
+  return Object.freeze({
+    conta,
+    inicio: periodo.inicio,
+    fim: periodo.fim,
+    saldoInicial,
+    saldoFinal: saldo,
+    movimentos: Object.freeze(movimentos),
+  });
+}
+
+function periodoPorOmissao(aleatorio: Aleatorio, opcoes: OpcoesExtrato) {
+  const inicio =
+    opcoes.inicio ??
+    (opcoes.fim === undefined
+      ? data(2026, aleatorio.inteiro(1, 12), 1)
+      : data(opcoes.fim.ano, opcoes.fim.mes, 1));
+  const fim = opcoes.fim ?? fimDoMes(inicio);
+  if (compararDatas(fim, inicio) < 0) {
+    throw new RangeError('O fim do extrato não pode ser antes do início.');
+  }
+  return { inicio, fim };
+}
+
 export function gerarExtrato(
   aleatorio: Aleatorio,
   conta: ContaBancariaFicticia,
   opcoes: OpcoesExtrato = {},
 ): ExtratoFicticio {
-  throw new Error(`Por fazer (#63): ${[aleatorio, conta, opcoes].length}`);
+  validarMovimentos(opcoes.movimentos);
+  const periodo = periodoPorOmissao(aleatorio, opcoes);
+  const saldoInicial = opcoes.saldoInicial ?? cents(aleatorio.inteiro(50_000, 2_000_000));
+  const brutos = gerarMovimentos(aleatorio, {
+    ...periodo,
+    quantos: opcoes.movimentos ?? aleatorio.inteiro(8, 25),
+    valoresRepetidos: opcoes.valoresRepetidos ?? 0,
+  });
+  return montarExtrato(conta, periodo, saldoInicial, brutos);
+}
+
+function validarSeguidos(opcoes: OpcoesExtratosSeguidos): void {
+  validarMovimentos(opcoes.movimentos);
+  const positivo = (n: number): boolean => Number.isInteger(n) && n >= 1;
+  if (!positivo(opcoes.quantidade)) {
+    throw new RangeError('É preciso pelo menos um extrato.');
+  }
+  if (opcoes.diasPorExtrato !== undefined && !positivo(opcoes.diasPorExtrato)) {
+    throw new RangeError('Cada extrato cobre pelo menos um dia.');
+  }
+  for (const buraco of [opcoes.falta, opcoes.sobreposicao]) {
+    if (buraco !== undefined && !positivo(buraco.dias)) {
+      throw new RangeError('A falta e a sobreposição têm pelo menos um dia.');
+    }
+  }
+}
+
+/** Os movimentos dos dias em falta: contam para o saldo, mas não aparecem em nenhum extrato. */
+function somaDosDiasEmFalta(
+  aleatorio: Aleatorio,
+  inicio: DataFicticia,
+  dias: number,
+  opcoes: OpcoesExtratosSeguidos,
+): Cents {
+  const brutos = gerarMovimentos(aleatorio, {
+    inicio,
+    fim: somarDias(inicio, dias - 1),
+    quantos: Math.max(1, Math.round(((opcoes.movimentos ?? 16) * dias) / 30)),
+    valoresRepetidos: 0,
+  });
+  return somar(brutos.map((m) => m.valor));
+}
+
+interface Estado {
+  /** O primeiro dia ainda por cobrir. */
+  readonly cursor: DataFicticia;
+  /** O saldo no fim do dia anterior ao cursor. */
+  readonly saldo: Cents;
+  readonly extratos: readonly ExtratoFicticio[];
+}
+
+/** O buraco que começa neste extrato (se houver): o saldo avança sem que nenhum extrato o mostre. */
+function aplicarFalta(
+  aleatorio: Aleatorio,
+  estado: Estado,
+  opcoes: OpcoesExtratosSeguidos,
+  i: number,
+) {
+  const falta = opcoes.falta?.depoisDe === i - 1 ? opcoes.falta : undefined;
+  if (falta === undefined) return estado;
+  const movido = somaDosDiasEmFalta(aleatorio.derivar('falta'), estado.cursor, falta.dias, opcoes);
+  return {
+    ...estado,
+    saldo: somar([estado.saldo, movido]),
+    cursor: somarDias(estado.cursor, falta.dias),
+  };
+}
+
+/** A sobreposição (se houver): o início recua e o saldo inicial é o de antes dos dias repetidos. */
+function aplicarSobreposicao(estado: Estado, opcoes: OpcoesExtratosSeguidos, i: number) {
+  const anterior = estado.extratos[i - 1];
+  const sobreposicao = opcoes.sobreposicao?.depoisDe === i - 1 ? opcoes.sobreposicao : undefined;
+  if (anterior === undefined || sobreposicao === undefined) {
+    return { inicio: estado.cursor, saldoInicial: estado.saldo, repetidos: [] };
+  }
+  const desde = somarDias(anterior.fim, 1 - sobreposicao.dias);
+  const inicio = compararDatas(desde, anterior.inicio) < 0 ? anterior.inicio : desde;
+  const repetidos = anterior.movimentos.filter((m) => compararDatas(m.dataLancamento, inicio) >= 0);
+  const saldoInicial = somar([estado.saldo, ...repetidos.map((m) => cents(0 - m.valor))]);
+  return { inicio, saldoInicial, repetidos: repetidos.map(semSaldo) };
+}
+
+function proximoExtrato(
+  aleatorio: Aleatorio,
+  conta: ContaBancariaFicticia,
+  opcoes: OpcoesExtratosSeguidos,
+  anterior: Estado,
+  i: number,
+): Estado {
+  const sorteio = aleatorio.derivar(`extrato-${i}`);
+  const estado = aplicarFalta(sorteio, anterior, opcoes, i);
+  const { cursor } = estado;
+  const fim =
+    opcoes.diasPorExtrato === undefined
+      ? fimDoMes(cursor)
+      : somarDias(cursor, opcoes.diasPorExtrato - 1);
+  const novos = gerarMovimentos(sorteio, {
+    inicio: cursor,
+    fim,
+    quantos: opcoes.movimentos ?? sorteio.inteiro(8, 25),
+    valoresRepetidos: opcoes.valoresRepetidos ?? 0,
+  });
+  const { inicio, saldoInicial, repetidos } = aplicarSobreposicao(estado, opcoes, i);
+  const extrato = montarExtrato(conta, { inicio, fim }, saldoInicial, [...repetidos, ...novos]);
+  return {
+    cursor: somarDias(fim, 1),
+    saldo: extrato.saldoFinal,
+    extratos: [...estado.extratos, extrato],
+  };
 }
 
 export function gerarExtratosSeguidos(
@@ -77,5 +231,19 @@ export function gerarExtratosSeguidos(
   conta: ContaBancariaFicticia,
   opcoes: OpcoesExtratosSeguidos,
 ): readonly ExtratoFicticio[] {
-  throw new Error(`Por fazer (#63): ${[aleatorio, conta, opcoes].length}`);
+  validarSeguidos(opcoes);
+  let estado: Estado = {
+    cursor: periodoPorOmissao(aleatorio, opcoes).inicio,
+    saldo: opcoes.saldoInicial ?? cents(aleatorio.inteiro(50_000, 2_000_000)),
+    extratos: [],
+  };
+  for (let i = 0; i < opcoes.quantidade; i++) {
+    estado = proximoExtrato(aleatorio, conta, opcoes, estado, i);
+  }
+  return Object.freeze(estado.extratos);
+}
+
+function semSaldo(movimento: MovimentoFicticio): MovimentoBruto {
+  const { dataLancamento, dataValor, valor, descritivo, tipo } = movimento;
+  return { dataLancamento, dataValor, valor, descritivo, tipo };
 }

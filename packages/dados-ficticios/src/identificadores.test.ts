@@ -8,6 +8,7 @@ import {
   ibanFicticio,
   ibanPassaControlo,
   nifFicticio,
+  referenciaFicticia,
 } from './identificadores.ts';
 
 // ADR-004 e CLAUDE.md: os NIFs e IBANs gerados têm o dígito de controlo inválido, para nunca serem
@@ -76,5 +77,20 @@ describe('IBAN fictício', () => {
 
   it('recusa um código de banco que não tem 4 algarismos', () => {
     expect(() => ibanFicticio(criarAleatorio(1), '12')).toThrow(RangeError);
+  });
+});
+
+describe('referência fictícia', () => {
+  it('tem 9 algarismos e nunca passa por um NIF válido, para o verificar:dados-reais não a apanhar', () => {
+    fc.assert(
+      fc.property(semente, (s) => {
+        const referencia = referenciaFicticia(criarAleatorio(s));
+        expect(referencia).toMatch(/^\d{9}$/);
+        expect(Number.parseInt(referencia.charAt(8), 10)).not.toBe(
+          digitoControloNif(referencia.slice(0, 8)),
+        );
+      }),
+      { numRuns: 1000 },
+    );
   });
 });

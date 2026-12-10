@@ -50,6 +50,15 @@ export function nifFicticio(aleatorio: Aleatorio, prefixo = '5'): string {
   return `${oito}${(certo + aleatorio.inteiro(1, 9)) % 10}`;
 }
 
+/**
+ * Uma referência de 9 algarismos (de um débito direto ou de um pagamento de serviços), que nunca tem
+ * a forma de um NIF válido: com 9 algarismos ao acaso, cerca de uma em onze passaria no controlo, e o
+ * `pnpm verificar:dados-reais` apanhava-a se um ficheiro de referência de um teste a levasse.
+ */
+export function referenciaFicticia(aleatorio: Aleatorio): string {
+  return nifFicticio(aleatorio, aleatorio.inteiro(0, 9).toString());
+}
+
 /** Um IBAN português (PT50 + 21 algarismos) do banco dado, que nunca passa no controlo mod 97. */
 export function ibanFicticio(aleatorio: Aleatorio, codigoBanco: string): string {
   if (!/^\d{4}$/.test(codigoBanco)) {
