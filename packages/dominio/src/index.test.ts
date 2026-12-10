@@ -8,8 +8,12 @@ describe('@bate-certo/dominio', () => {
   it('exporta a classificação das contas do SNC (#68)', () => {
     expect(dominio.tipoDeConta('2211')).toBe('fornecedor');
     expect(dominio.ePicavel('2211')).toBe(true);
-    expect(typeof dominio.ladoNormal).toBe('function');
+    expect(typeof dominio.ladoNormalDaConta).toBe('function');
     expect(dominio.ETIQUETAS_TIPO_DE_CONTA.fornecedor).toBe('Fornecedor');
+  });
+
+  it('o lado normal pede o número da conta e mudou de nome, para o tipo já não compilar (#113)', () => {
+    expect('ladoNormal' in dominio).toBe(false);
   });
 
   it('exporta as datas civis e as do Primavera', () => {
