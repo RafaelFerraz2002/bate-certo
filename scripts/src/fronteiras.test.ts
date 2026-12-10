@@ -183,10 +183,14 @@ describe('fronteiras entre pacotes e apps', LIMITE, () => {
 describe('base de dados da API (#49)', LIMITE, () => {
   const MENSAGEM = 'A base de dados só se usa pelo seu index.ts.';
 
-  it('o resto da API só importa o index.ts da base de dados', async () => {
+  it.each([
+    './database/base-de-dados.ts',
+    './database/esquema/index.ts',
+    './database/preparar-base.ts',
+  ])('o resto da API só importa o index.ts da base de dados: %s', async (caminho) => {
     const erros = await errosDeFronteira(
       'apps/api/src/exemplo.ts',
-      "export * from './database/base-de-dados.ts';\n",
+      `export * from '${caminho}';\n`,
     );
     expect(erros).toContain(MENSAGEM);
   });
