@@ -19,10 +19,12 @@ describe('numerosDeDocumento: o que vem depois de nº', () => {
     ['FT Nº 3141/3142/', ['3141', '3142']],
     ['Faturas nº 12, 013; 14-15', ['12', '13', '14', '15']],
     ['Nº 5 e Nº 6', ['5', '6']], // um algarismo chega
-    ['Recibo NO 12 e N°34', ['12', '34']], // NO e ° também servem
+    // Mudou no #112: a app dava ['12', '34'], mas «NO 12» é a palavra «no»; o «O» no lugar do «º»
+    // só conta com um «.» ou um algarismo colado.
+    ['Recibo NO 12 e N°34', ['34']],
+    ['Recibo NO.12 e N°34', ['12', '34']], // NO. e ° também servem
     ['Recibo n. 000', []], // só zeros: fica vazio e cai
     ['Pagamento renda', []],
-    ['Renda do ano 2025', ['2025']], // ⚠️ como a app: o N não precisa de começar a palavra
   ])('«%s» → %j', (descritivo, esperado) => {
     expect(numerosDeDocumento(descritivo)).toEqual(esperado);
   });
@@ -54,10 +56,52 @@ describe('numeroCompletoDoDocumento: o primeiro nº, por inteiro', () => {
     ['Fatura nº FT 0007/025', 'FT0007/25'], // os zeros só saem no início e depois de /
     ['Recibo nº 000', '0'],
     ['Nota nº 2025.12-A', '2025.12-A'],
-    ['Renda do ano 2025', '2025'], // ⚠️ como a app
     ['Renda', ''],
   ])('«%s» → «%s»', (descritivo, esperado) => {
     expect(numeroCompletoDoDocumento(descritivo)).toBe(esperado);
+  });
+});
+
+// ⚠️ Desvio à app (#112): o «nº» só se reconhece no início de uma palavra, e o «O» no lugar do «º»
+// só conta com um «.» ou um algarismo colado. A app dava 2025 em «Renda do ano 2025» (o caso saiu
+// das duas tabelas acima, onde estava com o resultado da app, e passou para aqui), 15 em «Pago no
+// 15» e «TA2025» em «Nota 2025 nº 5310/19». O resto do «nº» fica como na app («n.o», «NO.º»).
+describe('o «nº» só no início de uma palavra (#112)', () => {
+  it.each([
+    ['Renda do ano 2025', [], ''],
+    ['Pago no 15', [], ''],
+    ['PAGO NO 15', [], ''],
+    ['Nota 2025', [], ''],
+    ['Nota 2025 nº 5310/19', ['5310', '19'], '5310/19'],
+    ['Recibo 12Nº 15', [], ''], // colado a um algarismo, o N não começa a palavra
+    ['NO.15', ['15'], '15'],
+    ['NO. 15', ['15'], '15'],
+    ['NO15', ['15'], '15'],
+    ['No.15', ['15'], '15'],
+    ['nº 15', ['15'], '15'],
+    ['N.º 15', ['15'], '15'],
+    ['n° 15', ['15'], '15'],
+    ['n.° 15', ['15'], '15'],
+    ['V/Nº 15', ['15'], '15'], // a barra também separa palavras
+    ['Fatura n.o 15', ['15'], '15'], // o «O» depois do ponto, como na app
+    ['Fatura N.O 0788', ['788'], '788'],
+    ['NO.º 15', ['15'], '15'],
+    ['V/FTNº 0788', [], ''], // ⚠️ colado ao tipo, o N não começa a palavra
+  ])('«%s» → %j e «%s»', (descritivo, numeros, completo) => {
+    expect(numerosDeDocumento(descritivo)).toEqual(numeros);
+    expect(numeroCompletoDoDocumento(descritivo)).toBe(completo);
+  });
+
+  // Nas referências, o N a seguir ao tipo fica como na app, com ou sem «º»: o #112 não o muda.
+  it.each([
+    ['FT No.592', ['592']],
+    ['FT no 592', ['592']],
+    ['FT N 592', ['592']],
+    ['FT N   592', ['592']], // o N sozinho, com vários espaços
+    ['FT N A2025/77', ['2025', '77']], // o N sozinho antes de uma série
+    ['FT NO   15', ['15']],
+  ])('nas referências: «%s» → %j', (descritivo, esperado) => {
+    expect(numerosReferidos(descritivo)).toEqual(esperado);
   });
 });
 
