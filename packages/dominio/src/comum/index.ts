@@ -35,6 +35,7 @@ export {
   numerosReferidos,
   todosOsNumeros,
 } from './numeros-de-documento.ts';
+export { nifValido, PREFIXOS_NIF } from './nif.ts';
 export {
   LIMITES_SOMA_POR_OMISSAO,
   procurarSoma,
