@@ -60,6 +60,8 @@ describe('lerMontanteExtrato', () => {
 
   it('um valor fora dos inteiros exatos não se lê', () => {
     expect(lerMontanteExtrato('99999999999999999,99')).toBeNull();
+    // Sem separador decimal, em grupos de milhares com espaços (por exemplo, uma referência).
+    expect(lerMontanteExtrato('123 456 789 012 345 678')).toBeNull();
   });
 
   it('⚠️ «1.234» lê-se diferente do lerValor (GL-10): o 4 é lixo do OCR nos decimais', () => {

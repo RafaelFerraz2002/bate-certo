@@ -76,9 +76,9 @@ const SEM_SEPARADOR = new RegExp(
   `^(\\d{1,3}(?: \\d{3})+|\\d{${LEITURA_MONTANTES.algarismosSemSeparador.minimo},${LEITURA_MONTANTES.algarismosSemSeparador.maximo}})$`,
 );
 
-/** O valor em cêntimos, ou `undefined` se sair dos inteiros exatos. */
-function emCents(inteiros: string, decimais: string): Cents | undefined {
-  const total = BigInt(inteiros) * 100n + BigInt(decimais);
+/** Os algarismos lidos como cêntimos, ou `undefined` se saírem dos inteiros exatos. */
+function emCents(algarismos: string): Cents | undefined {
+  const total = BigInt(algarismos);
   if (total > BigInt(Number.MAX_SAFE_INTEGER)) return undefined;
   return cents(Number.parseInt(total.toString(), 10));
 }
@@ -106,13 +106,14 @@ function lerAlgarismos(texto: string, sinal: Sinal): MontanteExtrato | null {
   const comDecimais = DECIMAIS.exec(resto);
   if (comDecimais) {
     const [, inteiros = '', separador = '', decimais = ''] = comDecimais;
-    const valor = emCents(inteiros.replace(/[ .,]/g, ''), decimais);
+    // Os decimais têm sempre 2 algarismos: juntá-los aos inteiros dá os cêntimos.
+    const valor = emCents(inteiros.replace(/[ .,]/g, '') + decimais);
     if (valor === undefined) return null;
     return { valor, sinal, confianca: confiancaComDecimais(separador, lixo) };
   }
   const semSeparador = SEM_SEPARADOR.exec(resto)?.[1];
-  if (semSeparador === undefined) return null;
-  const valor = cents(Number.parseInt(semSeparador.replace(/ /g, ''), 10));
+  const valor = semSeparador === undefined ? undefined : emCents(semSeparador.replace(/ /g, ''));
+  if (valor === undefined) return null;
   return { valor, sinal, confianca: LEITURA_MONTANTES.confiancaSemSeparador };
 }
 
