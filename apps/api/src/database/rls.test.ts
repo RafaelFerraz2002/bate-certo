@@ -14,8 +14,19 @@ const app = inject('pgApp');
 const admin = inject('pgAdmin');
 
 // As tabelas do gabinete, sem RLS por empresa (ADR-003, secção 2). Qualquer outra tabela do
-// esquema `public` é de negócio e tem de ter RLS ligada e uma regra.
+// esquema `public` é de negócio e tem de ter RLS ligada e a regra por empresa.
 const EXCECOES_RLS = ['empresa', 'gabinete'];
+
+// A regra por empresa (desenho do #49, 4.4) como o PostgreSQL a guarda em `pg_policies` (`qual` e
+// `with_check`), já normalizada por ele. Tem de ser esta, igual, em USING e em WITH CHECK.
+const REGRA_POR_EMPRESA =
+  "(empresa_id = ANY ((NULLIF(current_setting('app.empresas'::text, true), ''::text))::bigint[]))";
+
+// Vistas, vistas materializadas e tabelas particionadas no `public` (relkind 'v', 'm', 'p') ficam
+// fora da verificação da RLS por tabela: uma vista do `bate_certo_admin` (que tem BYPASSRLS) dada ao
+// `bate_certo_app` mostrava as linhas de todas as empresas, e uma vista materializada não tem RLS.
+// Por isso nenhuma é aceite sem ser revista e posta aqui, com o motivo. Hoje, nenhuma.
+const RELACOES_PERMITIDAS: readonly string[] = [];
 
 // Códigos de erro do PostgreSQL.
 const SEM_PERMISSAO = '42501';
@@ -200,6 +211,34 @@ describe('RLS na conta_bancaria', () => {
     expect(erro.message).toMatch(/new row violates row-level security policy/);
   });
 
+  it('R3: com o contexto de A, escreve-se nas contas de A', async () => {
+    // A outra face das recusas: uma regra mais apertada do que a certa (WITH CHECK (false), por
+    // exemplo) também recusava tudo; aqui prova-se que o bate_certo_app escreve na sua empresa.
+    const { novaId, alteradas, apagadas } = await comCliente(app, (cliente) =>
+      comContexto(cliente, [empresaA], async () => {
+        const nova = await cliente.query<{ id: string }>(
+          'insert into conta_bancaria (empresa_id, iban) values ($1, $2) returning id',
+          [empresaA, ficticio(ibansLivres[0])],
+        );
+        const alteracao = await cliente.query(
+          "update conta_bancaria set conta_contabilistica = '1298' where id = $1",
+          [contaA],
+        );
+        const remocao = await cliente.query('delete from conta_bancaria where id = $1', [
+          ficticio(nova.rows[0]).id,
+        ]);
+        return {
+          novaId: Number(ficticio(nova.rows[0]).id),
+          alteradas: alteracao.rowCount,
+          apagadas: remocao.rowCount,
+        };
+      }),
+    );
+    expect(Number.isSafeInteger(novaId) && novaId > 0).toBe(true);
+    expect(alteradas).toBe(1);
+    expect(apagadas).toBe(1);
+  });
+
   it('R3: sem contexto, numa ligação nova, zero contas', async () => {
     const { rows } = await comCliente(app, (cliente) =>
       cliente.query<{ n: string }>('select count(*) as n from conta_bancaria'),
@@ -226,25 +265,62 @@ describe('RLS na conta_bancaria', () => {
   });
 
   it('R3: nenhuma tabela do esquema public está sem RLS, salvo as exceções', async () => {
-    const { rows } = await comCliente(admin, (cliente) =>
-      cliente.query<{ tabela: string; rls: boolean; regras: number }>(
-        `select c.relname as tabela,
-                c.relrowsecurity as rls,
-                (select count(*)::int from pg_policies p
-                  where p.schemaname = 'public' and p.tablename = c.relname) as regras
+    const { tabelas, regras, outras } = await comCliente(admin, async (cliente) => {
+      const relacoes = await cliente.query<{ nome: string; tipo: string; rls: boolean }>(
+        `select c.relname as nome, c.relkind::text as tipo, c.relrowsecurity as rls
            from pg_class c
            join pg_namespace n on n.oid = c.relnamespace
-          where n.nspname = 'public' and c.relkind = 'r'
+          where n.nspname = 'public' and c.relkind in ('r', 'v', 'm', 'p')
           order by c.relname`,
-      ),
-    );
+      );
+      const politicas = await cliente.query<{
+        tabela: string;
+        nome: string;
+        permissiva: string;
+        roles: string[];
+        cmd: string;
+        qual: string | null;
+        with_check: string | null;
+      }>(
+        `select tablename as tabela, policyname as nome, permissive as permissiva,
+                roles::text[] as roles, cmd, qual, with_check
+           from pg_policies
+          where schemaname = 'public'`,
+      );
+      return {
+        tabelas: relacoes.rows.filter((r) => r.tipo === 'r'),
+        outras: relacoes.rows.filter((r) => r.tipo !== 'r'),
+        regras: politicas.rows,
+      };
+    });
     // Garante que o teste olha mesmo para as tabelas (e não passa por não encontrar nenhuma).
-    expect(rows.map((r) => r.tabela)).toEqual(expect.arrayContaining(['conta_bancaria']));
+    expect(tabelas.map((t) => t.nome)).toEqual(expect.arrayContaining(['conta_bancaria']));
 
-    const semRls = rows
-      .filter((r) => !EXCECOES_RLS.includes(r.tabela) && (!r.rls || r.regras === 0))
-      .map((r) => `${r.tabela} (RLS ${r.rls ? 'ligada' : 'desligada'}, ${r.regras} regras)`);
-    expect(semRls, `Tabelas de negócio sem RLS ou sem regra: ${semRls.join('; ')}`).toEqual([]);
+    const problemas: string[] = [];
+    for (const { nome, rls } of tabelas.filter((t) => !EXCECOES_RLS.includes(t.nome))) {
+      const daTabela = regras.filter((r) => r.tabela === nome);
+      const canonica = (r: (typeof regras)[number]) =>
+        r.cmd === 'ALL' && r.qual === REGRA_POR_EMPRESA && r.with_check === REGRA_POR_EMPRESA;
+      if (!rls) problemas.push(`${nome}: RLS desligada`);
+      if (!daTabela.some((r) => r.roles.includes('bate_certo_app') && canonica(r))) {
+        problemas.push(
+          `${nome}: sem uma regra FOR ALL para o bate_certo_app com a regra por empresa em USING e WITH CHECK (${daTabela.length} regras)`,
+        );
+      }
+      // As regras permissivas somam-se (OR): uma a mais, que chegue ao bate_certo_app, abria a porta.
+      for (const r of daTabela) {
+        const chegaAApp = r.roles.includes('bate_certo_app') || r.roles.includes('public');
+        if (r.permissiva === 'PERMISSIVE' && chegaAApp && !canonica(r)) {
+          problemas.push(`${nome}: a regra permissiva ${r.nome} não é a regra por empresa`);
+        }
+      }
+    }
+    for (const { nome, tipo } of outras.filter((o) => !RELACOES_PERMITIDAS.includes(o.nome))) {
+      problemas.push(
+        `${nome}: relação do tipo '${tipo}' (vista, vista materializada ou tabela particionada) fora da lista de relações permitidas`,
+      );
+    }
+    expect(problemas, `Separação por empresa em falta: ${problemas.join('; ')}`).toEqual([]);
   });
 
   it('R3: a chave composta recusa ligar uma conta de A a uma linha de B', async () => {
