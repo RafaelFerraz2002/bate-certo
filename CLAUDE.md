@@ -53,6 +53,8 @@ Plataforma de conciliações contabilísticas: **bancária**, **contas correntes
   | `pnpm format` / `pnpm format:check` | Prettier no código e na configuração (o Markdown fica de fora). |
   | `pnpm typecheck` | `tsc --noEmit` em cada pacote e no `vitest.config.ts` da raiz. |
   | `pnpm test` | Vitest da raiz (`vitest.config.ts`), com cada pacote como projeto. Só um pacote: `pnpm test --project @bate-certo/<pacote>` (com a configuração da raiz). |
+  | PostgreSQL 15 (desenvolvimento) | `brew install postgresql@15 && brew services start postgresql@15`. Os testes do `apps/api` precisam dele e criam uma base própria em cada corrida (apagada no fim). Sem PostgreSQL, o arranque dos testes falha com esta indicação. |
+  | `pnpm --filter @bate-certo/api gerar-migracao` / `... migrar` | Gera a migração a partir do esquema / aplica as migrações. O `migrar` usa a ligação do administrador em `BATE_CERTO_PG_ADMIN`. |
   | `pnpm test:cobertura` | Os testes com cobertura: resumo no terminal e `coverage/lcov.info`. Para ver as linhas alteradas como o CI: `pip install diff-cover==11.0.5`, `git fetch origin main` e `diff-cover coverage/lcov.info --compare-branch=origin/main`. |
   | `pnpm verificar:dados-reais` | Falha com um NIF ou IBAN de dígito de controlo válido. Os fictícios autorizados ficam em `scripts/dados-ficticios.txt`. |
 

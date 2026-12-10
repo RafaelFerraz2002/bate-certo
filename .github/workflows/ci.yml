@@ -37,7 +37,20 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      # Os testes do apps/api precisam de um PostgreSQL 15 real (#49). Passwords ao acaso, só para
+      # esta corrida: o arranque dos testes usa-as ao criar os utilizadores da base.
+      - name: Passwords da base de dados
+        shell: bash
+        run: |
+          echo "BATE_CERTO_PG_SENHA_ADMIN=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "BATE_CERTO_PG_SENHA_APP=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
+        id: postgres
+        with:
+          postgres-version: '15'
       - run: pnpm test
+        env:
+          BATE_CERTO_PG_SUPERUTILIZADOR: ${{ steps.postgres.outputs.connection-uri }}
 
   dados-reais:
     name: Dados reais
@@ -80,7 +93,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
+      # Os testes do apps/api precisam de um PostgreSQL 15 real (#49). Passwords ao acaso, só para
+      # esta corrida: o arranque dos testes usa-as ao criar os utilizadores da base.
+      - name: Passwords da base de dados
+        shell: bash
+        run: |
+          echo "BATE_CERTO_PG_SENHA_ADMIN=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          echo "BATE_CERTO_PG_SENHA_APP=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+      - uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
+        id: postgres
+        with:
+          postgres-version: '15'
       - run: pnpm test:cobertura
+        env:
+          BATE_CERTO_PG_SUPERUTILIZADOR: ${{ steps.postgres.outputs.connection-uri }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.15'
