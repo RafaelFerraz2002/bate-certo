@@ -2,11 +2,13 @@
 // com o contexto das empresas, como `bate_certo_app`, e o `int8` chega como `number`.
 
 import { criarGerador, SEMENTE_DOS_TESTES } from '@bate-certo/dados-ficticios';
-import { eq, sql } from 'drizzle-orm';
+import { eq, is, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
 import { criarBaseDeDados, type BaseDeDados, type Transacao } from './base-de-dados.ts';
+import * as esquema from './esquema/index.ts';
 import { contaBancaria, empresa, gabinete, type NovaContaBancaria } from './esquema/index.ts';
 import { lerInt8, TIPOS_PG } from './tipos-pg.ts';
 
@@ -214,6 +216,54 @@ describe('bigint como number', () => {
     expect(typeof conta?.id).toBe('number');
     expect(typeof conta?.empresaId).toBe('number');
     expect(conta?.id).toBe(contaA);
+  });
+
+  it('uma conta com um id fora do limite seguro dá RangeError ao ler', async () => {
+    const idGrande = '9007199254740993';
+    const cliente = new pg.Client(admin);
+    await cliente.connect();
+    try {
+      // Com commit, para o `bate_certo_app` a ver noutra ligação; apaga-se no fim.
+      await cliente.query(
+        `insert into conta_bancaria (id, empresa_id, iban)
+           overriding system value values ($1::int8, $2, $3)`,
+        [idGrande, empresaA, ficticio(ibans[4])],
+      );
+      await expect(
+        abrir().comEmpresas([empresaA], (tx) =>
+          tx.select().from(contaBancaria).where(eq(contaBancaria.empresaId, empresaA)),
+        ),
+      ).rejects.toBeInstanceOf(RangeError);
+    } finally {
+      await cliente.query('delete from conta_bancaria where id = $1::int8', [idGrande]);
+      await cliente.end();
+    }
+  });
+
+  // Todas as colunas `bigint` do esquema, as de hoje e as que vierem: nenhuma converte em silêncio.
+  const colunasBigint = Object.values(esquema)
+    .filter((tabela) => is(tabela, PgTable))
+    .flatMap((tabela) =>
+      Object.values(getTableConfig(tabela).columns)
+        .filter((coluna) => coluna.getSQLType() === 'bigint')
+        .map((coluna) => [`${getTableConfig(tabela).name}.${coluna.name}`, coluna] as const),
+    );
+
+  it('o esquema tem colunas bigint para verificar', () => {
+    expect(colunasBigint.map(([nome]) => nome)).toEqual(
+      expect.arrayContaining(['conta_bancaria.id', 'conta_bancaria.empresa_id', 'empresa.id']),
+    );
+    // A identidade continua a ser do PostgreSQL (generated always), como na migração.
+    expect(contaBancaria.id.generatedIdentity?.type).toBe('always');
+  });
+
+  it.each(colunasBigint)('%s recusa escrever e ler fora dos inteiros seguros', (_nome, coluna) => {
+    expect(coluna.mapToDriverValue(7)).toBe(7);
+    expect(() => coluna.mapToDriverValue(1.5)).toThrow(RangeError);
+    expect(() => coluna.mapToDriverValue(Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError);
+    expect(coluna.mapFromDriverValue('7')).toBe(7);
+    expect(coluna.mapFromDriverValue(7)).toBe(7);
+    expect(() => coluna.mapFromDriverValue('9007199254740993')).toThrow(RangeError);
   });
 
   it('lerInt8 recusa um valor fora do limite seguro', () => {

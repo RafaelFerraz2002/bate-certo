@@ -1,6 +1,11 @@
 // Como o `pg` lê os tipos do PostgreSQL nesta base de dados (desenho do #49, 4.6). Vai para a
 // `Pool` (opção `types`), e não para o `types.setTypeParser` global: não muda a leitura de outras
 // ligações no mesmo processo.
+//
+// Só vale para as consultas feitas com o `pg` direto. O Drizzle passa a cada consulta os seus
+// próprios leitores, que recorrem aos globais: as colunas `bigint` do esquema convertem-se com o
+// `bigintSeguro` (esquema/bigint-seguro.ts), e no SQL direto pelo Drizzle (`tx.execute`) o `int8`
+// chega como texto, sem perder algarismos: converte-se com `lerInt8`.
 
 import pg from 'pg';
 import type { CustomTypesConfig } from 'pg';

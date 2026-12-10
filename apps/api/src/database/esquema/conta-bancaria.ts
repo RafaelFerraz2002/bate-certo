@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { check, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { bigintSeguro } from './bigint-seguro.ts';
 import { empresa } from './empresa.ts';
 
 /**
@@ -9,10 +10,10 @@ import { empresa } from './empresa.ts';
 export const contaBancaria = pgTable(
   'conta_bancaria',
   {
-    empresaId: bigint('empresa_id', { mode: 'number' })
+    empresaId: bigintSeguro('empresa_id')
       .notNull()
       .references(() => empresa.id),
-    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigintSeguro('id').primaryKey().generatedAlwaysAsIdentity(),
     // Guarda-se normalizado (maiúsculas, sem espaços). A base de dados só confirma a forma, não o
     // dígito de controlo: esse confirma-se no domínio (#77).
     iban: text('iban').notNull(),

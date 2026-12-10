@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { bigint, check, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { check, pgTable, text, unique } from 'drizzle-orm/pg-core';
+import { bigintSeguro } from './bigint-seguro.ts';
 import { gabinete } from './gabinete.ts';
 
 /**
@@ -9,8 +10,8 @@ import { gabinete } from './gabinete.ts';
 export const empresa = pgTable(
   'empresa',
   {
-    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
-    gabineteId: bigint('gabinete_id', { mode: 'number' })
+    id: bigintSeguro('id').primaryKey().generatedAlwaysAsIdentity(),
+    gabineteId: bigintSeguro('gabinete_id')
       .notNull()
       .references(() => gabinete.id),
     nome: text('nome').notNull(),
