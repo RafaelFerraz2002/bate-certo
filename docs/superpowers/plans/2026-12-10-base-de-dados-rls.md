@@ -60,7 +60,7 @@ Casos que o desenho implica e que nenhuma tarefa provava; cada um tem o seu test
 
 ---
 
-### Tarefa 1: Utilizadores, base de testes por corrida e arranque global
+### Task 1: Utilizadores, base de testes por corrida e arranque global
 
 **Ficheiros:**
 - Modificar: `apps/api/package.json`, `pnpm-lock.yaml`
@@ -91,7 +91,7 @@ Casos que o desenho implica e que nenhuma tarefa provava; cada um tem o seu test
 - [ ] **Passo 6:** confirmar à mão a mensagem sem PostgreSQL: `brew services stop postgresql@15`, `pnpm test --project @bate-certo/api` falha com a mensagem, `brew services start postgresql@15`.
 - [ ] **Passo 7:** commit `feat(api): utilizadores da base de dados e base de testes por corrida (#49)`.
 
-### Tarefa 2: Tabelas, RLS e permissões
+### Task 2: Tabelas, RLS e permissões
 
 **Ficheiros:**
 - Criar: `apps/api/src/database/esquema/{gabinete,empresa,conta-bancaria,index}.ts`, as migrações em `apps/api/src/database/migracoes/`
@@ -125,7 +125,7 @@ Colunas e regras (do desenho, 4.3):
 - [ ] **Passo 4:** correr e ver passar; correr o `verificar:`.
 - [ ] **Passo 5:** commit `feat(api): tabelas do gabinete, da empresa e das contas bancárias com RLS (#49)`.
 
-### Tarefa 3: A entrada única com contexto e o `bigint` como `number`
+### Task 3: A entrada única com contexto e o `bigint` como `number`
 
 **Ficheiros:**
 - Criar: `apps/api/src/database/tipos-pg.ts`, `apps/api/src/database/base-de-dados.ts`
@@ -154,7 +154,7 @@ Colunas e regras (do desenho, 4.3):
 - [ ] **Passo 4:** correr e ver passar; correr o `verificar:` e o `diff-cover`.
 - [ ] **Passo 5:** commit `feat(api): entrada única na base de dados com o contexto de empresas (#49)`.
 
-### Tarefa 4: Só se entra na base de dados pelo `index.ts`
+### Task 4: Só se entra na base de dados pelo `index.ts`
 
 **Ficheiros:**
 - Modificar: `eslint.config.mjs`, `scripts/src/fronteiras.test.ts`
@@ -172,7 +172,7 @@ Colunas e regras (do desenho, 4.3):
 - [ ] **Passo 4:** correr e ver passar; `pnpm lint`.
 - [ ] **Passo 5:** commit `feat(lint): a base de dados da API só se usa pelo index.ts (#49)`.
 
-### Tarefa 5: PostgreSQL no CI e documentação
+### Task 5: PostgreSQL no CI e documentação
 
 **Ficheiros:**
 - Modificar: `.github/workflows/ci.yml`, `CLAUDE.md`
