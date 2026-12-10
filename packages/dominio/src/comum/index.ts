@@ -16,6 +16,7 @@ export {
   diasEntre,
   diaSeguinte,
   fimDoMes,
+  formatarData,
   somarDias,
   type DataCivil,
 } from './data-civil.ts';

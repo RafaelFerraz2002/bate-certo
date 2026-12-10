@@ -55,6 +55,10 @@ function seguidos(semente: number, opcoes: Partial<OpcoesExtratosSeguidos> = {})
   };
 }
 
+/** Os movimentos do `anterior` nos dias que o `seguinte` repete (numa sobreposição do gerador). */
+const movimentosNosDiasEmComum = (anterior: ExtratoFicticio, seguinte: ExtratoFicticio) =>
+  anterior.movimentos.filter((m) => compararDatas(m.dataLancamento, seguinte.inicio) >= 0);
+
 // --- Extratos inventados à mão, para os casos com datas e saldos certos.
 
 const dia = (mes: number, d: number): DataCivil => criarDataCivil(2031, mes, d);
@@ -187,12 +191,14 @@ describe('juntarExtratos', () => {
     const juntos = juntarExtratos([doGerador(ficticio, 'a.pdf'), doGerador(ficticio, 'b.pdf')]);
 
     expect(tipos(juntos.avisos)).toEqual(['repetido']);
-    const inicio = dataCivil(ficticio.inicio);
-    const fim = dataCivil(ficticio.fim);
-    const texto = (d: DataCivil) =>
-      `${String(d.dia).padStart(2, '0')}/${String(d.mes).padStart(2, '0')}/${d.ano}`;
-    expect(juntos.avisos[0]?.texto).toBe(
-      `a.pdf e b.pdf: o mesmo período (${texto(inicio)} a ${texto(fim)}). Extrato repetido?`,
+  });
+
+  it('o aviso de extrato repetido diz o período e os dois extratos', () => {
+    const a = extrato('a.pdf', dia(1, 1), dia(1, 31), 1000, [5]);
+    const b = extrato('b.pdf', dia(1, 1), dia(1, 31), 1000, [5]);
+
+    expect(juntarExtratos([a, b]).avisos[0]?.texto).toBe(
+      'a.pdf e b.pdf: o mesmo período (01/01/2031 a 31/01/2031). Extrato repetido?',
     );
   });
 
@@ -218,10 +224,7 @@ describe('juntarExtratos', () => {
     const [primeiro, segundo] = ficticios;
     if (primeiro === undefined || segundo === undefined) throw new Error('Sem extratos.');
     // O gerador repete exatamente os movimentos dos dias em comum.
-    const repetidos = primeiro.movimentos.filter(
-      (m) => compararDatas(m.dataLancamento, segundo.inicio) >= 0,
-    );
-    expect(somar(repetidos.map((m) => m.valor))).not.toBe(0);
+    expect(somar(movimentosNosDiasEmComum(primeiro, segundo).map((m) => m.valor))).not.toBe(0);
 
     expect(tipos(juntarExtratos(extratos).avisos)).toEqual(['sobreposicao', 'saldo']);
   });
@@ -368,9 +371,7 @@ describe('juntarExtratos', () => {
             const anterior = ficticios[depoisDe];
             const seguinte = ficticios[depoisDe + 1];
             if (anterior === undefined || seguinte === undefined) throw new Error('Sem extratos.');
-            const repetidos = anterior.movimentos.filter(
-              (m) => compararDatas(m.dataLancamento, seguinte.inicio) >= 0,
-            );
+            const repetidos = movimentosNosDiasEmComum(anterior, seguinte);
             const saldoMuda = somar(repetidos.map((m) => m.valor)) !== 0;
 
             expect(tipos(juntarExtratos(extratos).avisos)).toEqual(

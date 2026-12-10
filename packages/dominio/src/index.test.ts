@@ -26,6 +26,7 @@ describe('@bate-certo/dominio', () => {
         'diaSeguinte',
         'diasEntre',
         'fimDoMes',
+        'formatarData',
         'lerDataPrimavera',
         'somarDias',
       ]),

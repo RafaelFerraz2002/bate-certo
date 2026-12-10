@@ -45,11 +45,15 @@ function problemaDaData(ano: number, mes: number, dia: number): string | undefin
   return undefined;
 }
 
+/** A data como se escreve em Portugal, `DD/MM/AAAA` (sem validar, para servir também nos erros). */
+export function formatarData({ ano, mes, dia }: DataCivil): string {
+  return `${doisAlgarismos(dia)}/${doisAlgarismos(mes)}/${ano}`;
+}
+
 function validar(ano: number, mes: number, dia: number): void {
   const problema = problemaDaData(ano, mes, dia);
   if (problema !== undefined) {
-    const texto = `${doisAlgarismos(dia)}/${doisAlgarismos(mes)}/${ano}`;
-    throw new Error(`Data impossível: ${texto} (${problema}).`);
+    throw new Error(`Data impossível: ${formatarData({ ano, mes, dia })} (${problema}).`);
   }
 }
 

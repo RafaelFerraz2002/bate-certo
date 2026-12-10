@@ -8,6 +8,7 @@ import {
   diasEntre,
   diaSeguinte,
   fimDoMes,
+  formatarData,
   somarDias,
   type DataCivil,
 } from './data-civil.ts';
@@ -209,5 +210,12 @@ describe('fimDoMes', () => {
         expect(fim.ano).toBe(a.ano);
       }),
     );
+  });
+});
+
+describe('formatarData', () => {
+  it('escreve a data como em Portugal, DD/MM/AAAA, com dois algarismos no dia e no mês', () => {
+    expect(formatarData(d(2031, 3, 5))).toBe('05/03/2031');
+    expect(formatarData(d(2031, 12, 31))).toBe('31/12/2031');
   });
 });
