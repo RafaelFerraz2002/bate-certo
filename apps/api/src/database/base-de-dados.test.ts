@@ -40,6 +40,34 @@ function abrir(extra: pg.PoolConfig = {}): BaseDeDados {
   return base;
 }
 
+/**
+ * Abre uma base e devolve também a `Pool` que ela cria (apanhada no construtor do `pg`), para ler a
+ * ligação por fora do `comEmpresas`. Só nos testes: a `Pool` nunca sai do `base-de-dados.ts`.
+ */
+function abrirComPool(extra: pg.PoolConfig = {}): { base: BaseDeDados; pool: pg.Pool } {
+  const PoolReal = pg.Pool;
+  const criadas: pg.Pool[] = [];
+  const espiao = vi.spyOn(pg, 'Pool').mockImplementation(function (config?: pg.PoolConfig) {
+    const pool = new PoolReal(config);
+    criadas.push(pool);
+    return pool;
+  });
+  try {
+    const base = abrir(extra);
+    return { base, pool: ficticio(criadas[0]) };
+  } finally {
+    espiao.mockRestore();
+  }
+}
+
+/** O processo e o contexto da ligação livre da `Pool`, lidos fora de qualquer transação. */
+async function contextoDaLigacao(pool: pg.Pool): Promise<{ pid: number; contexto: string | null }> {
+  const { rows } = await pool.query<{ pid: number; contexto: string | null }>(
+    "select pg_backend_pid() as pid, current_setting('app.empresas', true) as contexto",
+  );
+  return ficticio(rows[0]);
+}
+
 beforeAll(async () => {
   const [fictA, fictB] = [ficticio(empresasFicticias[0]), ficticio(empresasFicticias[1])];
   const cliente = new pg.Client(admin);
@@ -113,6 +141,29 @@ describe('comEmpresas', () => {
     expect(comA.empresas).toEqual(new Set([empresaA]));
     expect(comB.contas).toContain(contaB);
     expect(comB.empresas).toEqual(new Set([empresaB]));
+  });
+
+  it('R3: a ligação volta ao pool sem contexto, depois de commit e depois de erro', async () => {
+    // Com uma só ligação no pool, a consulta por fora usa a mesma ligação (pid igual) que a
+    // transação. Se o set_config fosse de sessão (`false`), o contexto de A ficava nela.
+    const { base, pool } = abrirComPool({ max: 1 });
+    const vazio = [null, ''];
+
+    const pidCommit = await base.comEmpresas([empresaA], async (tx) => (await verContas(tx)).pid);
+    const depoisDoCommit = await contextoDaLigacao(pool);
+    expect(depoisDoCommit.pid).toBe(pidCommit);
+    expect(vazio).toContain(depoisDoCommit.contexto);
+
+    let pidErro: number | undefined;
+    await expect(
+      base.comEmpresas([empresaA], async (tx) => {
+        pidErro = (await verContas(tx)).pid;
+        throw new Error('falha a meio do trabalho');
+      }),
+    ).rejects.toThrow('falha a meio do trabalho');
+    const depoisDoErro = await contextoDaLigacao(pool);
+    expect(depoisDoErro.pid).toBe(pidErro);
+    expect(vazio).toContain(depoisDoErro.contexto);
   });
 
   it('R3: um erro no trabalho desfaz a transação e não deixa contexto', async () => {
