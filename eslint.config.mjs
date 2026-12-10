@@ -204,6 +204,32 @@ const fronteiras = {
             disallow: { to: { element: { type: 'api-module' }, file: { path: '!**/index.ts' } } },
             message: 'Um módulo da API só se importa pelo seu index.ts.',
           },
+          // A base de dados só se usa pelo index.ts (o pool, o caminho do administrador e o
+          // preparar-base.ts ficam fora do alcance). Os ficheiros de apps/api/testes/ têm a regra
+          // seguinte; o código de produção está em src/.
+          {
+            from: {
+              element: { types: { noneOf: ['api-database'] } },
+              file: { path: '!apps/api/testes/**' },
+            },
+            disallow: {
+              to: { element: { type: 'api-database' }, file: { path: '!**/database/index.ts' } },
+            },
+            message: 'A base de dados só se usa pelo seu index.ts.',
+          },
+          // O arranque global dos testes (apps/api/testes/) precisa do caminho do administrador: as
+          // migrações e o preparar-base.ts, além do index.ts. O resto (o pool, o esquema) não.
+          {
+            from: { file: { path: 'apps/api/testes/**' } },
+            disallow: {
+              to: {
+                element: { type: 'api-database' },
+                file: { path: '!**/database/{index,migrar,preparar-base}.ts' },
+              },
+            },
+            message:
+              'O arranque dos testes da API usa a base de dados só pelo index.ts, migrar.ts e preparar-base.ts.',
+          },
 
           // Os nossos pacotes entram como dependência declarada (workspace:*): sem ela, o import
           // não se resolve e o ESLint vê-o como uma biblioteca externa.

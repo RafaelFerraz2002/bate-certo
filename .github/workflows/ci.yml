@@ -37,7 +37,26 @@ jobs:
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck
+      # Os testes do apps/api precisam de um PostgreSQL 15 real (#49). Passwords ao acaso, só para
+      # esta corrida: a do superutilizador vai para a ação do PostgreSQL, as outras para o arranque
+      # dos testes, que as usa ao criar os utilizadores da base. Mascaradas antes de irem para o
+      # GITHUB_ENV: sem isso, apareciam no log de cada passo seguinte.
+      - name: Passwords da base de dados
+        shell: bash
+        run: |
+          for nome in SUPERUTILIZADOR ADMIN APP; do
+            p=$(openssl rand -hex 24)
+            echo "::add-mask::$p"
+            echo "BATE_CERTO_PG_SENHA_$nome=$p" >> "$GITHUB_ENV"
+          done
+      - uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
+        id: postgres
+        with:
+          postgres-version: '15'
+          password: ${{ env.BATE_CERTO_PG_SENHA_SUPERUTILIZADOR }}
       - run: pnpm test
+        env:
+          BATE_CERTO_PG_SUPERUTILIZADOR: ${{ steps.postgres.outputs.connection-uri }}
 
   dados-reais:
     name: Dados reais
@@ -80,7 +99,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup
+      # Os testes do apps/api precisam de um PostgreSQL 15 real (#49). Passwords ao acaso, só para
+      # esta corrida: a do superutilizador vai para a ação do PostgreSQL, as outras para o arranque
+      # dos testes, que as usa ao criar os utilizadores da base. Mascaradas antes de irem para o
+      # GITHUB_ENV: sem isso, apareciam no log de cada passo seguinte.
+      - name: Passwords da base de dados
+        shell: bash
+        run: |
+          for nome in SUPERUTILIZADOR ADMIN APP; do
+            p=$(openssl rand -hex 24)
+            echo "::add-mask::$p"
+            echo "BATE_CERTO_PG_SENHA_$nome=$p" >> "$GITHUB_ENV"
+          done
+      - uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
+        id: postgres
+        with:
+          postgres-version: '15'
+          password: ${{ env.BATE_CERTO_PG_SENHA_SUPERUTILIZADOR }}
       - run: pnpm test:cobertura
+        env:
+          BATE_CERTO_PG_SUPERUTILIZADOR: ${{ steps.postgres.outputs.connection-uri }}
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.15'

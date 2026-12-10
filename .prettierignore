@@ -8,3 +8,6 @@ pnpm-lock.yaml
 # Pastas de trabalho do Claude Code e dos planos.
 .claude/
 .superpowers/
+
+# JSON gerado pelo drizzle-kit (o diário e os retratos das migrações).
+apps/api/src/database/migracoes/meta/

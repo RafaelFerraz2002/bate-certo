@@ -8,10 +8,19 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "gerar-migracao": "drizzle-kit generate",
+    "migrar": "drizzle-kit migrate"
   },
   "devDependencies": {
+    "@bate-certo/dados-ficticios": "workspace:*",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
     "typescript": "~6.0.3",
     "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1"
   }
 }
