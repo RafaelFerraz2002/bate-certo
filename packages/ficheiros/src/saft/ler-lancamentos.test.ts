@@ -566,6 +566,15 @@ describe('lerLancamentos: erros', () => {
     );
   });
 
+  it('o erro de XML mal formado não leva o que veio do ficheiro, nem na causa', async () => {
+    // Um descritivo com um «<» por escapar passa a ser lido como um elemento com esse nome.
+    const xml = saft(diario('X', simples({ descricao: 'Pago a <Inventada Lda' })));
+    const erro: unknown = await ler(xml).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(ErroSaft);
+    expect((erro as Error).cause).toBeUndefined();
+    expect((erro as Error).message).not.toContain('Inventada');
+  });
+
   it('recusa um ficheiro UTF-8 com bytes que não são UTF-8', async () => {
     const [antes, depois] = saft(diario('X', simples({ descricao: 'Caf#' }))).split('#');
     const encoder = new TextEncoder();

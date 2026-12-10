@@ -91,8 +91,10 @@ export function criarParserSaft(leitor: LeitorXml): SaxesParser<{ xmlns: true }>
   parser.on('closetag', (tag) => leitor.fechar(tag.local, parser.line));
   parser.on('text', (texto) => leitor.acrescentar(texto));
   parser.on('cdata', (texto) => leitor.acrescentar(texto));
-  parser.on('error', (erro) => {
-    throw new ErroSaft(`O ficheiro não é um XML válido (linha ${parser.line}).`, { cause: erro });
+  // Sem a causa: a mensagem do saxes pode levar um nome lido do ficheiro (por exemplo, um descritivo
+  // com um «<» por escapar), e o ErroSaft não leva nada do ficheiro.
+  parser.on('error', () => {
+    throw new ErroSaft(`O ficheiro não é um XML válido (linha ${parser.line}).`);
   });
   return parser;
 }
