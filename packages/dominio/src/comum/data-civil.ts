@@ -45,9 +45,12 @@ function problemaDaData(ano: number, mes: number, dia: number): string | undefin
   return undefined;
 }
 
-/** A data como se escreve em Portugal, `DD/MM/AAAA` (sem validar, para servir também nos erros). */
+/**
+ * A data como se escreve em Portugal, `DD/MM/AAAA`, com o ano sempre em quatro algarismos. Não
+ * valida a data, para servir também nas mensagens de erro.
+ */
 export function formatarData({ ano, mes, dia }: DataCivil): string {
-  return `${doisAlgarismos(dia)}/${doisAlgarismos(mes)}/${ano}`;
+  return `${doisAlgarismos(dia)}/${doisAlgarismos(mes)}/${String(ano).padStart(4, '0')}`;
 }
 
 function validar(ano: number, mes: number, dia: number): void {

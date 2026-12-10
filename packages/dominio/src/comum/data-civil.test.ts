@@ -218,4 +218,9 @@ describe('formatarData', () => {
     expect(formatarData(d(2031, 3, 5))).toBe('05/03/2031');
     expect(formatarData(d(2031, 12, 31))).toBe('31/12/2031');
   });
+
+  it('escreve o ano sempre com quatro algarismos', () => {
+    expect(formatarData(d(1, 1, 1))).toBe('01/01/0001');
+    expect(formatarData(d(987, 6, 7))).toBe('07/06/0987');
+  });
 });
