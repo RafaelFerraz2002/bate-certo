@@ -28,6 +28,7 @@ export {
   PESOS_AFINIDADE,
   termosDoDescritivo,
 } from './descritivos.ts';
+export { eConsumidorFinal, NIF_CONSUMIDOR_FINAL, nifValido, PREFIXOS_NIF } from './nif.ts';
 export {
   numeroCompletoDoDocumento,
   numerosCoincidem,
