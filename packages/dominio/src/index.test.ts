@@ -31,4 +31,8 @@ describe('@bate-certo/dominio', () => {
       ]),
     );
   });
+
+  it('exporta a conversão do extrato lido para o movimento (#73)', () => {
+    expect(typeof dominio.paraMovimento).toBe('function');
+  });
 });
