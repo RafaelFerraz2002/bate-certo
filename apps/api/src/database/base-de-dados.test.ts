@@ -14,6 +14,7 @@ import { lerInt8, TIPOS_PG } from './tipos-pg.ts';
 
 const app = inject('pgApp');
 const admin = inject('pgAdmin');
+const superutilizador = inject('pgSuperutilizador');
 
 // Os NIFs e os IBANs vêm sempre do gerador de dados fictícios (nunca escritos à mão).
 const [gabineteFicticio] = criarGerador(SEMENTE_DOS_TESTES).gabinetes({ empresasPorGabinete: 4 });
@@ -283,6 +284,31 @@ describe('comEmpresas', () => {
     const seguinte = await base.comEmpresas([empresaB], verContas);
     expect(seguinte.pid).not.toBe(pidMorto);
     expect(seguinte.empresas).toEqual(new Set([empresaB]));
+  });
+
+  it('uma ligação parada no pool que o servidor fecha não derruba o processo', async () => {
+    // Depois de o comEmpresas a devolver ao pool, o servidor fecha a ligação (reinício, timeout,
+    // administrador). O pg-pool deita-a fora e emite `error` na Pool: sem quem o ouça, o processo
+    // morria com um erro não tratado (que o Vitest mostra como "Unhandled Errors").
+    const { base, pool } = abrirComPool({ max: 1 });
+    const pidAntes = await base.comEmpresas([empresaA], async (tx) => (await verContas(tx)).pid);
+    expect(pool.idleCount).toBe(1);
+
+    const cliente = new pg.Client(superutilizador);
+    await cliente.connect();
+    try {
+      await cliente.query('select pg_terminate_backend($1)', [pidAntes]);
+    } finally {
+      await cliente.end();
+    }
+    // Espera que o pool dê pela ligação fechada e a tire (até 5 s).
+    await vi.waitFor(() => {
+      expect(pool.totalCount).toBe(0);
+    }, 5_000);
+
+    const depois = await base.comEmpresas([empresaB], verContas);
+    expect(depois.pid).not.toBe(pidAntes);
+    expect(depois.empresas).toEqual(new Set([empresaB]));
   });
 
   it('o trabalho que corre sem erro fica gravado e devolve o resultado', async () => {

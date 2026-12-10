@@ -82,6 +82,10 @@ function soDuranteATransacao(cliente: pg.PoolClient, ativa: () => boolean): pg.P
 /** Cria a base de dados da aplicação; a `ligacao` é a do `bate_certo_app` (sem BYPASSRLS). */
 export function criarBaseDeDados(ligacao: PoolConfig): BaseDeDados {
   const pool = new pg.Pool({ ...ligacao, types: TIPOS_PG });
+  // Uma ligação parada no pool que o servidor fecha (reinício, timeout): o pg-pool já a deitou fora
+  // e avisa aqui. Sem quem ouça, o aviso derrubava o processo. Fica em silêncio de propósito: o
+  // registo chega com o #50, e o pedido seguinte abre uma ligação nova.
+  pool.on('error', () => undefined);
 
   return {
     async comEmpresas(empresas, trabalho) {
