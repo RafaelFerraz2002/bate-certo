@@ -182,6 +182,8 @@ describe('fronteiras entre pacotes e apps', LIMITE, () => {
 
 describe('base de dados da API (#49)', LIMITE, () => {
   const MENSAGEM = 'A base de dados só se usa pelo seu index.ts.';
+  const MENSAGEM_TESTES_API =
+    'O arranque dos testes da API usa a base de dados só pelo index.ts, migrar.ts e preparar-base.ts.';
 
   it.each([
     './database/base-de-dados.ts',
@@ -211,13 +213,35 @@ describe('base de dados da API (#49)', LIMITE, () => {
     expect(erros).toEqual([]);
   });
 
-  it('o arranque global dos testes da API usa o caminho do administrador', async () => {
+  it.each(['../src/database/migrar.ts', '../src/database/preparar-base.ts'])(
+    'o arranque global dos testes da API usa o caminho do administrador: %s',
+    async (caminho) => {
+      const erros = await errosDeFronteira(
+        'apps/api/testes/exemplo.ts',
+        `export * from '${caminho}';\n`,
+      );
+      expect(erros).toEqual([]);
+    },
+  );
+
+  it('o arranque global dos testes da API não importa o pg diretamente', async () => {
     const erros = await errosDeFronteira(
       'apps/api/testes/exemplo.ts',
-      "export * from '../src/database/base-de-dados.ts';\n",
+      "import pg from 'pg';\nexport const x = pg;\n",
     );
-    expect(erros).toEqual([]);
+    expect(erros).toContain(MENSAGEM_BASE_DE_DADOS);
   });
+
+  it.each(['../src/database/base-de-dados.ts', '../src/database/esquema/index.ts'])(
+    'o arranque global dos testes da API não passa ao lado da entrada única: %s',
+    async (caminho) => {
+      const erros = await errosDeFronteira(
+        'apps/api/testes/exemplo.ts',
+        `export * from '${caminho}';\n`,
+      );
+      expect(erros).toContain(MENSAGEM_TESTES_API);
+    },
+  );
 });
 
 describe('gerador de dados fictícios (#63)', LIMITE, () => {
