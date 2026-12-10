@@ -1,1 +1,20 @@
-{ "version": "7", "dialect": "postgresql", "entries": [] }
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796934180022,
+      "tag": "0000_tabelas",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796934180566,
+      "tag": "0001_rls-e-permissoes",
+      "breakpoints": true
+    }
+  ]
+}

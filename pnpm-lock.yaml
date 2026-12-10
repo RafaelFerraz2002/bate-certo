@@ -231,6 +231,9 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
     devDependencies:
+      '@bate-certo/dados-ficticios':
+        specifier: workspace:*
+        version: link:../../packages/dados-ficticios
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1

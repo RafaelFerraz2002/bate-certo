@@ -1,0 +1,227 @@
+{
+  "id": "044386e0-fc2e-4556-8d70-05e708b9b190",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.conta_bancaria": {
+      "name": "conta_bancaria",
+      "schema": "",
+      "columns": {
+        "empresa_id": {
+          "name": "empresa_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "conta_bancaria_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "iban": {
+          "name": "iban",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conta_contabilistica": {
+          "name": "conta_contabilistica",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "conta_bancaria_empresa_id_empresa_id_fk": {
+          "name": "conta_bancaria_empresa_id_empresa_id_fk",
+          "tableFrom": "conta_bancaria",
+          "tableTo": "empresa",
+          "columnsFrom": [
+            "empresa_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "conta_bancaria_empresa_e_id_unico": {
+          "name": "conta_bancaria_empresa_e_id_unico",
+          "nullsNotDistinct": false,
+          "columns": [
+            "empresa_id",
+            "id"
+          ]
+        },
+        "conta_bancaria_empresa_iban_unico": {
+          "name": "conta_bancaria_empresa_iban_unico",
+          "nullsNotDistinct": false,
+          "columns": [
+            "empresa_id",
+            "iban"
+          ]
+        },
+        "conta_bancaria_empresa_conta_contabilistica_unica": {
+          "name": "conta_bancaria_empresa_conta_contabilistica_unica",
+          "nullsNotDistinct": false,
+          "columns": [
+            "empresa_id",
+            "conta_contabilistica"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "conta_bancaria_iban_forma": {
+          "name": "conta_bancaria_iban_forma",
+          "value": "\"conta_bancaria\".\"iban\" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'"
+        },
+        "conta_bancaria_conta_contabilistica_forma": {
+          "name": "conta_bancaria_conta_contabilistica_forma",
+          "value": "\"conta_bancaria\".\"conta_contabilistica\" ~ '^12[0-9]*$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.empresa": {
+      "name": "empresa",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "empresa_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "gabinete_id": {
+          "name": "gabinete_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nif": {
+          "name": "nif",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "empresa_gabinete_id_gabinete_id_fk": {
+          "name": "empresa_gabinete_id_gabinete_id_fk",
+          "tableFrom": "empresa",
+          "tableTo": "gabinete",
+          "columnsFrom": [
+            "gabinete_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "empresa_gabinete_nif_unico": {
+          "name": "empresa_gabinete_nif_unico",
+          "nullsNotDistinct": false,
+          "columns": [
+            "gabinete_id",
+            "nif"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "empresa_nif_forma": {
+          "name": "empresa_nif_forma",
+          "value": "\"empresa\".\"nif\" ~ '^[0-9]{9}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.gabinete": {
+      "name": "gabinete",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "gabinete_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
