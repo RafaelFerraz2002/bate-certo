@@ -527,6 +527,15 @@ describe('lerLancamentos: erros', () => {
     },
   );
 
+  it('o erro de uma data impossível não leva o valor lido, nem na causa', async () => {
+    const erro: unknown = await ler(saft(diario('X', simples({ data: '2025-02-30' })))).catch(
+      (e: unknown) => e,
+    );
+    expect(erro).toBeInstanceOf(ErroSaft);
+    expect((erro as Error).cause).toBeUndefined();
+    expect((erro as Error).message).not.toContain('2025');
+  });
+
   it('recusa o SAF-T de faturação, antes de devolver lançamentos', async () => {
     const lidos: Lancamento[] = [];
     const xml = saft(diario('X', simples()), {

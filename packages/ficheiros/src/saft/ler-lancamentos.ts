@@ -268,8 +268,9 @@ function lerDataDoLancamento(texto: string, onde: string): DataPrimavera {
   let lida: DataPrimavera | null;
   try {
     lida = lerDataPrimavera(texto);
-  } catch (erro) {
-    throw erroValorInvalido('TransactionDate', onde, erro);
+  } catch {
+    // Sem a causa: a mensagem do domínio leva a data lida, e o ErroSaft não leva valores do ficheiro.
+    throw erroValorInvalido('TransactionDate', onde);
   }
   if (lida === null) throw erroValorInvalido('TransactionDate', onde);
   return lida;

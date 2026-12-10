@@ -15,9 +15,8 @@ export class ErroSaft extends Error {
 }
 
 /** Um campo com um valor que não se consegue ler; `onde` diz a conta ou o lançamento, e a linha. */
-export function erroValorInvalido(campo: string, onde: string, causa?: unknown): ErroSaft {
-  const mensagem = `O SAF-T tem um valor inválido em ${campo} (${onde}).`;
-  return causa === undefined ? new ErroSaft(mensagem) : new ErroSaft(mensagem, { cause: causa });
+export function erroValorInvalido(campo: string, onde: string): ErroSaft {
+  return new ErroSaft(`O SAF-T tem um valor inválido em ${campo} (${onde}).`);
 }
 
 export const CABECALHO = 'AuditFile/Header';
