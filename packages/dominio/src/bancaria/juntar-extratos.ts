@@ -4,6 +4,14 @@
 // comum; os avisos levam o tipo e os extratos a que se referem, além do texto. Onde mergeBank e
 // renderBatch diferem, fica a precedência de renderBatch: o mesmo período só dá "extrato repetido?",
 // e um buraco só dá a falta (mergeBank juntava-lhes o aviso de sobreposição e o do saldo).
+// Desvios à app (erro da app; decisão do dono, 2026-12-10, no #87):
+// - cada extrato compara-se com o que, antes dele, cobre até mais tarde, e não só com o anterior na
+//   ordem do início: um extrato contido noutro não dá falta nem aviso de saldo falsos, nem corta a
+//   sequência; a ordem é pelo início, depois pelo fim (o mais longo primeiro) e pelo nome, para o
+//   resultado não depender da ordem em que os ficheiros chegam;
+// - a data de referência por omissão é o maior fim coberto (a app usava o fim do extrato que começa
+//   por último);
+// - se os extratos não chegam à data de referência, há o aviso `incompleta` (a app não dizia nada).
 
 import { formatar, somar, type Cents } from '@bate-certo/dinheiro';
 
@@ -57,7 +65,11 @@ export interface MovimentoJunto {
 }
 
 interface AvisoEntreExtratos {
-  /** As posições dos dois extratos em `ExtratosJuntos.extratos`. */
+  /**
+   * As posições dos dois extratos em `ExtratosJuntos.extratos`. O `anterior` é o extrato com que o
+   * `seguinte` se compara: no `repetido`, o que vem logo antes; nos outros, o que, antes do
+   * `seguinte`, cobre até mais tarde.
+   */
   readonly anterior: number;
   readonly seguinte: number;
   /** ⚠️ Provisório (como a app): o texto para a pessoa, em português. */
@@ -65,12 +77,13 @@ interface AvisoEntreExtratos {
 }
 
 /**
- * ⚠️ Provisório (como a app): o que pode estar mal entre dois extratos seguidos da mesma conta.
- * - `repetido`: os dois têm o mesmo período;
+ * ⚠️ Provisório (como a app): o que pode estar mal na passagem para um extrato da mesma conta.
+ * - `repetido`: tem o mesmo período que o extrato anterior;
  * - `falta`: há dias, de `de` a `ate`, que nenhum extrato cobre;
- * - `sobreposicao`: o seguinte começa antes de o anterior acabar (os movimentos repetidos não se
- *   tiram aqui: R4, na importação);
- * - `saldo`: o saldo inicial do seguinte não é o saldo final do anterior.
+ * - `sobreposicao`: começa antes de os extratos anteriores acabarem, ou está dentro de um deles (os
+ *   movimentos repetidos não se tiram aqui: R4, na importação);
+ * - `saldo`: o saldo inicial não é o saldo final do extrato que vem antes dele na cadeia (num extrato
+ *   contido noutro não se confere, porque nenhum extrato acaba no dia antes de ele começar).
  */
 export type AvisoContinuidade =
   | (AvisoEntreExtratos & { readonly tipo: 'repetido' })
@@ -88,7 +101,10 @@ export type AvisoContinuidade =
 
 /** Os extratos de uma conta juntos numa sequência. */
 export interface ExtratosJuntos<E extends ExtratoDaConta = ExtratoDaConta> {
-  /** Os extratos com período, ordenados pelo início (com o mesmo início, pela ordem recebida). */
+  /**
+   * Os extratos com período, ordenados pelo início; com o mesmo início, primeiro o que acaba mais
+   * tarde; com o mesmo período, pelo nome.
+   */
   readonly extratos: readonly ExtratoComPeriodo<E>[];
   /** Os movimentos de cada extrato, pela ordem dos extratos, com o saldo corrente. */
   readonly movimentos: readonly MovimentoJunto[];
@@ -96,7 +112,7 @@ export interface ExtratosJuntos<E extends ExtratoDaConta = ExtratoDaConta> {
   readonly avisos: readonly AvisoContinuidade[];
 }
 
-/** ⚠️ Provisório (como a app): o aviso de que a sequência contínua não chega ao primeiro extrato. */
+/** ⚠️ Provisório (como a app): a sequência contínua não chega ao primeiro extrato. */
 export interface AvisoCorte {
   readonly tipo: 'corte';
   /** O dia em que a sequência contínua começa. */
@@ -104,29 +120,54 @@ export interface AvisoCorte {
   readonly texto: string;
 }
 
+/** ⚠️ Provisório (decisão do dono, #87): os extratos não chegam à data de referência. */
+export interface AvisoIncompleta {
+  readonly tipo: 'incompleta';
+  readonly referencia: DataCivil;
+  /** O último dia coberto pelos extratos que começam até à data; falta se não há nenhum. */
+  readonly ultimoDiaCoberto: DataCivil | undefined;
+  readonly texto: string;
+}
+
+export type AvisoSequencia = AvisoCorte | AvisoIncompleta;
+
 /** Os extratos a usar numa reconciliação a uma data de referência. */
 export interface SequenciaContinua<E extends ExtratoDaConta = ExtratoDaConta> {
   /**
    * A sequência contínua de extratos que chega à data de referência, mais os que começam depois
-   * dela, ordenados pelo início.
+   * dela, pela ordem de `juntarExtratos`.
    */
   readonly extratos: readonly ExtratoComPeriodo<E>[];
   /** O início efetivo: o início do primeiro extrato usado. Falta se não há extratos com período. */
   readonly inicio: DataCivil | undefined;
-  /** Só quando houve extratos anteriores deixados de fora por uma falta. */
-  readonly aviso?: AvisoCorte;
+  /** A data de referência usada (a recebida ou, por omissão, o maior fim coberto). */
+  readonly referencia: DataCivil | undefined;
+  /** O corte (houve extratos deixados de fora por uma falta) e a sequência incompleta. */
+  readonly avisos: readonly AvisoSequencia[];
 }
 
 const temPeriodo = <E extends ExtratoDaConta>(extrato: E): extrato is ExtratoComPeriodo<E> =>
   extrato.periodo !== undefined;
 
-/** Os extratos com período, ordenados pelo início; com o mesmo início, fica a ordem recebida. */
-function ordenarPorInicio<E extends ExtratoDaConta>(
-  extratos: readonly E[],
-): ExtratoComPeriodo<E>[] {
+function compararTexto(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+/**
+ * Os extratos com período, ordenados pelo início; com o mesmo início, primeiro o que acaba mais
+ * tarde (o que contém o outro); com o mesmo período, pelo nome. Assim o resultado não depende da
+ * ordem em que os extratos chegam.
+ */
+function ordenarExtratos<E extends ExtratoDaConta>(extratos: readonly E[]): ExtratoComPeriodo<E>[] {
   return extratos
     .filter(temPeriodo)
-    .sort((a, b) => compararDatas(a.periodo.inicio, b.periodo.inicio));
+    .sort(
+      (a, b) =>
+        compararDatas(a.periodo.inicio, b.periodo.inicio) ||
+        compararDatas(b.periodo.fim, a.periodo.fim) ||
+        compararTexto(a.nome, b.nome),
+    );
 }
 
 /**
@@ -136,57 +177,131 @@ function ordenarPorInicio<E extends ExtratoDaConta>(
 const haFalta = (anterior: PeriodoExtrato, seguinte: PeriodoExtrato): boolean =>
   diasEntre(anterior.fim, seguinte.inicio) > INTERVALO_MAXIMO_ENTRE_EXTRATOS;
 
-/** Os avisos da passagem de `a` (na posição `i`) para `b` (na posição `i + 1`). */
-function avisosEntre(a: ExtratoComPeriodo, b: ExtratoComPeriodo, i: number): AvisoContinuidade[] {
-  const posicoes = { anterior: i, seguinte: i + 1 };
-  const { periodo: pa } = a;
-  const { periodo: pb } = b;
-  if (compararDatas(pa.inicio, pb.inicio) === 0 && compararDatas(pa.fim, pb.fim) === 0) {
-    const periodo = `${formatarData(pa.inicio)} a ${formatarData(pa.fim)}`;
-    const texto = `${a.nome} e ${b.nome}: o mesmo período (${periodo}). Extrato repetido?`;
-    return [Object.freeze({ tipo: 'repetido', ...posicoes, texto })];
-  }
-  if (haFalta(pa, pb)) {
-    const de = diaSeguinte(pa.fim);
-    const ate = diaAnterior(pb.inicio);
-    const texto = `Falta o extrato de ${formatarData(de)} a ${formatarData(ate)} (entre ${a.nome} e ${b.nome}).`;
-    return [Object.freeze({ tipo: 'falta', ...posicoes, de, ate, texto })];
-  }
+/** O maior fim dos extratos, ou `undefined` se não há nenhum. */
+function maiorFim(extratos: readonly ExtratoComPeriodo[]): DataCivil | undefined {
+  return extratos.reduce<DataCivil | undefined>(
+    (maior, { periodo }) =>
+      maior === undefined || compararDatas(periodo.fim, maior) > 0 ? periodo.fim : maior,
+    undefined,
+  );
+}
+
+interface Posicionado {
+  readonly extrato: ExtratoComPeriodo;
+  /** A posição na lista ordenada. */
+  readonly posicao: number;
+}
+
+/** A passagem para o extrato `seguinte` da lista ordenada. */
+interface Passagem {
+  /** O extrato que vem logo antes. */
+  readonly imediato: Posicionado;
+  /** De todos os extratos antes do `seguinte`, o que cobre até mais tarde (o primeiro, se empatam). */
+  readonly cobridor: Posicionado;
+  readonly seguinte: Posicionado;
+}
+
+/** As passagens de cada extrato da lista ordenada para o seguinte. */
+function passagens(extratos: readonly ExtratoComPeriodo[]): Passagem[] {
+  const lista: Passagem[] = [];
+  let anteriores: Omit<Passagem, 'seguinte'> | undefined;
+  extratos.forEach((extrato, posicao) => {
+    const seguinte = { extrato, posicao };
+    if (anteriores === undefined) {
+      anteriores = { imediato: seguinte, cobridor: seguinte };
+      return;
+    }
+    lista.push({ ...anteriores, seguinte });
+    const cobreMais =
+      compararDatas(extrato.periodo.fim, anteriores.cobridor.extrato.periodo.fim) > 0;
+    anteriores = { imediato: seguinte, cobridor: cobreMais ? seguinte : anteriores.cobridor };
+  });
+  return lista;
+}
+
+const mesmoPeriodo = (a: PeriodoExtrato, b: PeriodoExtrato): boolean =>
+  compararDatas(a.inicio, b.inicio) === 0 && compararDatas(a.fim, b.fim) === 0;
+
+function avisoRepetido(anterior: Posicionado, seguinte: Posicionado): AvisoContinuidade {
+  const { periodo } = seguinte.extrato;
+  const dias = `${formatarData(periodo.inicio)} a ${formatarData(periodo.fim)}`;
+  const texto = `${anterior.extrato.nome} e ${seguinte.extrato.nome}: o mesmo período (${dias}). Extrato repetido?`;
+  return Object.freeze({
+    tipo: 'repetido',
+    anterior: anterior.posicao,
+    seguinte: seguinte.posicao,
+    texto,
+  });
+}
+
+function avisoDeFalta(anterior: Posicionado, seguinte: Posicionado): AvisoContinuidade {
+  const de = diaSeguinte(anterior.extrato.periodo.fim);
+  const ate = diaAnterior(seguinte.extrato.periodo.inicio);
+  const texto = `Falta o extrato de ${formatarData(de)} a ${formatarData(ate)} (entre ${anterior.extrato.nome} e ${seguinte.extrato.nome}).`;
+  return Object.freeze({
+    tipo: 'falta',
+    anterior: anterior.posicao,
+    seguinte: seguinte.posicao,
+    de,
+    ate,
+    texto,
+  });
+}
+
+function avisoDeSaldo(anterior: Posicionado, seguinte: Posicionado): AvisoContinuidade {
+  const { nome: nomeAnterior, saldoFinal } = anterior.extrato;
+  const { nome, saldoInicial } = seguinte.extrato;
+  const texto = `O saldo inicial de ${nome} (${formatar(saldoInicial)}) não é igual ao saldo final de ${nomeAnterior} (${formatar(saldoFinal)}).`;
+  return Object.freeze({
+    tipo: 'saldo',
+    anterior: anterior.posicao,
+    seguinte: seguinte.posicao,
+    saldoFinalAnterior: saldoFinal,
+    saldoInicial,
+    texto,
+  });
+}
+
+/**
+ * Os avisos de uma passagem. O repetido vê-se contra o extrato que vem logo antes (com a ordenação,
+ * os do mesmo período ficam juntos); o resto, contra o que cobre até mais tarde.
+ */
+function avisosDaPassagem({ imediato, cobridor, seguinte }: Passagem): AvisoContinuidade[] {
+  const { periodo } = seguinte.extrato;
+  if (mesmoPeriodo(imediato.extrato.periodo, periodo)) return [avisoRepetido(imediato, seguinte)];
+  const coberto = cobridor.extrato.periodo;
+  if (haFalta(coberto, periodo)) return [avisoDeFalta(cobridor, seguinte)];
   const avisos: AvisoContinuidade[] = [];
-  if (compararDatas(pb.inicio, pa.fim) <= 0) {
-    const texto = `Os extratos ${a.nome} e ${b.nome} sobrepõem-se: confirme que não há movimentos repetidos.`;
-    avisos.push(Object.freeze({ tipo: 'sobreposicao', ...posicoes, texto }));
-  }
-  if (a.saldoFinal !== b.saldoInicial) {
-    const texto = `O saldo inicial de ${b.nome} (${formatar(b.saldoInicial)}) não é igual ao saldo final de ${a.nome} (${formatar(a.saldoFinal)}).`;
+  if (compararDatas(periodo.inicio, coberto.fim) <= 0) {
+    const texto = `Os extratos ${cobridor.extrato.nome} e ${seguinte.extrato.nome} sobrepõem-se: confirme que não há movimentos repetidos.`;
     avisos.push(
       Object.freeze({
-        tipo: 'saldo',
-        ...posicoes,
-        saldoFinalAnterior: a.saldoFinal,
-        saldoInicial: b.saldoInicial,
+        tipo: 'sobreposicao',
+        anterior: cobridor.posicao,
+        seguinte: seguinte.posicao,
         texto,
       }),
     );
+  }
+  // Um extrato contido noutro não continua nenhum: o saldo não se confere (fica para o R4).
+  const contido = compararDatas(periodo.fim, coberto.fim) <= 0;
+  if (!contido && cobridor.extrato.saldoFinal !== seguinte.extrato.saldoInicial) {
+    avisos.push(avisoDeSaldo(cobridor, seguinte));
   }
   return avisos;
 }
 
 /**
- * R4 (cadeia de saldos): junta os extratos de uma conta numa sequência, ordenada pelo início, com o
- * saldo corrente de cada movimento e os avisos de continuidade entre extratos seguidos. O saldo
- * corrente recomeça em cada extrato no seu saldo inicial (como a app). Só avisa: não tira os
- * movimentos repetidos das sobreposições.
+ * R4 (cadeia de saldos): junta os extratos de uma conta numa sequência ordenada, com o saldo
+ * corrente de cada movimento e os avisos de continuidade. O saldo corrente recomeça em cada extrato
+ * no seu saldo inicial (como a app). Só avisa: não tira os movimentos repetidos das sobreposições.
  */
 export function juntarExtratos<E extends ExtratoDaConta>(
   extratosDaConta: readonly E[],
 ): ExtratosJuntos<E> {
-  const extratos = ordenarPorInicio(extratosDaConta);
+  const extratos = ordenarExtratos(extratosDaConta);
   const movimentos: MovimentoJunto[] = [];
-  const avisos: AvisoContinuidade[] = [];
   extratos.forEach((extrato, i) => {
-    const anterior = extratos[i - 1];
-    if (anterior !== undefined) avisos.push(...avisosEntre(anterior, extrato, i - 1));
     let saldo = extrato.saldoInicial;
     extrato.movimentos.forEach((movimento, posicao) => {
       saldo = somar([saldo, movimento.valor]);
@@ -196,7 +311,7 @@ export function juntarExtratos<E extends ExtratoDaConta>(
   return Object.freeze({
     extratos: Object.freeze(extratos),
     movimentos: Object.freeze(movimentos),
-    avisos: Object.freeze(avisos),
+    avisos: Object.freeze(passagens(extratos).flatMap(avisosDaPassagem)),
   });
 }
 
@@ -205,29 +320,45 @@ export function juntarExtratos<E extends ExtratoDaConta>(
  * seguir à última falta (0 se não há faltas).
  */
 function primeiroDaSequencia(lista: readonly ExtratoComPeriodo[]): number {
-  const depoisDaUltimaFalta = lista.findLastIndex((extrato, i) => {
-    const anterior = lista[i - 1];
-    return anterior !== undefined && haFalta(anterior.periodo, extrato.periodo);
-  });
-  return Math.max(depoisDaUltimaFalta, 0);
+  const comFalta = passagens(lista).filter(({ cobridor, seguinte }) =>
+    haFalta(cobridor.extrato.periodo, seguinte.extrato.periodo),
+  );
+  return comFalta.at(-1)?.seguinte.posicao ?? 0;
+}
+
+function avisoDeCorte(inicio: DataCivil): AvisoCorte {
+  const texto = `Por haver extratos em falta, a reconciliação começa em ${formatarData(inicio)}.`;
+  return Object.freeze({ tipo: 'corte', inicio, texto });
+}
+
+function avisoIncompleta(
+  referencia: DataCivil,
+  ultimoDiaCoberto: DataCivil | undefined,
+): AvisoIncompleta {
+  const texto =
+    ultimoDiaCoberto === undefined
+      ? `Não há extratos até ${formatarData(referencia)}.`
+      : `Os extratos só chegam a ${formatarData(ultimoDiaCoberto)}: falta o extrato de ${formatarData(diaSeguinte(ultimoDiaCoberto))} a ${formatarData(referencia)}.`;
+  return Object.freeze({ tipo: 'incompleta', referencia, ultimoDiaCoberto, texto });
 }
 
 /**
- * ⚠️ Provisório (como a app): os extratos a usar numa reconciliação à `dataReferencia` (por
- * omissão, o fim do extrato que começa por último). Dos extratos que começam até essa data, fica só
- * a sequência contínua que chega a ela: recua-se enquanto não houver uma falta (a mesma regra dos
- * avisos de `juntarExtratos`; uma sobreposição não corta). Os extratos que começam depois da data
- * entram todos, para se saber o que ficou regularizado depois. Se a sequência for cortada, avisa
- * em que dia começa a reconciliação.
+ * ⚠️ Provisório (como a app, com os desvios do cabeçalho): os extratos a usar numa reconciliação à
+ * `dataReferencia` (por omissão, o maior fim coberto). Dos extratos que começam até essa data, fica
+ * só a sequência contínua que chega a ela: recua-se enquanto não houver uma falta (a mesma regra dos
+ * avisos de `juntarExtratos`; uma sobreposição ou um extrato contido não cortam). Os extratos que
+ * começam depois da data entram todos, para se saber o que ficou regularizado depois. Avisa se a
+ * sequência for cortada (em que dia começa a reconciliação) e se não chegar à data.
  */
 export function sequenciaContinua<E extends ExtratoDaConta>(
   extratos: readonly E[],
   dataReferencia?: DataCivil,
 ): SequenciaContinua<E> {
-  const ordenados = ordenarPorInicio(extratos);
-  const referencia = dataReferencia ?? ordenados.at(-1)?.periodo.fim;
+  const ordenados = ordenarExtratos(extratos);
+  const referencia = dataReferencia ?? maiorFim(ordenados);
   if (referencia === undefined) {
-    return Object.freeze({ extratos: Object.freeze([]), inicio: undefined });
+    const vazio = Object.freeze([]);
+    return Object.freeze({ extratos: vazio, inicio: undefined, referencia, avisos: vazio });
   }
   // Os extratos estão ordenados pelo início: os que começam até à data vêm todos antes dos outros.
   const primeiroDepois = ordenados.findIndex(
@@ -238,8 +369,11 @@ export function sequenciaContinua<E extends ExtratoDaConta>(
   const primeiro = primeiroDaSequencia(ateADataDeReferencia);
   const usados = Object.freeze(ordenados.slice(primeiro));
   const inicio = usados[0]?.periodo.inicio;
-  if (primeiro === 0 || inicio === undefined) return Object.freeze({ extratos: usados, inicio });
-  const texto = `Por haver extratos em falta, a reconciliação começa em ${formatarData(inicio)}.`;
-  const aviso = Object.freeze({ tipo: 'corte' as const, inicio, texto });
-  return Object.freeze({ extratos: usados, inicio, aviso });
+  const avisos: AvisoSequencia[] = [];
+  if (primeiro > 0 && inicio !== undefined) avisos.push(avisoDeCorte(inicio));
+  const ultimoDiaCoberto = maiorFim(ateADataDeReferencia);
+  if (ultimoDiaCoberto === undefined || compararDatas(ultimoDiaCoberto, referencia) < 0) {
+    avisos.push(avisoIncompleta(referencia, ultimoDiaCoberto));
+  }
+  return Object.freeze({ extratos: usados, inicio, referencia, avisos: Object.freeze(avisos) });
 }

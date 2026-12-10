@@ -1,6 +1,7 @@
 import {
   criarGerador,
   SEMENTE_DOS_TESTES,
+  somarDias,
   type DataFicticia,
   type ExtratoFicticio,
   type MovimentoFicticio,
@@ -10,13 +11,17 @@ import { cents, formatar, somar, type Cents } from '@bate-certo/dinheiro';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { compararDatas, criarDataCivil, type DataCivil } from '../comum/index.ts';
+import {
+  compararDatas,
+  criarDataCivil,
+  somarDias as somarDiasCivis,
+  type DataCivil,
+} from '../comum/index.ts';
 import type { Movimento } from './extrato-lido.ts';
 import {
   INTERVALO_MAXIMO_ENTRE_EXTRATOS,
   juntarExtratos,
   sequenciaContinua,
-  type AvisoContinuidade,
   type ExtratoDaConta,
 } from './juntar-extratos.ts';
 
@@ -44,16 +49,53 @@ function doGerador(extrato: ExtratoFicticio, nome: string): ExtratoDaConta {
   };
 }
 
-function seguidos(semente: number, opcoes: Partial<OpcoesExtratosSeguidos> = {}) {
-  const gerador = criarGerador(semente);
+function contaDe(gerador: ReturnType<typeof criarGerador>) {
   const conta = gerador.gabinetes()[0]?.empresas[0]?.contas[0];
   if (conta === undefined) throw new Error('O gerador não deu nenhuma conta.');
-  const ficticios = gerador.extratosSeguidos(conta, { quantidade: 4, ...opcoes });
+  return conta;
+}
+
+function seguidos(semente: number, opcoes: Partial<OpcoesExtratosSeguidos> = {}) {
+  const gerador = criarGerador(semente);
+  const ficticios = gerador.extratosSeguidos(contaDe(gerador), { quantidade: 4, ...opcoes });
   return {
     ficticios,
     extratos: ficticios.map((extrato, i) => doGerador(extrato, `extrato-${i + 1}.pdf`)),
   };
 }
+
+/**
+ * Extratos de uma conta com tudo o que pode correr mal: uma falta, uma sobreposição, um extrato
+ * repetido e um extrato contido noutro.
+ */
+function extratosComTudo(semente: number): readonly ExtratoDaConta[] {
+  const gerador = criarGerador(semente);
+  const conta = contaDe(gerador);
+  const ficticios = gerador.extratosSeguidos(conta, {
+    quantidade: 4,
+    falta: { depoisDe: 0, dias: 6 },
+    sobreposicao: { depoisDe: 1, dias: 5 },
+  });
+  const [primeiro] = ficticios;
+  if (primeiro === undefined) throw new Error('Sem extratos.');
+  const contido = gerador.extrato(conta, {
+    inicio: somarDias(primeiro.inicio, 3),
+    fim: somarDias(primeiro.inicio, 12),
+  });
+  return [
+    ...ficticios.map((extrato, i) => doGerador(extrato, `extrato-${i + 1}.pdf`)),
+    doGerador(primeiro, 'repetido.pdf'),
+    doGerador(contido, 'contido.pdf'),
+  ];
+}
+
+/** Os mesmos extratos, por todas as ordens possíveis (fast-check). */
+const extratosComTudoEmQualquerOrdem = fc.integer().chain((semente) => {
+  const extratos = extratosComTudo(semente);
+  return fc
+    .shuffledSubarray([...extratos], { minLength: extratos.length, maxLength: extratos.length })
+    .map((baralhados) => ({ extratos, baralhados }));
+});
 
 /** Os movimentos do `anterior` nos dias que o `seguinte` repete (numa sobreposição do gerador). */
 const movimentosNosDiasEmComum = (anterior: ExtratoFicticio, seguinte: ExtratoFicticio) =>
@@ -95,7 +137,7 @@ function semPeriodo({
   return { nome, saldoInicial, saldoFinal, movimentos };
 }
 
-const tipos = (avisos: readonly AvisoContinuidade[]) => avisos.map((aviso) => aviso.tipo);
+const tipos = (avisos: readonly { readonly tipo: string }[]) => avisos.map((aviso) => aviso.tipo);
 
 const ultimoSaldo = (juntos: ReturnType<typeof juntarExtratos>): Cents | undefined =>
   juntos.movimentos.at(-1)?.saldo;
@@ -236,13 +278,68 @@ describe('juntarExtratos', () => {
     expect(tipos(juntarExtratos([contido, grande]).avisos)).toEqual(['sobreposicao']);
   });
 
-  it('R4: um extrato contido noutro, com o mesmo início, também é sobreposição (e fica a ordem recebida)', () => {
+  it('R4: um extrato contido noutro, com o mesmo início, também é sobreposição, e vem depois do que o contém', () => {
     const grande = extrato('trimestre.pdf', dia(1, 1), dia(3, 31), 1000);
     const contido = extrato('janeiro.pdf', dia(1, 1), dia(1, 31), 1000);
 
-    const juntos = juntarExtratos([contido, grande]);
-    expect(juntos.extratos.map((e) => e.nome)).toEqual(['janeiro.pdf', 'trimestre.pdf']);
-    expect(tipos(juntos.avisos)).toEqual(['sobreposicao']);
+    for (const ordem of [
+      [contido, grande],
+      [grande, contido],
+    ]) {
+      const juntos = juntarExtratos(ordem);
+      expect(juntos.extratos.map((e) => e.nome)).toEqual(['trimestre.pdf', 'janeiro.pdf']);
+      expect(tipos(juntos.avisos)).toEqual(['sobreposicao']);
+    }
+  });
+
+  it('com o mesmo período, os extratos ordenam-se pelo nome, seja qual for a ordem recebida', () => {
+    const a = extrato('a.pdf', dia(1, 1), dia(1, 31), 1000, [5]);
+    const b = extrato('b.pdf', dia(1, 1), dia(1, 31), 1000, [5]);
+
+    expect(juntarExtratos([b, a]).extratos.map((e) => e.nome)).toEqual(['a.pdf', 'b.pdf']);
+  });
+
+  it('R4: um extrato contido noutro não dá aviso de saldo: não tem nenhum extrato antes dele na cadeia', () => {
+    const grande = extrato('trimestre.pdf', dia(1, 1), dia(3, 31), 1000, [500]);
+    const contido = extrato('fevereiro.pdf', dia(2, 1), dia(2, 28), 1200, [7]);
+
+    expect(juntarExtratos([grande, contido]).avisos).toMatchObject([
+      { tipo: 'sobreposicao', anterior: 0, seguinte: 1 },
+    ]);
+  });
+
+  it('R4: depois de um extrato contido, o seguinte compara-se com o que cobre até mais tarde (sem falta nem saldo falsos)', () => {
+    const grande = extrato('trimestre.pdf', dia(1, 1), dia(3, 31), 1000, [500]);
+    const contido = extrato('fevereiro.pdf', dia(2, 1), dia(2, 28), 1200, [7]);
+    const abril = extrato('abril.pdf', dia(4, 1), dia(4, 30), 1500, [3]);
+
+    expect(juntarExtratos([abril, contido, grande]).avisos).toMatchObject([
+      { tipo: 'sobreposicao', anterior: 0, seguinte: 1 },
+    ]);
+  });
+
+  it('R4: depois de um extrato contido, o saldo do seguinte confere-se com o do extrato que o contém', () => {
+    const grande = extrato('trimestre.pdf', dia(1, 1), dia(3, 31), 1000, [500]);
+    const contido = extrato('fevereiro.pdf', dia(2, 1), dia(2, 28), 1200, [7]);
+    const abril = extrato('abril.pdf', dia(4, 1), dia(4, 30), 1400);
+
+    expect(juntarExtratos([grande, contido, abril]).avisos).toMatchObject([
+      { tipo: 'sobreposicao', anterior: 0, seguinte: 1 },
+      { tipo: 'saldo', anterior: 0, seguinte: 2, saldoFinalAnterior: 1500, saldoInicial: 1400 },
+    ]);
+  });
+
+  it('R4: depois de um extrato contido, a falta conta-se a partir do maior fim já coberto', () => {
+    const grande = extrato('trimestre.pdf', dia(1, 1), dia(3, 31), 1000);
+    const contido = extrato('fevereiro.pdf', dia(2, 1), dia(2, 28), 1000);
+    const abril = extrato('abril.pdf', dia(4, 10), dia(4, 30), 1000);
+
+    const avisos = juntarExtratos([grande, contido, abril]).avisos;
+    expect(tipos(avisos)).toEqual(['sobreposicao', 'falta']);
+    expect(avisos[1]).toMatchObject({ anterior: 0, seguinte: 2, de: dia(4, 1), ate: dia(4, 9) });
+    expect(avisos[1]?.texto).toBe(
+      'Falta o extrato de 01/04/2031 a 09/04/2031 (entre trimestre.pdf e abril.pdf).',
+    );
   });
 
   it('R4: saldo final de um extrato diferente do saldo inicial do seguinte dá um aviso com os dois saldos', () => {
@@ -381,6 +478,14 @@ describe('juntarExtratos', () => {
         ),
       );
     });
+
+    it('R4: o resultado não depende da ordem em que os extratos chegam', () => {
+      fc.assert(
+        fc.property(extratosComTudoEmQualquerOrdem, ({ extratos, baralhados }) => {
+          expect(juntarExtratos(baralhados)).toEqual(juntarExtratos(extratos));
+        }),
+      );
+    });
   });
 });
 
@@ -393,7 +498,7 @@ describe('sequenciaContinua', () => {
 
     expect(nomes(sequencia.extratos)).toEqual(nomes(extratos));
     expect(sequencia.inicio).toEqual(extratos[0]?.periodo?.inicio);
-    expect(sequencia.aviso).toBeUndefined();
+    expect(sequencia.avisos).toEqual([]);
   });
 
   it('R4: com a falta de um extrato a meio, a sequência começa depois da falta, com o aviso de corte', () => {
@@ -405,14 +510,14 @@ describe('sequenciaContinua', () => {
     expect(nomes(sequencia.extratos)).toEqual(['extrato-3.pdf', 'extrato-4.pdf']);
     const inicio = extratos[2]?.periodo?.inicio;
     expect(sequencia.inicio).toEqual(inicio);
-    expect(sequencia.aviso).toMatchObject({ tipo: 'corte', inicio });
+    expect(sequencia.avisos).toMatchObject([{ tipo: 'corte', inicio }]);
   });
 
   it('o aviso de corte diz em que dia começa a reconciliação', () => {
     const a = extrato('jan.pdf', dia(1, 1), dia(1, 31), 1000);
     const c = extrato('mar.pdf', dia(3, 1), dia(3, 31), 1000);
 
-    expect(sequenciaContinua([a, c], dia(3, 31)).aviso?.texto).toBe(
+    expect(sequenciaContinua([a, c], dia(3, 31)).avisos[0]?.texto).toBe(
       'Por haver extratos em falta, a reconciliação começa em 01/03/2031.',
     );
   });
@@ -426,7 +531,7 @@ describe('sequenciaContinua', () => {
 
     expect(nomes(sequencia.extratos)).toEqual(['jan.pdf', 'fev.pdf', 'abr.pdf', 'jun.pdf']);
     expect(sequencia.inicio).toEqual(dia(1, 1));
-    expect(sequencia.aviso).toBeUndefined();
+    expect(sequencia.avisos).toEqual([]);
   });
 
   it('R4: com uma falta antes da data e extratos depois dela, corta-se antes e ficam os de depois', () => {
@@ -436,7 +541,7 @@ describe('sequenciaContinua', () => {
     const sequencia = sequenciaContinua(extratos, data);
 
     expect(nomes(sequencia.extratos)).toEqual(['extrato-2.pdf', 'extrato-3.pdf', 'extrato-4.pdf']);
-    expect(sequencia.aviso?.tipo).toBe('corte');
+    expect(tipos(sequencia.avisos)).toEqual(['corte']);
   });
 
   it('uma sobreposição não corta a sequência (como a app)', () => {
@@ -444,33 +549,122 @@ describe('sequenciaContinua', () => {
     const sequencia = sequenciaContinua(extratos);
 
     expect(nomes(sequencia.extratos)).toEqual(nomes(extratos));
-    expect(sequencia.aviso).toBeUndefined();
+    expect(sequencia.avisos).toEqual([]);
   });
 
-  it('sem data de referência, usa o fim do extrato que começa por último', () => {
+  it('sem data de referência, usa o maior fim coberto pelos extratos', () => {
     const a = extrato('jan.pdf', dia(1, 1), dia(1, 31), 1000);
     const c = extrato('mar.pdf', dia(3, 1), dia(3, 31), 1000);
 
     const sequencia = sequenciaContinua([c, a]);
+    expect(sequencia.referencia).toEqual(dia(3, 31));
     expect(nomes(sequencia.extratos)).toEqual(['mar.pdf']);
-    expect(sequencia.aviso?.inicio).toEqual(dia(3, 1));
+    expect(sequencia.avisos).toMatchObject([{ tipo: 'corte', inicio: dia(3, 1) }]);
   });
 
-  it('se todos os extratos começam depois da data, entram todos e o início é o do primeiro', () => {
+  it('sem data de referência, um extrato contido não puxa a data para trás', () => {
+    const grande = extrato('trimestre.pdf', dia(1, 1), dia(3, 31), 1000);
+    const contido = extrato('fevereiro.pdf', dia(2, 1), dia(2, 10), 1000);
+
+    const sequencia = sequenciaContinua([grande, contido]);
+    expect(sequencia.referencia).toEqual(dia(3, 31));
+    expect(sequencia.avisos).toEqual([]);
+  });
+
+  it('R4: um extrato contido não corta a sequência nem deixa de fora o extrato que o contém', () => {
+    const grande = extrato('trimestre.pdf', dia(1, 1), dia(3, 31), 1000);
+    const contido = extrato('fevereiro.pdf', dia(2, 1), dia(2, 28), 1000);
+    const abril = extrato('abril.pdf', dia(4, 1), dia(4, 30), 1000);
+    const sequencia = sequenciaContinua([abril, contido, grande], dia(4, 30));
+
+    expect(nomes(sequencia.extratos)).toEqual(['trimestre.pdf', 'fevereiro.pdf', 'abril.pdf']);
+    expect(sequencia.inicio).toEqual(dia(1, 1));
+    expect(sequencia.avisos).toEqual([]);
+  });
+
+  it('R4: se os extratos não chegam à data de referência, avisa até que dia chegam', () => {
+    const a = extrato('jan.pdf', dia(1, 1), dia(1, 31), 1000);
+    const c = extrato('mar.pdf', dia(3, 1), dia(3, 31), 1000);
+    const sequencia = sequenciaContinua([c, a], dia(2, 15));
+
+    expect(nomes(sequencia.extratos)).toEqual(['jan.pdf', 'mar.pdf']);
+    expect(sequencia.avisos).toEqual([
+      {
+        tipo: 'incompleta',
+        referencia: dia(2, 15),
+        ultimoDiaCoberto: dia(1, 31),
+        texto: 'Os extratos só chegam a 31/01/2031: falta o extrato de 01/02/2031 a 15/02/2031.',
+      },
+    ]);
+  });
+
+  it('R4: um extrato que acaba no dia da data de referência chega a ela', () => {
+    const a = extrato('jan.pdf', dia(1, 1), dia(1, 31), 1000);
+
+    expect(sequenciaContinua([a], dia(1, 31)).avisos).toEqual([]);
+    expect(tipos(sequenciaContinua([a], dia(2, 1)).avisos)).toEqual(['incompleta']);
+  });
+
+  it('R4: com uma falta antes do último extrato e uma data depois do fim, há os dois avisos', () => {
+    const a = extrato('jan.pdf', dia(1, 1), dia(1, 31), 1000);
+    const c = extrato('mar.pdf', dia(3, 1), dia(3, 31), 1000);
+
+    expect(tipos(sequenciaContinua([a, c], dia(4, 15)).avisos)).toEqual(['corte', 'incompleta']);
+  });
+
+  it('se todos os extratos começam depois da data, entram todos, com o aviso de que não há extratos até ela', () => {
     const b = extrato('fev.pdf', dia(2, 1), dia(2, 28), 1000);
     const d = extrato('abr.pdf', dia(4, 1), dia(4, 30), 1000);
     const sequencia = sequenciaContinua([d, b], dia(1, 15));
 
     expect(nomes(sequencia.extratos)).toEqual(['fev.pdf', 'abr.pdf']);
     expect(sequencia.inicio).toEqual(dia(2, 1));
-    expect(sequencia.aviso).toBeUndefined();
+    expect(sequencia.avisos).toEqual([
+      {
+        tipo: 'incompleta',
+        referencia: dia(1, 15),
+        ultimoDiaCoberto: undefined,
+        texto: 'Não há extratos até 15/01/2031.',
+      },
+    ]);
   });
 
-  it('sem extratos com período, não há sequência nem início', () => {
+  it('sem extratos com período, não há sequência, início, data nem avisos', () => {
     const extratoSemPeriodo = semPeriodo(extrato('x.pdf', dia(1, 1), dia(1, 1), 0));
     const sequencia = sequenciaContinua([extratoSemPeriodo]);
 
-    expect(sequencia).toEqual({ extratos: [], inicio: undefined });
+    expect(sequencia).toEqual({
+      extratos: [],
+      inicio: undefined,
+      referencia: undefined,
+      avisos: [],
+    });
+  });
+
+  it('o resultado fica congelado', () => {
+    const a = extrato('jan.pdf', dia(1, 1), dia(1, 31), 1000);
+    const c = extrato('mar.pdf', dia(3, 1), dia(3, 31), 1000);
+    const sequencia = sequenciaContinua([a, c], dia(4, 15));
+
+    expect(Object.isFrozen(sequencia)).toBe(true);
+    expect(Object.isFrozen(sequencia.extratos)).toBe(true);
+    expect(Object.isFrozen(sequencia.avisos)).toBe(true);
+    expect(sequencia.avisos.every((aviso) => Object.isFrozen(aviso))).toBe(true);
+  });
+
+  it('R4: o resultado não depende da ordem em que os extratos chegam (fast-check)', () => {
+    fc.assert(
+      fc.property(extratosComTudoEmQualquerOrdem, fc.nat({ max: 150 }), (cenario, dias) => {
+        const { extratos, baralhados } = cenario;
+        expect(sequenciaContinua(baralhados)).toEqual(sequenciaContinua(extratos));
+        const inicio = extratos[0]?.periodo?.inicio;
+        if (inicio === undefined) throw new Error('Sem extratos.');
+        const referencia = somarDiasCivis(inicio, dias);
+        expect(sequenciaContinua(baralhados, referencia)).toEqual(
+          sequenciaContinua(extratos, referencia),
+        );
+      }),
+    );
   });
 
   it('R4: os extratos da sequência, juntos, dão uma cadeia de saldos sem avisos (fast-check)', () => {

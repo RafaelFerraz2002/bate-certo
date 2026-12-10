@@ -19,6 +19,8 @@ export {
   sequenciaContinua,
   type AvisoContinuidade,
   type AvisoCorte,
+  type AvisoIncompleta,
+  type AvisoSequencia,
   type ExtratoComPeriodo,
   type ExtratoDaConta,
   type ExtratosJuntos,
