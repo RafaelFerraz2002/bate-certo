@@ -34,8 +34,8 @@ let contaB: number;
 // As bases abertas pelos testes, fechadas no fim (cada uma tem a sua `Pool`).
 const abertas: BaseDeDados[] = [];
 
-function abrir(extra: pg.PoolConfig = {}): BaseDeDados {
-  const base = criarBaseDeDados({ ...app, ...extra });
+function abrir(extra: pg.PoolConfig = {}, ligacao: pg.PoolConfig = app): BaseDeDados {
+  const base = criarBaseDeDados({ ...ligacao, ...extra });
   abertas.push(base);
   return base;
 }
@@ -44,7 +44,10 @@ function abrir(extra: pg.PoolConfig = {}): BaseDeDados {
  * Abre uma base e devolve também a `Pool` que ela cria (apanhada no construtor do `pg`), para ler a
  * ligação por fora do `comEmpresas`. Só nos testes: a `Pool` nunca sai do `base-de-dados.ts`.
  */
-function abrirComPool(extra: pg.PoolConfig = {}): { base: BaseDeDados; pool: pg.Pool } {
+function abrirComPool(
+  extra: pg.PoolConfig = {},
+  ligacao: pg.PoolConfig = app,
+): { base: BaseDeDados; pool: pg.Pool } {
   const PoolReal = pg.Pool;
   const criadas: pg.Pool[] = [];
   const espiao = vi.spyOn(pg, 'Pool').mockImplementation(function (config?: pg.PoolConfig) {
@@ -53,7 +56,7 @@ function abrirComPool(extra: pg.PoolConfig = {}): { base: BaseDeDados; pool: pg.
     return pool;
   });
   try {
-    const base = abrir(extra);
+    const base = abrir(extra, ligacao);
     return { base, pool: ficticio(criadas[0]) };
   } finally {
     espiao.mockRestore();
@@ -66,6 +69,18 @@ async function contextoDaLigacao(pool: pg.Pool): Promise<{ pid: number; contexto
     "select pg_backend_pid() as pid, current_setting('app.empresas', true) as contexto",
   );
   return ficticio(rows[0]);
+}
+
+/**
+ * A mensagem do erro com que a consulta foi recusada. O Drizzle embrulha o erro da ligação
+ * (DrizzleQueryError) e guarda-o na `cause`. Se a consulta passar, devolve o que ela leu.
+ */
+async function causaDaRecusa(consulta: PromiseLike<unknown>): Promise<string> {
+  try {
+    return `passou: ${JSON.stringify(await consulta)}`;
+  } catch (erro) {
+    return erro instanceof Error && erro.cause instanceof Error ? erro.cause.message : String(erro);
+  }
 }
 
 beforeAll(async () => {
@@ -198,6 +213,76 @@ describe('comEmpresas', () => {
     expect(comB.pid).toBe(pidDoErro);
     expect(comB.contas).toContain(contaB);
     expect(comB.empresas).toEqual(new Set([empresaB]));
+  });
+
+  it('R3: recusa uma ligação que não está sujeita à RLS (o administrador), sem correr o trabalho', async () => {
+    // O administrador é dono das tabelas e tem BYPASSRLS: com ele, a regra por empresa não se
+    // aplica e todas as empresas ficavam à vista. O URL errado tem de falhar, e não passar calado.
+    const { base, pool } = abrirComPool({ max: 1 }, admin);
+    const trabalho = vi.fn(() => Promise.resolve('não devia correr'));
+
+    await expect(base.comEmpresas([empresaA], trabalho)).rejects.toThrow(/não está sujeita à RLS/);
+    expect(trabalho).not.toHaveBeenCalled();
+    // A transação foi desfeita: a ligação seguinte não está dentro dela nem leva o contexto.
+    const depois = await contextoDaLigacao(pool);
+    expect([null, '']).toContain(depois.contexto);
+  });
+
+  it('R3: um tx guardado e usado depois de a transação acabar é recusado e não mexe nos dados', async () => {
+    // Com uma só ligação no pool, a transação seguinte usa a mesma ligação: sem proteção, o tx
+    // guardado de A corria nela, já com o contexto de B (uma fuga entre empresas).
+    const base = abrir({ max: 1 });
+    const iban = ficticio(ibans[5]);
+    let guardado: Transacao | undefined;
+    const pidA = await base.comEmpresas([empresaA], async (tx) => {
+      guardado = tx;
+      return (await verContas(tx)).pid;
+    });
+    const tx = ficticio(guardado);
+    const FIM = /transação já acabou/;
+
+    expect(await causaDaRecusa(tx.select().from(contaBancaria))).toMatch(FIM);
+    expect(
+      await causaDaRecusa(tx.insert(contaBancaria).values({ empresaId: empresaA, iban })),
+    ).toMatch(FIM);
+
+    const dentroDeB = await base.comEmpresas([empresaB], async (txB) => {
+      const doAntigo = await causaDaRecusa(tx.select().from(contaBancaria));
+      return { doAntigo, pid: (await verContas(txB)).pid };
+    });
+    expect(dentroDeB.pid).toBe(pidA);
+    expect(dentroDeB.doAntigo).toMatch(FIM);
+
+    const cliente = new pg.Client(admin);
+    await cliente.connect();
+    try {
+      const { rowCount } = await cliente.query('select 1 from conta_bancaria where iban = $1', [
+        iban,
+      ]);
+      expect(rowCount).toBe(0);
+    } finally {
+      await cliente.end();
+    }
+  });
+
+  it('uma ligação partida a meio é deitada fora, e o erro do trabalho é o que chega', async () => {
+    // A ligação morre dentro do trabalho: o rollback falha também. A ligação não pode voltar ao
+    // pool (a seguinte é outra) e quem chamou recebe o erro do trabalho, não o do rollback.
+    const base = abrir({ max: 1 });
+    const falha = new Error('a ligação caiu a meio do trabalho');
+    let pidMorto: number | undefined;
+
+    await expect(
+      base.comEmpresas([empresaA], async (tx) => {
+        pidMorto = (await verContas(tx)).pid;
+        await tx.execute(sql`select pg_terminate_backend(pg_backend_pid())`).catch(() => undefined);
+        throw falha;
+      }),
+    ).rejects.toBe(falha);
+
+    const seguinte = await base.comEmpresas([empresaB], verContas);
+    expect(seguinte.pid).not.toBe(pidMorto);
+    expect(seguinte.empresas).toEqual(new Set([empresaB]));
   });
 
   it('o trabalho que corre sem erro fica gravado e devolve o resultado', async () => {
