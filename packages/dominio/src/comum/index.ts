@@ -1,7 +1,7 @@
 export {
   ePicavel,
   ETIQUETAS_TIPO_DE_CONTA,
-  ladoNormal,
+  ladoNormalDaConta,
   PREFIXOS_PICAVEIS,
   TIPOS_DE_CONTA_POR_PREFIXO,
   tipoDeConta,

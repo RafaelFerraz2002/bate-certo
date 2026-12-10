@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ePicavel,
   ETIQUETAS_TIPO_DE_CONTA,
-  ladoNormal,
+  ladoNormalDaConta,
   PREFIXOS_PICAVEIS,
   TIPOS_DE_CONTA_POR_PREFIXO,
   tipoDeConta,
@@ -98,7 +98,7 @@ describe('ePicavel', () => {
   });
 });
 
-describe('ladoNormal', () => {
+describe('ladoNormalDaConta', () => {
   it.each<[string, number, number, Lado]>([
     // Fixo nos fornecedores, mesmo no empate (os totais do outro lado estão na tabela de baixo).
     ['2211', 0, 0, 'C'],
@@ -112,7 +112,7 @@ describe('ladoNormal', () => {
     ['2781', 0, 0, 'D'],
     ['6221', 50000, 50000, 'D'],
   ])('%s com D %i e C %i → %s', (conta, debito, credito, lado) => {
-    expect(ladoNormal(conta, { debito: cents(debito), credito: cents(credito) })).toBe(lado);
+    expect(ladoNormalDaConta(conta, { debito: cents(debito), credito: cents(credito) })).toBe(lado);
   });
 
   // ⚠️ Exceções pelos três primeiros algarismos (#113), a validar com o gabinete. Desvio à app,
@@ -124,7 +124,8 @@ describe('ladoNormal', () => {
     ['2191', 'C', 'imparidade de clientes: abate ao que os clientes devem'],
     ['2211', 'C', 'fornecedores: a empresa deve ao fornecedor'],
     ['2281', 'D', 'adiantamentos a fornecedores: o fornecedor deve à empresa'],
-    ['2291', 'C', 'o resto da 22 continua a crédito'],
+    ['2221', 'C', 'o resto da 22 continua a crédito'],
+    ['2291', 'C', 'imparidade dos adiantamentos a fornecedores: abate à 228'],
     ['218', 'C', 'bastam os três algarismos'],
     ['21', 'D', 'com dois algarismos, o lado da 21'],
   ])('%s → %s (%s)', (conta, lado) => {
@@ -132,7 +133,7 @@ describe('ladoNormal', () => {
       lado === 'D'
         ? { debito: cents(0), credito: cents(900) }
         : { debito: cents(900), credito: cents(0) };
-    expect(ladoNormal(conta, totaisDoOutroLado)).toBe(lado);
+    expect(ladoNormalDaConta(conta, totaisDoOutroLado)).toBe(lado);
   });
 
   it('nas 21 e 22, o lado não depende dos totais', () => {
@@ -144,8 +145,8 @@ describe('ladoNormal', () => {
         fc.integer(),
         (prefixo, resto, debito, credito) => {
           const conta = prefixo + resto;
-          expect(ladoNormal(conta, { debito: cents(debito), credito: cents(credito) })).toBe(
-            ladoNormal(conta, { debito: cents(0), credito: cents(0) }),
+          expect(ladoNormalDaConta(conta, { debito: cents(debito), credito: cents(credito) })).toBe(
+            ladoNormalDaConta(conta, { debito: cents(0), credito: cents(0) }),
           );
         },
       ),

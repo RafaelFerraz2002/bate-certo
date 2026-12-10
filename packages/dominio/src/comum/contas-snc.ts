@@ -102,6 +102,9 @@ const LADO_NORMAL_FIXO: Readonly<Partial<Record<TipoDeConta, Lado>>> = Object.fr
  *   dívidas de clientes; abate ao que eles devem (crédito);
  * - 228 adiantamentos a fornecedores: a empresa pagou antes da fatura, por isso é o fornecedor que
  *   lhe deve (débito).
+ *
+ * A 229 (imparidade dos adiantamentos a fornecedores) abate à 228 e fica a crédito, como o resto da
+ * 22. Nas 23 a 27 o lado vem dos totais: uma exceção lá passa a subconta para um lado fixo.
  */
 const LADO_NORMAL_EXCECOES: Readonly<Record<string, Lado>> = Object.freeze({
   '218': 'C',
@@ -139,7 +142,7 @@ export function ePicavel(conta: string): boolean {
  * fixo do tipo (`LADO_NORMAL_FIXO`); nos outros, o lado com mais valor nos totais, e o débito no
  * empate.
  */
-export function ladoNormal(conta: string, totais: TotaisDebitoCredito): Lado {
+export function ladoNormalDaConta(conta: string, totais: TotaisDebitoCredito): Lado {
   return (
     doPrefixo(LADO_NORMAL_EXCECOES, conta.slice(0, 3)) ??
     LADO_NORMAL_FIXO[tipoDeConta(conta)] ??
