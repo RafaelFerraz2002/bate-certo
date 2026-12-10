@@ -1,0 +1,68 @@
+import { randomBytes } from 'node:crypto';
+import pg from 'pg';
+import { describe, expect, inject, it } from 'vitest';
+import { apagarBase, criarBase, prepararBase } from './preparar-base.ts';
+
+const superutilizador = inject('pgSuperutilizador');
+
+async function consultar<T extends pg.QueryResultRow>(
+  texto: string,
+  valores: unknown[] = [],
+): Promise<T[]> {
+  const cliente = new pg.Client(superutilizador);
+  await cliente.connect();
+  try {
+    return (await cliente.query<T>(texto, valores)).rows;
+  } finally {
+    await cliente.end();
+  }
+}
+
+describe('prepararBase', () => {
+  it('prepararBase é idempotente', async () => {
+    await prepararBase(superutilizador);
+    await expect(prepararBase(superutilizador)).resolves.toBeUndefined();
+  });
+
+  it('prepararBase em paralelo não falha', async () => {
+    await expect(
+      Promise.all([prepararBase(superutilizador), prepararBase(superutilizador)]),
+    ).resolves.toBeDefined();
+  });
+
+  it('o utilizador da aplicação não ignora a RLS', async () => {
+    const [linha] = await consultar(
+      "select rolbypassrls, rolsuper from pg_roles where rolname = 'bate_certo_app'",
+    );
+    expect(linha).toEqual({ rolbypassrls: false, rolsuper: false });
+  });
+
+  it('o administrador ignora a RLS', async () => {
+    const [linha] = await consultar(
+      "select rolbypassrls from pg_roles where rolname = 'bate_certo_admin'",
+    );
+    expect(linha).toEqual({ rolbypassrls: true });
+  });
+});
+
+describe('criarBase e apagarBase', () => {
+  it('criarBase recusa um nome perigoso', async () => {
+    await expect(criarBase(superutilizador, 'x; drop')).rejects.toBeInstanceOf(RangeError);
+  });
+
+  it('criarBase e apagarBase', async () => {
+    const nome = `bate_certo_teste_${randomBytes(4).toString('hex')}`;
+    await criarBase(superutilizador, nome);
+    try {
+      const [dono] = await consultar<{ dono: string }>(
+        'select r.rolname as dono from pg_database d join pg_roles r on r.oid = d.datdba where d.datname = $1',
+        [nome],
+      );
+      expect(dono?.dono).toBe('bate_certo_admin');
+    } finally {
+      await apagarBase(superutilizador, nome);
+    }
+    const depois = await consultar('select 1 from pg_database where datname = $1', [nome]);
+    expect(depois).toHaveLength(0);
+  });
+});

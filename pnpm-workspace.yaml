@@ -9,3 +9,5 @@ minimumReleaseAge: 4320
 allowBuilds:
   # Instala o hook de git (lefthook.yml).
   lefthook: true
+  # Binário nativo do esbuild, que o drizzle-kit usa para ler o drizzle.config.ts e o esquema.
+  esbuild: true
