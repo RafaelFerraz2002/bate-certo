@@ -1,13 +1,94 @@
+import { criarDataCivil } from '@bate-certo/dominio';
 import { describe, expect, it } from 'vitest';
 
 import {
   campoDeMorada,
   contaEntra,
   contasFolha,
+  dataDoLancamento,
+  LANCAMENTOS_SAFT,
+  lancamentoDeApuramento,
+  linhaDeAbertura,
   registarTerceiro,
   saftDeContabilidade,
   type TerceiroSaft,
 } from './regras-provisorias.ts';
+
+describe('⚠️ lançamentos: períodos de apuramento (13 a 16)', () => {
+  const { primeiroPeriodoDeApuramento, ultimoPeriodoDeApuramento } = LANCAMENTOS_SAFT;
+  const periodos = Array.from(
+    { length: ultimoPeriodoDeApuramento - primeiroPeriodoDeApuramento + 1 },
+    (_, i) => primeiroPeriodoDeApuramento + i,
+  );
+
+  it('os períodos de apuramento são o 13, 14, 15 e 16', () => {
+    expect(periodos).toStrictEqual([13, 14, 15, 16]);
+  });
+
+  it.each(periodos)('período %i → a data passa a 31/12 do mesmo ano', (periodo) => {
+    expect(dataDoLancamento(criarDataCivil(2025, 6, 15), periodo)).toStrictEqual(
+      criarDataCivil(2025, 12, 31),
+    );
+  });
+
+  it.each([0, 1, 6, 12])('período %i → a data fica como está', (periodo) => {
+    const data = criarDataCivil(2025, 6, 15);
+    expect(dataDoLancamento(data, periodo)).toBe(data);
+  });
+
+  it('como a app, um período acima de 16 também passa a 31/12', () => {
+    expect(dataDoLancamento(criarDataCivil(2024, 2, 29), 17)).toStrictEqual(
+      criarDataCivil(2024, 12, 31),
+    );
+  });
+});
+
+describe('⚠️ lançamentos: apuramento (contas 811 e 818)', () => {
+  it.each([
+    [['1211', '811'], true],
+    [['8111', '2111'], true],
+    [['818', '6221'], true],
+    [['81811'], true],
+    [['81', '812', '8', '7811', '1811'], false],
+    [[], false],
+  ])('contas %j → %s', (contas, esperado) => {
+    expect(lancamentoDeApuramento(contas)).toBe(esperado);
+  });
+});
+
+describe('⚠️ lançamentos: linhas de abertura', () => {
+  const normal = { mesEscrito: 3, periodo: 3, descricao: 'Pagamento fictício' };
+
+  it('uma linha normal não é de abertura', () => {
+    expect(linhaDeAbertura(normal)).toBe(false);
+  });
+
+  it('é de abertura com o Period 0', () => {
+    expect(linhaDeAbertura({ ...normal, periodo: 0 })).toBe(true);
+  });
+
+  it('é de abertura com o mês 00 escrito na data', () => {
+    expect(linhaDeAbertura({ ...normal, mesEscrito: 0 })).toBe(true);
+  });
+
+  it.each([
+    'Abertura do exercício',
+    'ABERTURA',
+    'Lançamento de passagem de ano',
+    'PASSAGEM DE ANO 2025',
+    'Ábertura',
+    'Reabertura de conta',
+  ])('é de abertura com o descritivo «%s» (sem acentos nem maiúsculas a contar)', (descricao) => {
+    expect(linhaDeAbertura({ ...normal, descricao })).toBe(true);
+  });
+
+  it.each(['Passagem do ano', 'Abert.', 'Abrir conta', ''])(
+    'o descritivo «%s» não chega',
+    (descricao) => {
+      expect(linhaDeAbertura({ ...normal, descricao })).toBe(false);
+    },
+  );
+});
 
 describe('⚠️ moradas vazias', () => {
   it.each(['desconhecido', 'Desconhecido', 'DESCONHECIDO', 'n/a', 'N/A', 'na', '-', '---', '0'])(

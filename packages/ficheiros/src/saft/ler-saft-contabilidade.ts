@@ -10,29 +10,34 @@
 // na app. As regras provisórias ⚠️ estão em regras-provisorias.ts.
 //
 // Lê o cabeçalho, o plano de contas e as fichas de clientes e fornecedores do SAF-T de
-// contabilidade. Os lançamentos ficam para o ticket seguinte: aqui só se confirma que existem.
+// contabilidade. Os lançamentos lê-os o ler-lancamentos.ts (#71): aqui só se confirma que existem.
+// O parser e a descodificação, partilhados pelos dois, estão em xml-saft.ts.
 
 import { cents, type Cents } from '@bate-certo/dinheiro';
-import { SaxesParser } from 'saxes';
 
-import { decodificarXml, ErroCodificacao } from '../xml/decodificar.ts';
 import { lerMontante } from './montante.ts';
 import {
   campoDeMorada,
   contaEntra,
   contasFolha,
   registarTerceiro,
-  saftDeContabilidade,
   type MoradaTerceiro,
   type TerceiroSaft,
 } from './regras-provisorias.ts';
+import {
+  CABECALHO,
+  criarParserSaft,
+  decodificarSaft,
+  erroValorInvalido,
+  ErroSaft,
+  exigirSaftDeContabilidade,
+  LANCAMENTOS,
+  LeitorPorCaminhos,
+  type Campos,
+} from './xml-saft.ts';
 
+export { ErroSaft };
 export type { MoradaTerceiro, TerceiroSaft };
-
-/** Um SAF-T que não se consegue ler. A mensagem não leva valores nem nomes: só o campo, a conta e a linha. */
-export class ErroSaft extends Error {
-  override readonly name = 'ErroSaft';
-}
 
 export type CabecalhoSaft = {
   /** `AuditFileVersion`. */
@@ -85,38 +90,16 @@ export type SaftContabilidade = {
 export async function lerSaftContabilidade(
   bytes: AsyncIterable<Uint8Array>,
 ): Promise<SaftContabilidade> {
-  const parser = new SaxesParser({ xmlns: true });
-  const leitor = new Leitor(() => parser.line);
-  parser.on('opentag', (tag) => leitor.abrir(tag.local));
-  parser.on('closetag', (tag) => leitor.fechar(tag.local));
-  parser.on('text', (texto) => leitor.acrescentar(texto));
-  parser.on('cdata', (texto) => leitor.acrescentar(texto));
-  parser.on('error', (erro) => {
-    throw new ErroSaft(`O ficheiro não é um XML válido (linha ${parser.line}).`, { cause: erro });
-  });
+  const leitor = new Leitor();
+  const parser = criarParserSaft(leitor);
   for await (const texto of decodificarSaft(bytes)) parser.write(texto);
   parser.close();
   return leitor.resultado();
 }
 
-/** O texto do ficheiro, com os erros de codificação como `ErroSaft`. */
-async function* decodificarSaft(bytes: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
-  try {
-    yield* decodificarXml(bytes);
-  } catch (erro) {
-    if (erro instanceof ErroCodificacao) throw new ErroSaft(erro.message, { cause: erro });
-    throw erro;
-  }
-}
-
-const CABECALHO = 'AuditFile/Header';
 const MORADA_DA_EMPRESA = `${CABECALHO}/CompanyAddress`;
 const CONTA = 'AuditFile/MasterFiles/GeneralLedgerAccounts/Account';
 const FICHAS = new Set(['AuditFile/MasterFiles/Customer', 'AuditFile/MasterFiles/Supplier']);
-const LANCAMENTOS = 'AuditFile/GeneralLedgerEntries';
-
-/** Os filhos de um elemento, pelo nome: fica o primeiro de cada nome, como na app. */
-type Campos = Map<string, string>;
 
 /** Uma ficha de cliente ou fornecedor, enquanto se lê. */
 type Ficha = {
@@ -130,11 +113,7 @@ type Ficha = {
 type ContaLida = Omit<ContaSaft, 'folha'>;
 
 /** Guarda o que interessa enquanto o XML passa, pelo caminho de cada elemento (sem prefixos). */
-class Leitor {
-  private readonly linha: () => number;
-  /** Os caminhos dos elementos abertos, do `AuditFile` ao atual. */
-  private readonly caminhos: string[] = [];
-  private texto = '';
+class Leitor extends LeitorPorCaminhos {
   private readonly cabecalho: Campos = new Map();
   private readonly moradaDaEmpresa: Campos = new Map();
   private readonly contas = new Map<string, ContaLida>();
@@ -143,15 +122,7 @@ class Leitor {
   private ficha: Ficha | null = null;
   private temLancamentos = false;
 
-  constructor(linha: () => number) {
-    this.linha = linha;
-  }
-
-  abrir(nome: string): void {
-    const pai = this.caminhos.at(-1);
-    const caminho = pai === undefined ? nome : `${pai}/${nome}`;
-    this.caminhos.push(caminho);
-    this.texto = '';
+  protected aoAbrir(caminho: string): void {
     if (caminho === CONTA) this.conta = new Map();
     if (caminho === LANCAMENTOS) this.temLancamentos = true;
     if (FICHAS.has(caminho)) {
@@ -164,24 +135,13 @@ class Leitor {
     } else if (caminho === this.ficha?.caminhoDaMorada) this.ficha.moradas.push(new Map());
   }
 
-  acrescentar(texto: string): void {
-    this.texto += texto;
-  }
-
-  fechar(nome: string): void {
-    const caminho = this.caminhos.pop() ?? '';
-    const destino = this.destino(this.caminhos.at(-1) ?? '');
-    if (destino && !destino.has(nome)) destino.set(nome, this.texto.trim());
-    this.texto = '';
-    if (caminho === CONTA && this.conta) this.fecharConta(this.conta);
+  protected aoFechar(caminho: string, nome: string, linha: number): void {
+    if (caminho === CONTA && this.conta) this.fecharConta(this.conta, linha);
     else if (caminho === this.ficha?.caminho) this.fecharFicha(this.ficha, nome);
   }
 
   resultado(): SaftContabilidade {
-    const base = this.cabecalho.get('TaxAccountingBasis') || null;
-    if (!saftDeContabilidade(base, this.temLancamentos)) {
-      throw new ErroSaft('É preciso o SAF-T de contabilidade, não o de faturação.');
-    }
+    exigirSaftDeContabilidade(this.cabecalho, this.temLancamentos);
     const todas = [...this.contas.values()];
     const folhas = contasFolha(todas);
     return {
@@ -194,7 +154,7 @@ class Leitor {
   }
 
   /** Onde se guardam os filhos do elemento `pai`, se interessarem. */
-  private destino(pai: string): Campos | null {
+  protected destino(pai: string): Campos | null {
     if (pai === CABECALHO) return this.cabecalho;
     if (pai === MORADA_DA_EMPRESA) return this.moradaDaEmpresa;
     if (pai === CONTA) return this.conta;
@@ -203,15 +163,13 @@ class Leitor {
     return null;
   }
 
-  private fecharConta(campos: Campos): void {
+  private fecharConta(campos: Campos, linha: number): void {
     this.conta = null;
     const id = campos.get('AccountID') ?? '';
     const montante = (nome: string): Cents => {
       const valor = lerMontante(campos.get(nome) ?? '');
       if (valor !== null) return valor;
-      throw new ErroSaft(
-        `O SAF-T tem um valor inválido em ${nome} (conta ${id}, linha ${this.linha()}).`,
-      );
+      throw erroValorInvalido(nome, `conta ${id}, linha ${linha}`);
     };
     const aberturaDebito = montante('OpeningDebitBalance');
     const aberturaCredito = montante('OpeningCreditBalance');
