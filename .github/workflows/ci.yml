@@ -38,16 +38,22 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       # Os testes do apps/api precisam de um PostgreSQL 15 real (#49). Passwords ao acaso, só para
-      # esta corrida: o arranque dos testes usa-as ao criar os utilizadores da base.
+      # esta corrida: a do superutilizador vai para a ação do PostgreSQL, as outras para o arranque
+      # dos testes, que as usa ao criar os utilizadores da base. Mascaradas antes de irem para o
+      # GITHUB_ENV: sem isso, apareciam no log de cada passo seguinte.
       - name: Passwords da base de dados
         shell: bash
         run: |
-          echo "BATE_CERTO_PG_SENHA_ADMIN=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-          echo "BATE_CERTO_PG_SENHA_APP=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          for nome in SUPERUTILIZADOR ADMIN APP; do
+            p=$(openssl rand -hex 24)
+            echo "::add-mask::$p"
+            echo "BATE_CERTO_PG_SENHA_$nome=$p" >> "$GITHUB_ENV"
+          done
       - uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
         id: postgres
         with:
           postgres-version: '15'
+          password: ${{ env.BATE_CERTO_PG_SENHA_SUPERUTILIZADOR }}
       - run: pnpm test
         env:
           BATE_CERTO_PG_SUPERUTILIZADOR: ${{ steps.postgres.outputs.connection-uri }}
@@ -94,16 +100,22 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       # Os testes do apps/api precisam de um PostgreSQL 15 real (#49). Passwords ao acaso, só para
-      # esta corrida: o arranque dos testes usa-as ao criar os utilizadores da base.
+      # esta corrida: a do superutilizador vai para a ação do PostgreSQL, as outras para o arranque
+      # dos testes, que as usa ao criar os utilizadores da base. Mascaradas antes de irem para o
+      # GITHUB_ENV: sem isso, apareciam no log de cada passo seguinte.
       - name: Passwords da base de dados
         shell: bash
         run: |
-          echo "BATE_CERTO_PG_SENHA_ADMIN=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
-          echo "BATE_CERTO_PG_SENHA_APP=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
+          for nome in SUPERUTILIZADOR ADMIN APP; do
+            p=$(openssl rand -hex 24)
+            echo "::add-mask::$p"
+            echo "BATE_CERTO_PG_SENHA_$nome=$p" >> "$GITHUB_ENV"
+          done
       - uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
         id: postgres
         with:
           postgres-version: '15'
+          password: ${{ env.BATE_CERTO_PG_SENHA_SUPERUTILIZADOR }}
       - run: pnpm test:cobertura
         env:
           BATE_CERTO_PG_SUPERUTILIZADOR: ${{ steps.postgres.outputs.connection-uri }}
