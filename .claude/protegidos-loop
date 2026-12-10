@@ -19,3 +19,4 @@ scripts/src/dinheiro-lint.test.ts
 scripts/src/vigia-do-loop.ts
 scripts/src/vigia-do-loop.test.ts
 docs/adr/**
+scripts/src/ordem-das-listas.test.ts
