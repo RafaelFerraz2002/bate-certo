@@ -122,6 +122,11 @@ A conciliação e-Fatura (EF-01) e a de terceiros (CT-01 a CT-03) ainda não est
 
     Pode ser um erro da app Gabinete. O código porta a regra como está, porque o #68 não autoriza mudá-la. Fica por validar com o gabinete, e o dono decide se abre um ticket para a corrigir.
 
+**Lançamentos do SAF-T** ⚠️ (como na app interna do gabinete, #71; `packages/ficheiros/src/saft/regras-provisorias.ts`): o SAF-T traz cada lançamento com o diário, o período (`Period`), a data e as linhas a débito e a crédito. O Bate Certo lê-os pela ordem do ficheiro; quem junta linhas de vários lançamentos (por exemplo, para o saldo linha a linha de uma conta) ordena-as pela data, o período, o número do lançamento e o número da linha, como a app.
+- **Períodos de apuramento:** os períodos 1 a 12 são os meses; os 13 a 16 são os lançamentos do fim do exercício, que apuram o resultado e fazem as regularizações. Nesses, a data passa a 31/12 e guarda-se o período original.
+- **Apuramento:** um lançamento com alguma linha nas contas 811 (resultado antes de impostos) ou 818 (resultado líquido) é de apuramento: é o que fecha os gastos e os rendimentos no resultado do ano.
+- **Abertura:** uma linha é de abertura (os saldos que passam do ano anterior) se o período for 0, se a data tiver o mês 00, ou se o descritivo tiver «PASSAGEM DE ANO» ou «ABERTURA». Fica marcada, sem se tirar: quem usa decide. ⚠️ Falta confirmar no SAF-T da empresa de demonstração do Primavera como se exporta a abertura, para não a contar duas vezes com o saldo de abertura do plano de contas (`OpeningDebitBalance`).
+
 ## 4. Regras de negócio
 
 Cada regra tem um identificador que não muda. Se uma regra deixar de valer, marca-se como **retirada** e o número não se reutiliza.

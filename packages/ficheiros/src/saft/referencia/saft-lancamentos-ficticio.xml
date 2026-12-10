@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SAF-T de contabilidade fictício, escrito à mão para os testes (ADR-005, secção 7). O NIF tem o dígito de controlo inválido. -->
+<AuditFile xmlns="urn:OECD:StandardAuditFile-Tax:PT_1.04_01">
+  <Header>
+    <AuditFileVersion>1.04_01</AuditFileVersion>
+    <CompanyID>500000001</CompanyID>
+    <TaxRegistrationNumber>500000001</TaxRegistrationNumber>
+    <TaxAccountingBasis>C</TaxAccountingBasis>
+    <CompanyName>Empresa Inventada de Exemplo, Lda</CompanyName>
+    <FiscalYear>2025</FiscalYear>
+    <StartDate>2025-01-01</StartDate>
+    <EndDate>2025-12-31</EndDate>
+  </Header>
+  <MasterFiles>
+    <GeneralLedgerAccounts>
+      <Account>
+        <AccountID>1211</AccountID>
+        <AccountDescription>Banco Fictício</AccountDescription>
+        <OpeningDebitBalance>0.00</OpeningDebitBalance>
+        <OpeningCreditBalance>0.00</OpeningCreditBalance>
+        <ClosingDebitBalance>1238.20</ClosingDebitBalance>
+        <ClosingCreditBalance>0.00</ClosingCreditBalance>
+        <GroupingCategory>GM</GroupingCategory>
+      </Account>
+    </GeneralLedgerAccounts>
+  </MasterFiles>
+  <GeneralLedgerEntries>
+    <NumberOfEntries>5</NumberOfEntries>
+    <TotalDebit>10262.80</TotalDebit>
+    <TotalCredit>10262.80</TotalCredit>
+    <Journal>
+      <JournalID>ABE</JournalID>
+      <Description>Diário de abertura fictício</Description>
+      <Transaction>
+        <TransactionID>2025-01-01 ABE 1</TransactionID>
+        <Period>0</Period>
+        <TransactionDate>2025-01-01</TransactionDate>
+        <SourceID>Exemplo</SourceID>
+        <Description>Abertura do exercício</Description>
+        <DocArchivalNumber>ABE 1</DocArchivalNumber>
+        <TransactionType>N</TransactionType>
+        <GLPostingDate>2025-01-01</GLPostingDate>
+        <Lines>
+          <DebitLine>
+            <RecordID>1</RecordID>
+            <AccountID>1211</AccountID>
+            <SourceDocumentID>ABE 1</SourceDocumentID>
+            <SystemEntryDate>2025-01-02T09:00:00</SystemEntryDate>
+            <DebitAmount>1000.00</DebitAmount>
+          </DebitLine>
+          <CreditLine>
+            <RecordID>2</RecordID>
+            <AccountID>51</AccountID>
+            <SourceDocumentID>ABE 1</SourceDocumentID>
+            <SystemEntryDate>2025-01-02T09:00:00</SystemEntryDate>
+            <Description>Capital fictício</Description>
+            <CreditAmount>1000.00</CreditAmount>
+          </CreditLine>
+        </Lines>
+      </Transaction>
+    </Journal>
+    <Journal>
+      <JournalID>BAN</JournalID>
+      <Description>Diário de bancos fictício</Description>
+      <Transaction>
+        <TransactionID>2025-02-03 BAN 2</TransactionID>
+        <Period>2</Period>
+        <TransactionDate>2025-02-03</TransactionDate>
+        <SourceID>Exemplo</SourceID>
+        <Description>Recebimento de cliente fictício</Description>
+        <DocArchivalNumber>BAN 2</DocArchivalNumber>
+        <TransactionType>N</TransactionType>
+        <GLPostingDate>2025-02-03</GLPostingDate>
+        <Lines>
+          <CreditLine>
+            <RecordID>2</RecordID>
+            <AccountID>2111001</AccountID>
+            <SourceDocumentID>FT 1/7</SourceDocumentID>
+            <SystemEntryDate>2025-02-03T10:00:00</SystemEntryDate>
+            <Description></Description>
+            <CreditAmount>250.50</CreditAmount>
+          </CreditLine>
+          <DebitLine>
+            <RecordID>1</RecordID>
+            <AccountID>1211</AccountID>
+            <SourceDocumentID>FT 1/7</SourceDocumentID>
+            <SystemEntryDate>2025-02-03T10:00:00</SystemEntryDate>
+            <Description>Transferência recebida</Description>
+            <DebitAmount>250.5</DebitAmount>
+          </DebitLine>
+        </Lines>
+      </Transaction>
+      <Transaction>
+        <TransactionID>2025-01-20 BAN 1</TransactionID>
+        <Period>1</Period>
+        <TransactionDate>2025-01-20</TransactionDate>
+        <SourceID>Exemplo</SourceID>
+        <Description>Juros &amp; comissões</Description>
+        <DocArchivalNumber>BAN 1</DocArchivalNumber>
+        <TransactionType>N</TransactionType>
+        <GLPostingDate>2025-01-20</GLPostingDate>
+        <Lines>
+          <DebitLine>
+            <RecordID>1</RecordID>
+            <AccountID>6241</AccountID>
+            <SourceDocumentID>BAN 1</SourceDocumentID>
+            <SystemEntryDate>2025-01-20T11:00:00</SystemEntryDate>
+            <Description>Comissão fictícia</Description>
+            <DebitAmount>12.30</DebitAmount>
+          </DebitLine>
+          <CreditLine>
+            <RecordID>2</RecordID>
+            <AccountID>1211</AccountID>
+            <SourceDocumentID>BAN 1</SourceDocumentID>
+            <SystemEntryDate>2025-01-20T11:00:00</SystemEntryDate>
+            <CreditAmount>12.30</CreditAmount>
+          </CreditLine>
+        </Lines>
+      </Transaction>
+    </Journal>
+    <Journal>
+      <JournalID>APU</JournalID>
+      <Description>Diário de apuramento fictício</Description>
+      <Transaction>
+        <TransactionID>2025-12-15 APU 1</TransactionID>
+        <Period>14</Period>
+        <TransactionDate>2025-12-15</TransactionDate>
+        <SourceID>Exemplo</SourceID>
+        <Description>Apuramento fictício</Description>
+        <DocArchivalNumber>APU 1</DocArchivalNumber>
+        <TransactionType>A</TransactionType>
+        <GLPostingDate>2025-12-15</GLPostingDate>
+        <Lines>
+          <DebitLine>
+            <RecordID>1</RecordID>
+            <AccountID>72</AccountID>
+            <SourceDocumentID>APU 1</SourceDocumentID>
+            <SystemEntryDate>2025-12-15T12:00:00</SystemEntryDate>
+            <DebitAmount>5000.00</DebitAmount>
+          </DebitLine>
+          <CreditLine>
+            <RecordID>2</RecordID>
+            <AccountID>811</AccountID>
+            <SourceDocumentID>APU 1</SourceDocumentID>
+            <SystemEntryDate>2025-12-15T12:00:00</SystemEntryDate>
+            <CreditAmount>5000.00</CreditAmount>
+          </CreditLine>
+        </Lines>
+      </Transaction>
+      <Transaction>
+        <TransactionID>2025-12-31 APU 2</TransactionID>
+        <Period>15</Period>
+        <TransactionDate>2025-12-31</TransactionDate>
+        <SourceID>Exemplo</SourceID>
+        <Description>Resultado líquido fictício</Description>
+        <DocArchivalNumber>APU 2</DocArchivalNumber>
+        <TransactionType>A</TransactionType>
+        <GLPostingDate>2025-12-31</GLPostingDate>
+        <Lines>
+          <DebitLine>
+            <RecordID>1</RecordID>
+            <AccountID>811</AccountID>
+            <SourceDocumentID>APU 2</SourceDocumentID>
+            <SystemEntryDate>2025-12-31T12:00:00</SystemEntryDate>
+            <DebitAmount>4000.00</DebitAmount>
+          </DebitLine>
+          <CreditLine>
+            <RecordID>2</RecordID>
+            <AccountID>818</AccountID>
+            <SourceDocumentID>APU 2</SourceDocumentID>
+            <SystemEntryDate>2025-12-31T12:00:00</SystemEntryDate>
+            <CreditAmount>4000.00</CreditAmount>
+          </CreditLine>
+        </Lines>
+      </Transaction>
+    </Journal>
+  </GeneralLedgerEntries>
+</AuditFile>

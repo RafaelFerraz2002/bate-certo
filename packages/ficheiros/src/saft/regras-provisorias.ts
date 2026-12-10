@@ -5,9 +5,79 @@
 // não só pela falta de `GeneralLedgerEntries`, para aceitar o SAF-T de uma empresa parada (decisão
 // do dono, 2026-12-09, no PR #108).
 //
-// ⚠️ Regras provisórias da leitura do SAF-T de contabilidade, todas aqui (ticket #70): portadas da
-// app como estão, até serem validadas com o gabinete (docs/origem-app-gabinete.md). A única fora
-// daqui é a do saldo vazio, que conta como zero: fica em montante.ts, onde se lê cada valor.
+// Os lançamentos (ticket #71): app/ccengine.js (fromSaft: o período acima de 12 em 31/12; a
+// abertura em addRow) e app/contas.js (lerSaft: o apuramento pelas contas 811 e 818). Mudanças: a
+// abertura conta também o `Period` 0 do SAF-T, além do mês 00 da data e do descritivo (decisão do
+// dono, 2026-12-09, no #71); a linha de abertura fica marcada, sem se tirar.
+//
+// ⚠️ Regras provisórias da leitura do SAF-T de contabilidade, todas aqui (tickets #70 e #71):
+// portadas da app como estão, até serem validadas com o gabinete (docs/origem-app-gabinete.md). Fora
+// daqui ficam a do saldo vazio, que conta como zero (em montante.ts, onde se lê cada valor), e as
+// datas do Primavera, com o mês 00 e os meses 13 a 15 escritos na data (no domínio, #64).
+
+import {
+  criarDataCivil,
+  DATAS_PRIMAVERA,
+  normalizarTexto,
+  type DataCivil,
+} from '@bate-certo/dominio';
+
+/**
+ * ⚠️ Constantes provisórias dos lançamentos do SAF-T, copiadas da app Gabinete 1.10.30
+ * (app/ccengine.js, fromSaft e addRow; app/contas.js, lerSaft).
+ */
+export const LANCAMENTOS_SAFT = Object.freeze({
+  /**
+   * Os períodos de apuramento (`Period` 13 a 16): os lançamentos do fim do exercício que apuram o
+   * resultado e fazem as regularizações. A data passa a 31/12. Como na app, conta qualquer período
+   * acima de 12; num SAF-T válido, o último é o 16.
+   */
+  primeiroPeriodoDeApuramento: 13,
+  ultimoPeriodoDeApuramento: 16,
+  /**
+   * As contas do apuramento do resultado: 811 (resultado antes de impostos) e 818 (resultado
+   * líquido). Um lançamento com alguma linha numa delas (ou numa subconta) é de apuramento.
+   */
+  contasDeApuramento: Object.freeze(['811', '818']),
+  /** O `Period` da abertura do exercício (os saldos que passam do ano anterior). */
+  periodoDeAbertura: 0,
+  /** Um descritivo com um destes textos (sem acentos, em maiúsculas) marca a linha de abertura. */
+  textosDeAbertura: Object.freeze(['PASSAGEM DE ANO', 'ABERTURA']),
+});
+
+/** ⚠️ A data efetiva de um lançamento: 31/12 do mesmo ano nos períodos de apuramento. */
+export function dataDoLancamento(data: DataCivil, periodo: number): DataCivil {
+  return periodo >= LANCAMENTOS_SAFT.primeiroPeriodoDeApuramento
+    ? criarDataCivil(data.ano, 12, 31)
+    : data;
+}
+
+/** ⚠️ Um lançamento é de apuramento se alguma das suas contas for a 811 ou a 818 (ou subconta). */
+export function lancamentoDeApuramento(contas: readonly string[]): boolean {
+  return contas.some((conta) =>
+    LANCAMENTOS_SAFT.contasDeApuramento.some((apuramento) => conta.startsWith(apuramento)),
+  );
+}
+
+/**
+ * ⚠️ Uma linha é de abertura se a data tiver o mês 00 escrito (`mesEscrito`, como na app), se o
+ * `Period` for 0, ou se o descritivo (o da linha, ou o herdado do lançamento) tiver «PASSAGEM DE
+ * ANO» ou «ABERTURA», sem contar com acentos nem maiúsculas.
+ */
+export function linhaDeAbertura({
+  mesEscrito,
+  periodo,
+  descricao,
+}: {
+  readonly mesEscrito: number;
+  readonly periodo: number;
+  readonly descricao: string;
+}): boolean {
+  if (mesEscrito === DATAS_PRIMAVERA.mesAbertura) return true;
+  if (periodo === LANCAMENTOS_SAFT.periodoDeAbertura) return true;
+  const normal = normalizarTexto(descricao);
+  return LANCAMENTOS_SAFT.textosDeAbertura.some((texto) => normal.includes(texto));
+}
 
 /**
  * ⚠️ Os `TaxAccountingBasis` de contabilidade: C (contabilidade) e I (contabilidade integrada com a

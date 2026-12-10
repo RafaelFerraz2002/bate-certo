@@ -9,4 +9,12 @@ export {
   type SaftContabilidade,
   type TerceiroSaft,
 } from './saft/ler-saft-contabilidade.ts';
+export {
+  compararLinhasDeLancamento,
+  lerLancamentos,
+  type Lancamento,
+  type LinhaComLancamento,
+  type LinhaLancamento,
+  type OpcoesLancamentos,
+} from './saft/ler-lancamentos.ts';
 export { abrirXmlDoZip } from './zip/abrir-xml-do-zip.ts';
