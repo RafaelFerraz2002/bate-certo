@@ -105,7 +105,7 @@ export type AvisoContinuidade =
 export interface ExtratosJuntos<E extends ExtratoDaConta = ExtratoDaConta> {
   /**
    * Os extratos com período, ordenados pelo início; com o mesmo início, primeiro o que acaba mais
-   * tarde; com o mesmo período, pelo nome.
+   * tarde; com o mesmo período, pelo nome e depois pelos saldos inicial e final.
    */
   readonly extratos: readonly ExtratoComPeriodo<E>[];
   /** Os movimentos de cada extrato, pela ordem dos extratos, com o saldo corrente. */
@@ -151,15 +151,17 @@ export interface SequenciaContinua<E extends ExtratoDaConta = ExtratoDaConta> {
 const temPeriodo = <E extends ExtratoDaConta>(extrato: E): extrato is ExtratoComPeriodo<E> =>
   extrato.periodo !== undefined;
 
-function compararTexto(a: string, b: string): number {
+/** Negativo, zero ou positivo, como no `sort`, para textos e números. */
+function comparar<T extends string | number>(a: T, b: T): number {
   if (a === b) return 0;
   return a < b ? -1 : 1;
 }
 
 /**
  * Os extratos com período, ordenados pelo início; com o mesmo início, primeiro o que acaba mais
- * tarde (o que contém o outro); com o mesmo período, pelo nome. Assim o resultado não depende da
- * ordem em que os extratos chegam.
+ * tarde (o que contém o outro); com o mesmo período, pelo nome e depois pelos saldos inicial e final.
+ * Assim os avisos não dependem da ordem em que os extratos chegam. Dois extratos iguais em tudo isto
+ * dão os mesmos avisos, por qualquer ordem.
  */
 function ordenarExtratos<E extends ExtratoDaConta>(extratos: readonly E[]): ExtratoComPeriodo<E>[] {
   return extratos
@@ -168,7 +170,9 @@ function ordenarExtratos<E extends ExtratoDaConta>(extratos: readonly E[]): Extr
       (a, b) =>
         compararDatas(a.periodo.inicio, b.periodo.inicio) ||
         compararDatas(b.periodo.fim, a.periodo.fim) ||
-        compararTexto(a.nome, b.nome),
+        comparar(a.nome, b.nome) ||
+        comparar(a.saldoInicial, b.saldoInicial) ||
+        comparar(a.saldoFinal, b.saldoFinal),
     );
 }
 

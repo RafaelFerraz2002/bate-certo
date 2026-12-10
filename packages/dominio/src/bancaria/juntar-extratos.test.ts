@@ -85,6 +85,8 @@ function extratosComTudo(semente: number): readonly ExtratoDaConta[] {
   return [
     ...ficticios.map((extrato, i) => doGerador(extrato, `extrato-${i + 1}.pdf`)),
     doGerador(primeiro, 'repetido.pdf'),
+    // O mesmo período e o mesmo nome, com outro saldo final.
+    { ...doGerador(primeiro, 'repetido.pdf'), saldoFinal: somar([primeiro.saldoFinal, cents(1)]) },
     doGerador(contido, 'contido.pdf'),
   ];
 }
@@ -297,6 +299,15 @@ describe('juntarExtratos', () => {
     const b = extrato('b.pdf', dia(1, 1), dia(1, 31), 1000, [5]);
 
     expect(juntarExtratos([b, a]).extratos.map((e) => e.nome)).toEqual(['a.pdf', 'b.pdf']);
+  });
+
+  it('com o mesmo período e o mesmo nome, os avisos não dependem da ordem recebida', () => {
+    const a = extrato('extrato.pdf', dia(1, 1), dia(1, 31), 1000, [100]);
+    const b = extrato('extrato.pdf', dia(1, 1), dia(1, 31), 1000, [200]);
+    const fevereiro = extrato('fevereiro.pdf', dia(2, 1), dia(2, 28), 1200);
+
+    expect(juntarExtratos([b, a, fevereiro])).toEqual(juntarExtratos([a, b, fevereiro]));
+    expect(tipos(juntarExtratos([b, a, fevereiro]).avisos)).toEqual(['repetido', 'saldo']);
   });
 
   it('R4: um extrato contido noutro não dá aviso de saldo: não tem nenhum extrato antes dele na cadeia', () => {
