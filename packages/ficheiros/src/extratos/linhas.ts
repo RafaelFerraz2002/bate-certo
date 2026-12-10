@@ -83,7 +83,8 @@ export interface ItemDeTexto {
 
 const CONFIANCA_SEM_OCR = 100;
 
-const alturaDe = (palavra: Palavra): number => palavra.caixa.y1 - palavra.caixa.y0;
+/** A altura da caixa de uma palavra. */
+export const alturaDe = (palavra: Palavra): number => palavra.caixa.y1 - palavra.caixa.y0;
 
 const porX = (a: Palavra, b: Palavra): number => a.caixa.x0 - b.caixa.x0;
 
@@ -120,7 +121,6 @@ function palavrasDoItem(item: ItemDeTexto): Palavra[] {
  */
 export function agruparEmLinhas(itens: readonly ItemDeTexto[]): Linha[] {
   const palavras = itens
-    .filter((item) => item.texto.trim() !== '')
     .flatMap(palavrasDoItem)
     .sort((a, b) => a.caixa.y1 - b.caixa.y1 || porX(a, b));
   const grupos: { base: number; palavras: Palavra[] }[] = [];

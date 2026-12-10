@@ -34,6 +34,7 @@ export {
   type MontanteExtrato,
   type NumeroDaLinha,
   type OpcoesMontante,
+  type Sinal,
 } from './extratos/montantes.ts';
 export {
   compararLinhasDeLancamento,

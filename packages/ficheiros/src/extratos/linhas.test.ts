@@ -36,7 +36,11 @@ const linhaCom = (palavras: Palavra[]): Linha => ({
   texto: palavras.map((p) => p.texto).join(' '),
 });
 
-const pagina = (...linhas: Linha[]): PaginaLida => ({ largura: 1656, numero: 1, linhas });
+const pagina = (...linhas: Linha[]): PaginaLida => ({
+  largura: TOLERANCIAS_LINHAS.larguraDaPagina,
+  numero: 1,
+  linhas,
+});
 
 const textos = (resultado: PaginaLida): string[][] =>
   resultado.linhas.map((l) => l.palavras.map((p) => p.texto));

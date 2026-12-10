@@ -11,7 +11,7 @@
 
 import { cents, type Cents } from '@bate-certo/dinheiro';
 
-import type { Palavra } from './linhas.ts';
+import { alturaDe, type Palavra } from './linhas.ts';
 
 /**
  * ⚠️ Confianças e tolerâncias provisórias da leitura dos montantes, copiadas da app Gabinete 1.10.30
@@ -46,11 +46,13 @@ export interface OpcoesMontante {
   readonly modo: ModoMontante;
 }
 
+/** −1 (negativo), 1 (positivo) ou 0 (o texto não diz). */
+export type Sinal = -1 | 0 | 1;
+
 export interface MontanteExtrato {
   /** O valor sem sinal, em cêntimos. */
   readonly valor: Cents;
-  /** −1 (negativo), 1 (positivo) ou 0 (o texto não diz). */
-  readonly sinal: -1 | 0 | 1;
+  readonly sinal: Sinal;
   /** De 0 a 1: quanto confiar na leitura (ver `LEITURA_MONTANTES`). */
   readonly confianca: number;
 }
@@ -80,8 +82,6 @@ function emCents(inteiros: string, decimais: string): Cents | undefined {
   if (total > BigInt(Number.MAX_SAFE_INTEGER)) return undefined;
   return cents(Number.parseInt(total.toString(), 10));
 }
-
-type Sinal = -1 | 0 | 1;
 
 /** Tira o lixo do OCR dos decimais: «12,3400» → «12,34»; «12,345» → «12,34» (com `lixo`). */
 function semLixoNosDecimais(texto: string): { resto: string; lixo: boolean } {
@@ -160,10 +160,8 @@ export function lerMontanteExtrato(
 
 /** A palavra parece um pedaço de número: algarismos, separadores e até 3 caracteres no fim. */
 export function pareceNumero(texto: string): boolean {
-  return /^[«“"'(~\-+−–]?[\d.,/ ]*\d[\d.,/]*[^\d\s]{0,3}$/.test(texto) && /\d/.test(texto);
+  return /^[«“"'(~\-+−–]?[\d.,/ ]*\d[\d.,/]*[^\d\s]{0,3}$/.test(texto);
 }
-
-const alturaDe = (palavra: Palavra): number => palavra.caixa.y1 - palavra.caixa.y0;
 
 /** Os algarismos do início de um texto (depois do sinal): o grupo mais à esquerda. */
 const grupoDaEsquerda = (texto: string): string =>
@@ -173,8 +171,7 @@ const grupoDaEsquerda = (texto: string): string =>
 function fimDoNumero(palavra: Palavra): number {
   const { texto, caixa } = palavra;
   const nucleo = /^.*\d/.exec(texto)?.[0] ?? texto;
-  const temLixo = /^\d+[.,/]\d{3,}/.test(texto) && /[.,/]\d{2}/.test(texto);
-  const lixo = temLixo ? (/[.,/]\d{2}(\d+)/.exec(texto)?.[1]?.length ?? 0) : 0;
+  const lixo = /^\d+[.,/]\d{2}(\d+)/.exec(texto)?.[1]?.length ?? 0;
   const cauda = texto.length - nucleo.length + lixo;
   if (cauda === 0) return caixa.x1;
   return caixa.x0 + ((caixa.x1 - caixa.x0) * (texto.length - cauda)) / texto.length;
@@ -235,6 +232,28 @@ function numerosDoGrupo(grupo: readonly Palavra[], opcoes: OpcoesMontante): Nume
   return numeros;
 }
 
+/** Dois pedaços seguidos estão longe demais para serem o mesmo número. */
+function afastadas(anterior: Palavra, palavra: Palavra): boolean {
+  const altura = Math.max(
+    LEITURA_MONTANTES.alturaMinimaDaPalavra,
+    alturaDe(palavra),
+    alturaDe(anterior),
+  );
+  return palavra.caixa.x0 - anterior.caixa.x1 > altura * LEITURA_MONTANTES.distanciaNoGrupo;
+}
+
+/** Um traço sozinho: o zero de uma coluna vazia. */
+const tracoComoZero = (palavra: Palavra): NumeroDaLinha => ({
+  valor: cents(0),
+  sinal: 0,
+  confianca: LEITURA_MONTANTES.confiancaTraco,
+  x0: palavra.caixa.x0,
+  x1: palavra.caixa.x1,
+  texto: '-',
+  qualidade: 1,
+  traco: true,
+});
+
 /**
  * ⚠️ Os números de uma linha do extrato, da esquerda para a direita, só com as palavras que acabam
  * depois de `xMinimo`: junta os pedaços de um número (milhares, decimais à parte), lê-os com o
@@ -255,33 +274,15 @@ export function numerosDaLinha(
     .filter((p) => p.caixa.x1 > xMinimo)
     .sort((a, b) => a.caixa.x0 - b.caixa.x0);
   for (const palavra of ordenadas) {
+    const anterior = grupo.at(-1);
     if (/^[-–—]$/.test(palavra.texto)) {
       fecharGrupo();
-      numeros.push({
-        valor: cents(0),
-        sinal: 0,
-        confianca: LEITURA_MONTANTES.confiancaTraco,
-        x0: palavra.caixa.x0,
-        x1: palavra.caixa.x1,
-        texto: '-',
-        qualidade: 1,
-        traco: true,
-      });
-    } else if (pareceNumero(palavra.texto)) {
-      const anterior = grupo.at(-1);
-      if (anterior) {
-        const altura = Math.max(
-          LEITURA_MONTANTES.alturaMinimaDaPalavra,
-          alturaDe(palavra),
-          alturaDe(anterior),
-        );
-        if (palavra.caixa.x0 - anterior.caixa.x1 > altura * LEITURA_MONTANTES.distanciaNoGrupo) {
-          fecharGrupo();
-        }
-      }
-      grupo.push(palavra);
-    } else {
+      numeros.push(tracoComoZero(palavra));
+    } else if (!pareceNumero(palavra.texto)) {
       fecharGrupo();
+    } else {
+      if (anterior && afastadas(anterior, palavra)) fecharGrupo();
+      grupo.push(palavra);
     }
   }
   fecharGrupo();

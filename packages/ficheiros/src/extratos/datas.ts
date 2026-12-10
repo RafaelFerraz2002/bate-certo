@@ -13,9 +13,10 @@
 import {
   compararDatas,
   criarDataCivil,
-  fimDoMes,
   normalizarTexto,
   type DataCivil,
+  type MovimentoLido,
+  type PeriodoExtrato,
 } from '@bate-certo/dominio';
 
 /**
@@ -84,25 +85,24 @@ const completa = (ano: number, mes: number, dia: number): DataLida => ({
 type Formato = (texto: string, contexto: ContextoData) => DataLida | null;
 
 /** Os formatos, pela ordem da app: o primeiro que servir ganha. */
+/** Um formato de data completa: a expressão e o grupo do ano, do mês e do dia. */
+const completaPor =
+  (formato: RegExp, ano: number, mes: number, dia: number): Formato =>
+  (t) => {
+    const m = formato.exec(t);
+    return m ? completa(inteiro(m[ano]), inteiro(m[mes]), inteiro(m[dia])) : null;
+  };
+
 const FORMATOS: readonly Formato[] = [
-  (t) => {
-    const m = /^(\d{4})[-/.:](\d{1,2})[-/.:](\d{1,2})$/.exec(t);
-    return m ? completa(inteiro(m[1]), inteiro(m[2]), inteiro(m[3])) : null;
-  },
-  (t) => {
-    const m = /^(\d{1,2})[-/.:](\d{1,2})[-/.:](\d{4})$/.exec(t);
-    return m ? completa(inteiro(m[3]), inteiro(m[2]), inteiro(m[1])) : null;
-  },
+  completaPor(/^(\d{4})[-/.:](\d{1,2})[-/.:](\d{1,2})$/, 1, 2, 3),
+  completaPor(/^(\d{1,2})[-/.:](\d{1,2})[-/.:](\d{4})$/, 3, 2, 1),
   (t) => {
     const m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2})$/.exec(t);
     if (!m) return null;
     const [a, b, c] = [inteiro(m[1]), inteiro(m[2]), inteiro(m[3])];
     return mesEDiaPossiveis(b, a) || mesEDiaPossiveis(b, c) ? { tipo: 'anoCurto', a, b, c } : null;
   },
-  (t) => {
-    const m = /^(\d{2})(\d{2})[-/.:](\d{4})$/.exec(t);
-    return m ? completa(inteiro(m[3]), inteiro(m[2]), inteiro(m[1])) : null;
-  },
+  completaPor(/^(\d{2})(\d{2})[-/.:](\d{4})$/, 3, 2, 1),
   (t) => {
     const m = /^(\d{4})[-/.:]?(\d{2})(\d{2})$/.exec(t);
     const ano = inteiro(m?.[1]);
@@ -155,22 +155,15 @@ export interface LinhaComDatas {
 }
 
 /** O período que o cabeçalho do extrato diz, se o diz. */
-export interface PeriodoDoCabecalho {
-  readonly inicio?: DataCivil;
-  readonly fim?: DataCivil;
-}
+export type PeriodoDoCabecalho = Partial<PeriodoExtrato>;
 
 export interface OpcoesDatas {
   /** O ano a usar quando o extrato não diz nenhum: o ano do relógio injetado (ADR-005). */
   readonly anoPorOmissao?: number;
 }
 
-export interface DatasDaLinha {
-  readonly dataLancamento: DataCivil;
-  readonly dataValor: DataCivil;
-  /** A data de lançamento não se leu (ou não servia) e veio de outro lado. */
-  readonly dataPreenchida: boolean;
-}
+/** As datas de um movimento lido; `dataPreenchida` se a de lançamento não se leu ou não servia. */
+export type DatasDaLinha = Pick<MovimentoLido, 'dataLancamento' | 'dataValor' | 'dataPreenchida'>;
 
 export interface PeriodoResolvido {
   /** O do cabeçalho ou, sem ele, a data de lançamento mais antiga (e a mais recente). */
@@ -192,16 +185,15 @@ export class ErroDatasExtrato extends Error {
 }
 
 /** O número AAAAMMDD de uma data, como na app (para as janelas). */
-const numeroDaData = (ano: number, mes: number, dia: number): number =>
-  ano * 10_000 + mes * 100 + dia;
+const chave = (data: DataCivil): number => data.ano * 10_000 + data.mes * 100 + data.dia;
 
-const chave = (data: DataCivil): number => numeroDaData(data.ano, data.mes, data.dia);
-
-/** A data, se existir no calendário. */
+/** A data, se existir no calendário (as regras são as da `DataCivil`). */
 function dataCivilSeExistir(ano: number, mes: number, dia: number): DataCivil | null {
-  if (!Number.isInteger(ano) || ano < 1 || ano > 9999 || mes < 1 || mes > 12 || dia < 1)
+  try {
+    return criarDataCivil(ano, mes, dia);
+  } catch {
     return null;
-  return dia <= fimDoMes(criarDataCivil(ano, mes, 1)).dia ? criarDataCivil(ano, mes, dia) : null;
+  }
 }
 
 /**
@@ -235,11 +227,7 @@ function anoCurtoPrimeiro(linhas: readonly LinhaComDatas[]): boolean {
   return new Set(curtas.map((d) => d.a)).size < new Set(curtas.map((d) => d.c)).size;
 }
 
-interface DiaMesAno {
-  readonly ano: number;
-  readonly mes: number;
-  readonly dia: number;
-}
+type DiaMesAno = Omit<Extract<DataLida, { tipo: 'completa' }>, 'tipo'>;
 
 /** O ano mais frequente nas datas completas (no empate, o menor), como o ano de referência da app. */
 function anoMaisFrequente(completas: readonly DiaMesAno[]): number | undefined {
@@ -317,15 +305,13 @@ function escolherDatas(
   colunas: LinhaComDatas['colunasDasDatas'],
 ): [DataCivil | undefined, DataCivil | undefined] {
   const [primeira, segunda] = datas;
-  if (datas.length >= 2 && colunas) {
-    const maisPerto = (x: number): number =>
-      datas.reduce(
-        (melhor, d, i) => (Math.abs(d.x - x) < Math.abs((datas[melhor]?.x ?? 0) - x) ? i : melhor),
-        0,
-      );
+  if (primeira && segunda && colunas) {
+    // No empate, fica a mais à esquerda.
+    const maisPerto = (x: number): { data: DataCivil; x: number } =>
+      datas.reduce((melhor, d) => (Math.abs(d.x - x) < Math.abs(melhor.x - x) ? d : melhor));
     const lancamento = maisPerto(colunas.lancamento);
     const valor = maisPerto(colunas.valor);
-    if (lancamento !== valor) return [datas[lancamento]?.data, datas[valor]?.data];
+    if (lancamento !== valor) return [lancamento.data, valor.data];
   }
   return [primeira?.data, (segunda ?? primeira)?.data];
 }
@@ -404,12 +390,10 @@ export function resolverDatas(
   const completas = linhas
     .flatMap((l) => l.datas)
     .flatMap(({ data }) => completaDe(data, anoCurto) ?? []);
+  const ano =
+    anoMaisFrequente(completas) ?? periodo.fim?.ano ?? periodo.inicio?.ano ?? opcoes.anoPorOmissao;
+  // Só dá erro se alguma data precisar do ano.
   const anoDeReferencia = (): number => {
-    const ano =
-      anoMaisFrequente(completas) ??
-      periodo.fim?.ano ??
-      periodo.inicio?.ano ??
-      opcoes.anoPorOmissao;
     if (ano === undefined) {
       throw new ErroDatasExtrato(
         'Falta o ano do extrato: não há datas com ano, nem período, nem ano por omissão.',
