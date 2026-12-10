@@ -85,6 +85,11 @@ function extratosComTudo(semente: number): readonly ExtratoDaConta[] {
   return [
     ...ficticios.map((extrato, i) => doGerador(extrato, `extrato-${i + 1}.pdf`)),
     doGerador(primeiro, 'repetido.pdf'),
+    // O mesmo período, nome e saldos, com os movimentos por outra ordem.
+    {
+      ...doGerador(primeiro, 'repetido.pdf'),
+      movimentos: primeiro.movimentos.map(movimentoDoGerador).reverse(),
+    },
     // O mesmo período e o mesmo nome, com outro saldo final.
     { ...doGerador(primeiro, 'repetido.pdf'), saldoFinal: somar([primeiro.saldoFinal, cents(1)]) },
     doGerador(contido, 'contido.pdf'),
@@ -308,6 +313,23 @@ describe('juntarExtratos', () => {
 
     expect(juntarExtratos([b, a, fevereiro])).toEqual(juntarExtratos([a, b, fevereiro]));
     expect(tipos(juntarExtratos([b, a, fevereiro]).avisos)).toEqual(['repetido', 'saldo']);
+  });
+
+  it('com o mesmo período, nome e saldos, o resultado não depende da ordem recebida (desempata pelos movimentos)', () => {
+    const a = extrato('extrato.pdf', dia(1, 1), dia(1, 31), 1000, [100, -100]);
+    const b = extrato('extrato.pdf', dia(1, 1), dia(1, 31), 1000, [200, -200]);
+    const c = extrato('extrato.pdf', dia(1, 1), dia(1, 31), 1000, [100, -100, 5, -5]);
+    const d = { ...a, movimentos: a.movimentos.map((m) => ({ ...m, descritivo: 'OUTRO' })) };
+    const e = { ...a, movimentos: a.movimentos.map((m) => ({ ...m, dataValor: dia(1, 2) })) };
+
+    for (const [x, y] of [
+      [a, b],
+      [a, c],
+      [a, d],
+      [a, e],
+    ] as const) {
+      expect(juntarExtratos([y, x])).toEqual(juntarExtratos([x, y]));
+    }
   });
 
   it('R4: um extrato contido noutro não dá aviso de saldo: não tem nenhum extrato antes dele na cadeia', () => {

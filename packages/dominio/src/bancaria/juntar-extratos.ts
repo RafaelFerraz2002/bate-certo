@@ -105,7 +105,7 @@ export type AvisoContinuidade =
 export interface ExtratosJuntos<E extends ExtratoDaConta = ExtratoDaConta> {
   /**
    * Os extratos com período, ordenados pelo início; com o mesmo início, primeiro o que acaba mais
-   * tarde; com o mesmo período, pelo nome e depois pelos saldos inicial e final.
+   * tarde; com o mesmo período, pelo nome, pelos saldos inicial e final e pelos movimentos.
    */
   readonly extratos: readonly ExtratoComPeriodo<E>[];
   /** Os movimentos de cada extrato, pela ordem dos extratos, com o saldo corrente. */
@@ -157,11 +157,32 @@ function comparar<T extends string | number>(a: T, b: T): number {
   return a < b ? -1 : 1;
 }
 
+/** Compara dois movimentos pela data, a data-valor, o valor e o descritivo. */
+const compararMovimento = (a: Movimento, b: Movimento): number =>
+  compararDatas(a.data, b.data) ||
+  compararDatas(a.dataValor, b.dataValor) ||
+  comparar(a.valor, b.valor) ||
+  comparar(a.descritivo, b.descritivo);
+
+/**
+ * Compara as listas de movimentos, movimento a movimento; se uma começa pela outra, a mais curta vem
+ * primeiro.
+ */
+function compararMovimentos(a: readonly Movimento[], b: readonly Movimento[]): number {
+  for (const [i, movimento] of a.entries()) {
+    const outro = b[i];
+    if (outro === undefined) break;
+    const diferenca = compararMovimento(movimento, outro);
+    if (diferenca !== 0) return diferenca;
+  }
+  return comparar(a.length, b.length);
+}
+
 /**
  * Os extratos com período, ordenados pelo início; com o mesmo início, primeiro o que acaba mais
- * tarde (o que contém o outro); com o mesmo período, pelo nome e depois pelos saldos inicial e final.
- * Assim os avisos não dependem da ordem em que os extratos chegam. Dois extratos iguais em tudo isto
- * dão os mesmos avisos, por qualquer ordem.
+ * tarde (o que contém o outro); com o mesmo período, pelo nome, pelos saldos inicial e final e pelos
+ * movimentos. Assim o resultado não depende da ordem em que os extratos chegam (dois extratos iguais
+ * em tudo isto são o mesmo, por qualquer ordem).
  */
 function ordenarExtratos<E extends ExtratoDaConta>(extratos: readonly E[]): ExtratoComPeriodo<E>[] {
   return extratos
@@ -172,7 +193,8 @@ function ordenarExtratos<E extends ExtratoDaConta>(extratos: readonly E[]): Extr
         compararDatas(b.periodo.fim, a.periodo.fim) ||
         comparar(a.nome, b.nome) ||
         comparar(a.saldoInicial, b.saldoInicial) ||
-        comparar(a.saldoFinal, b.saldoFinal),
+        comparar(a.saldoFinal, b.saldoFinal) ||
+        compararMovimentos(a.movimentos, b.movimentos),
     );
 }
 
