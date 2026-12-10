@@ -1,19 +1,26 @@
 #!/bin/bash
 # O PR tem review do CodeRabbit sobre o commit atual? (CLAUDE.md, regra 9; skill ticket-em-loop)
-# Uso: bash .claude/skills/ticket-em-loop/revisto.sh NN    (corre dentro do repositório)
+# Uso: bash .claude/skills/ticket-em-loop/revisto.sh NN [COMMIT]    (corre dentro do repositório)
+#   COMMIT (opcional, para testar): confere como se esse commit local fosse o commit atual do PR.
 # Sai com 0 se tem, com 1 se não tem, com 2 se não conseguiu ver.
 #
-# Conta um review sobre o commit atual ou sobre um commit anterior do PR com o MESMO diff do PR:
-# as linhas que o PR acrescenta e tira em relação ao main, sem contar os números das linhas. É o
-# caso de um merge do main que não mexeu nas linhas do PR (decisão do dono, #119). Um commit que
-# mude uma linha do PR, também ao resolver um conflito, precisa de review novo.
+# Conta um review sobre o commit atual, ou sobre um commit anterior do PR quando, desde esse commit,
+# o PR só recebeu merges do main SEM conflitos: cada commit novo do PR (pelo primeiro pai) é um merge
+# cujo segundo pai está no main e cuja árvore é exatamente a que o git faz sozinho ao juntar os dois
+# pais (decisão do dono, #119). Um merge com conflitos resolvidos à mão, ou qualquer outro commit,
+# precisa de review novo.
 set -uo pipefail
 R=RafaelFerraz2002/bate-certo
-NN=${1:?uso: revisto.sh NUMERO_DO_PR}
+NN=${1:?uso: revisto.sh NUMERO_DO_PR [COMMIT]}
 
-git fetch -q origin main || exit 2
-git fetch -q origin "pull/$NN/head" || exit 2
-HEAD_PR=$(git rev-parse FETCH_HEAD) || exit 2
+# Uma referência só desta execução: a fila e o loop podem correr este script ao mesmo tempo no mesmo
+# clone, e o FETCH_HEAD é partilhado.
+REF="refs/revisto/pr-$NN-$$"
+trap 'git update-ref -d "$REF" 2>/dev/null' EXIT
+buscar() { git fetch -q origin "$@" || { sleep 5 && git fetch -q origin "$@"; }; }
+buscar main || exit 2
+buscar "+pull/$NN/head:$REF" || exit 2
+HEAD_PR=$(git rev-parse --verify -q "${2:-$REF}^{commit}") || exit 2
 
 # Os commits revistos: os reviews com corpo (as respostas nas conversas vêm com o corpo vazio e não
 # contam) e o marcador do comentário de resumo, que fica também quando o review não encontra nada.
@@ -26,13 +33,6 @@ REVISTOS=$(
   } | sort -u
 ) || exit 2
 
-# O diff do PR num commit: do ponto onde se separou do main até ao commit, sem contexto, sem os
-# números das linhas (@@) e sem os hashes dos ficheiros (index).
-diff_do_pr() {
-  git diff -U0 --binary --no-color --no-ext-diff --no-renames \
-    "$(git merge-base "$1" origin/main)" "$1" | grep -v -e '^@@' -e '^index '
-}
-
 for C in $REVISTOS; do
   if [ "$C" = "$HEAD_PR" ]; then
     echo "#$NN revisto: review sobre o commit atual (${HEAD_PR:0:7})."
@@ -40,24 +40,32 @@ for C in $REVISTOS; do
   fi
 done
 
-ATUAL=$(diff_do_pr "$HEAD_PR")
-for C in $REVISTOS; do
-  git merge-base --is-ancestor "$C" "$HEAD_PR" 2>/dev/null || continue
-  if [ "$(diff_do_pr "$C")" = "$ATUAL" ]; then
-    echo "#$NN revisto: o review sobre ${C:0:7} conta para ${HEAD_PR:0:7} (o diff do PR é o mesmo; só entrou o main)."
-    exit 0
-  fi
-done
+# Desde o commit revisto $1, o PR só recebeu merges do main sem conflitos?
+so_entrou_o_main() {
+  local C=$1 M ARVORE
+  git rev-list --first-parent "$HEAD_PR" | grep -qx "$C" || return 1
+  for M in $(git rev-list --first-parent "$C..$HEAD_PR"); do
+    set -- $(git rev-list --parents -n 1 "$M") # o commit e os pais
+    [ $# -eq 3 ] || return 1
+    git merge-base --is-ancestor "$3" origin/main || return 1
+    ARVORE=$(git merge-tree --write-tree "$2" "$3" 2>/dev/null) || return 1 # sai com 1 se houver conflitos
+    [ "$(echo "$ARVORE" | head -1)" = "$(git rev-parse "$M^{tree}")" ] || return 1
+  done
+}
 
 ULTIMO=""
 for C in $REVISTOS; do
   git merge-base --is-ancestor "$C" "$HEAD_PR" 2>/dev/null || continue
+  if so_entrou_o_main "$C"; then
+    echo "#$NN revisto: o review sobre ${C:0:7} conta para ${HEAD_PR:0:7} (depois só entrou o main, por merges sem conflitos)."
+    exit 0
+  fi
   if [ -z "$ULTIMO" ] || git merge-base --is-ancestor "$ULTIMO" "$C"; then ULTIMO=$C; fi
 done
 if [ -z "$ULTIMO" ]; then
   echo "#$NN sem review: o CodeRabbit ainda não reviu nenhum commit deste PR."
   exit 1
 fi
-echo "#$NN sem review: o diff do PR mudou depois do último commit revisto (${ULTIMO:0:7}). Diferenças (< revisto, > atual):"
-diff <(diff_do_pr "$ULTIMO") <(echo "$ATUAL") | head -40
+echo "#$NN sem review: depois do último commit revisto (${ULTIMO:0:7}) há commits que não são só o main a entrar:"
+git log --first-parent --format='  %h %s' "$ULTIMO..$HEAD_PR" | head -20
 exit 1

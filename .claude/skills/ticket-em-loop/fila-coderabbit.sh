@@ -34,34 +34,51 @@ vaga_livre() {
 }
 
 # O PR aberto mais antigo que precisa de review: não é rascunho nem do Renovate, não tem o CI
-# vermelho (o job Dependências não conta) e o revisto.sh diz que não tem review.
+# vermelho (o job Dependências não conta) e o revisto.sh diz que não tem review. Sai com 2 se não
+# conseguir ver um PR: nesse caso não se pede nada (um pedido mal dirigido gasta a vaga de uma hora).
 proximo_pr() {
-  local NN FALHAS
-  for NN in $(gh pr list -R "$R" --state open -L 200 --json number,isDraft,author \
-    --jq '[.[]|select(.isDraft|not)|select(.author.login|test("renovate")|not)|.number]|sort|.[]'); do
+  local NN FALHAS LISTA ESTADO
+  LISTA=$(gh pr list -R "$R" --state open -L 200 --json number,isDraft,author \
+    --jq '[.[]|select(.isDraft|not)|select(.author.login|test("renovate")|not)|.number]|sort|.[]') || return 2
+  for NN in $LISTA; do
+    # O gh pr checks também sai com erro quando há verificações a correr: conta só a resposta.
     FALHAS=$(gh pr checks "$NN" -R "$R" --json name,bucket \
       --jq '[.[]|select(.bucket=="fail" and (.name|startswith("Depend")|not))]|length' 2>/dev/null)
-    [ "${FALHAS:-0}" -gt 0 ] && continue
+    case "$FALHAS" in
+      '' | *[!0-9]*) echo "Não consegui ler o CI do #$NN." >&2; return 2 ;;
+    esac
+    [ "$FALHAS" -gt 0 ] && continue
     bash "$AQUI/revisto.sh" "$NN" >/dev/null 2>&1
-    [ $? -eq 1 ] && { echo "$NN"; return; }
+    ESTADO=$?
+    [ "$ESTADO" -eq 2 ] && { echo "Não consegui ver os reviews do #$NN." >&2; return 2; }
+    [ "$ESTADO" -eq 1 ] && { echo "$NN"; return 0; }
   done
+  return 0
 }
 
 if [ "${1:-}" = "--ver" ]; then
   LIVRE=$(vaga_livre) || exit 2
-  echo "Vaga livre às $(hora "$LIVRE") UTC; próximo PR na fila: #$(proximo_pr)"
+  PROXIMO=$(proximo_pr) || exit 2
+  echo "Vaga livre às $(hora "$LIVRE") UTC; próximo PR na fila: ${PROXIMO:+#}${PROXIMO:-nenhum}"
   exit 0
 fi
 
+# Trinco: o mkdir é atómico, por isso só uma fila passa daqui. Um trinco de uma fila que já morreu
+# (o pid lá dentro já não corre) apaga-se uma vez e tenta-se outra vez.
 TRINCO_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/bate-certo"
-TRINCO="$TRINCO_DIR/fila-coderabbit.pid"
+TRINCO="$TRINCO_DIR/fila-coderabbit.trinco"
 mkdir -p "$TRINCO_DIR"
-if [ -f "$TRINCO" ] && kill -0 "$(cat "$TRINCO")" 2>/dev/null; then
-  echo "Já há uma fila do CodeRabbit a correr (pid $(cat "$TRINCO")); não faço nada."
-  exit 0
+apanhar_trinco() { mkdir "$TRINCO" 2>/dev/null && echo $$ >"$TRINCO/pid"; }
+if ! apanhar_trinco; then
+  DONO_DO_TRINCO=$(cat "$TRINCO/pid" 2>/dev/null)
+  if [ -n "$DONO_DO_TRINCO" ] && kill -0 "$DONO_DO_TRINCO" 2>/dev/null; then
+    echo "Já há uma fila do CodeRabbit a correr (pid $DONO_DO_TRINCO); não faço nada."
+    exit 0
+  fi
+  rm -rf "$TRINCO"
+  apanhar_trinco || { echo "Outra fila apanhou o trinco agora mesmo; não faço nada."; exit 0; }
 fi
-echo $$ >"$TRINCO"
-trap 'rm -f "$TRINCO"' EXIT
+trap '[ "$(cat "$TRINCO/pid" 2>/dev/null)" = "$$" ] && rm -rf "$TRINCO"' EXIT
 
 for TENTATIVA in 1 2 3; do
   while :; do
@@ -74,7 +91,7 @@ for TENTATIVA in 1 2 3; do
     sleep "$ESPERA"
   done
 
-  NN=$(proximo_pr)
+  NN=$(proximo_pr) || exit 2
   if [ -z "$NN" ]; then
     echo "$(hora "$(date -u +%s)") nenhum PR aberto precisa de review do CodeRabbit."
     exit 0
@@ -83,15 +100,23 @@ for TENTATIVA in 1 2 3; do
   gh pr comment "$NN" -R "$R" --body "@coderabbitai review" >/dev/null || exit 2
   echo "$(hora "$PEDIDO") pedido o review do #$NN."
 
-  # Aceite se, em 5 minutos, o CodeRabbit não responder com um aviso de limite.
+  # Aceite se, em 5 minutos, o CodeRabbit não responder com um aviso de limite. Uma leitura falhada
+  # não conta como "sem aviso": se nenhuma das 5 der resposta, sai sem saber (e sem pedir outra vez).
   RECUSADO=0
+  LIDAS=0
   for _ in 1 2 3 4 5; do
     sleep 60
-    RECUSADO=$(gh api "repos/$R/issues/$NN/comments" --paginate --jq "[.[]|select(.user.login==\"coderabbitai[bot]\"
+    RESPOSTA=$(gh api "repos/$R/issues/$NN/comments" --paginate --jq "[.[]|select(.user.login==\"coderabbitai[bot]\"
       and (.body|test(\"Review rate limited|Review limit reached\"))
-      and (.updated_at|fromdateiso8601) >= $PEDIDO)]|length" | awk '{s+=$1} END {print s+0}')
+      and (.updated_at|fromdateiso8601) >= $PEDIDO)]|length") || continue
+    LIDAS=$((LIDAS + 1))
+    RECUSADO=$(echo "$RESPOSTA" | awk '{s+=$1} END {print s+0}') # uma linha por página
     [ "$RECUSADO" -gt 0 ] && break
   done
+  if [ "$LIDAS" -eq 0 ]; then
+    echo "Pedi o review do #$NN, mas não consegui ver se foi aceite. Não peço outra vez: vê o PR."
+    exit 2
+  fi
   if [ "$RECUSADO" -eq 0 ]; then
     echo "$(hora "$(date -u +%s)") pedido do #$NN aceite: o review chega em geral dentro de 15 minutos. Próxima vaga às $(hora $((PEDIDO + 3660))) UTC."
     exit 0
