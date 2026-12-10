@@ -1,6 +1,16 @@
 // Pacote `ficheiros` (ADR-001, secção 5): os leitores dos ficheiros que o gabinete carrega.
 
 export {
+  agruparEmLinhas,
+  limparLinhas,
+  TOLERANCIAS_LINHAS,
+  type Caixa,
+  type ItemDeTexto,
+  type Linha,
+  type PaginaLida,
+  type Palavra,
+} from './extratos/linhas.ts';
+export {
   compararLinhasDeLancamento,
   lerLancamentos,
   type Lancamento,
