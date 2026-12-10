@@ -174,6 +174,9 @@ Quando um extrato se sobrepõe a outro já importado (por exemplo, de 15/01 a 15
 - **Como se prova:** unitário (sobreposição parcial, movimentos repetidos legítimos) e invariante (importar o mesmo conteúdo duas vezes dá sempre o mesmo resultado que importar uma; a cadeia de saldos bate).
 - **Requisitos:** CB-02.
 
+**Juntar os extratos de uma conta** ⚠️ (como na app interna do gabinete 1.10.30, `app/recengine.js`, `mergeBank`, e `app/template.html`, `renderBatch`; #87, `packages/dominio/src/bancaria/juntar-extratos.ts`): os extratos com período ordenam-se pelo início, e o saldo corrente recomeça em cada extrato no seu saldo inicial. Entre dois extratos seguidos avisa-se: do mesmo período («extrato repetido?»); de uma falta, quando o seguinte começa mais de 1 dia depois do fim do anterior; de uma sobreposição («confirme que não há movimentos repetidos»); e de um saldo inicial diferente do saldo final do anterior (este, só quando não há falta nem período repetido). Aqui só se avisa: tirar os movimentos repetidos no intervalo comum fica para a importação.
+- **Sequência contínua a uma data de referência** ⚠️ (como na app, `app/recengine.js`, `reconcile`, 1.10.30): numa reconciliação a uma data, só se usa a sequência contínua de extratos que acaba nessa data. Recua-se do último extrato que começa até à data enquanto cada um começar no máximo 1 dia depois do fim do anterior (uma sobreposição não corta). Os extratos que começam depois da data também entram, para se saber o que ficou regularizado depois. Se a sequência for cortada, avisa-se em que dia começa a reconciliação. A tolerância de 1 dia e os textos dos avisos são provisórios.
+
 ### R5. Os valores guardam-se em cêntimos inteiros
 
 Todos os valores em euros guardam-se e calculam-se como números inteiros de cêntimos. Nunca se usam números com vírgula flutuante. Num movimento, o sinal positivo é dinheiro que entra na conta (um débito na conta 12) e o negativo é dinheiro que sai (um crédito).
