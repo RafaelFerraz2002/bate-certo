@@ -70,15 +70,16 @@ export function palavrasDoBloco(
   confianca: () => number,
 ): PalavraFicticia[] {
   const largura = bloco.texto.length * LARGURA_CARACTER;
-  let x = bloco.alinhar === 'esquerda' ? bloco.x : bloco.x - largura;
-  return bloco.texto.split(' ').map((texto) => {
+  const inicio = bloco.alinhar === 'esquerda' ? bloco.x : bloco.x - largura;
+  // Só as sequências sem espaços são palavras; os espaços a mais contam na posição da seguinte.
+  return [...bloco.texto.matchAll(/\S+/g)].map(({ 0: texto, index }) => {
+    const x0 = inicio + index * LARGURA_CARACTER;
     const caixa: Caixa = Object.freeze({
-      x0: x,
+      x0,
       y0: y,
-      x1: x + texto.length * LARGURA_CARACTER,
+      x1: x0 + texto.length * LARGURA_CARACTER,
       y1: y + ALTURA_LINHA,
     });
-    x = caixa.x1 + LARGURA_CARACTER;
     return Object.freeze({ texto, caixa, confianca: confianca() });
   });
 }

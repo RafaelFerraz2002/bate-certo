@@ -26,8 +26,14 @@ export interface GabineteFicticio {
   readonly empresas: readonly EmpresaFicticia[];
 }
 
+/**
+ * O máximo de empresas por gabinete: os nomes combinam-se de listas pequenas (300 nomes distintos,
+ * partilhados pelos dois gabinetes), e com mais deixava de haver nomes novos.
+ */
+export const MAXIMO_EMPRESAS_POR_GABINETE = 50;
+
 export interface OpcoesGabinetes {
-  /** Quantas empresas em cada gabinete (pelo menos 2; por omissão, 2 ou 3). */
+  /** Quantas empresas em cada gabinete (de 2 a 50; por omissão, 2 ou 3). */
   readonly empresasPorGabinete?: number;
 }
 
@@ -64,8 +70,17 @@ export function gerarGabinetes(
   opcoes: OpcoesGabinetes = {},
 ): readonly GabineteFicticio[] {
   const { empresasPorGabinete } = opcoes;
-  if (empresasPorGabinete !== undefined && empresasPorGabinete < 2) {
-    throw new RangeError('Cada gabinete tem pelo menos duas empresas (ADR-005, secção 7).');
+  if (
+    empresasPorGabinete !== undefined &&
+    !(
+      Number.isInteger(empresasPorGabinete) &&
+      empresasPorGabinete >= 2 &&
+      empresasPorGabinete <= MAXIMO_EMPRESAS_POR_GABINETE
+    )
+  ) {
+    throw new RangeError(
+      `Cada gabinete tem de 2 (ADR-005, secção 7) a ${MAXIMO_EMPRESAS_POR_GABINETE} empresas (recebido: ${empresasPorGabinete}).`,
+    );
   }
   const unico = criarUnicos(aleatorio);
   const nomesGabinete = aleatorio.baralhar(NOMES_GABINETES);

@@ -375,3 +375,24 @@ describe('paginasDoExtrato: caixas e confiança', () => {
     expect(descritivo.caixa.x1).toBeLessThan(debito.caixa.x0);
   });
 });
+
+describe('descritivos com espaços a mais', () => {
+  it('não dão palavras vazias nem caixas sem largura, e o espaço a mais conta na posição', () => {
+    const base = extratoDe(10_000, [-500]);
+    const [movimento] = base.movimentos;
+    const comEspacos: ExtratoFicticio = {
+      ...base,
+      movimentos: [{ ...movimento!, descritivo: ' PAG  SERV   AGUA ' }],
+    };
+    const palavras = paginasDoExtrato(criarAleatorio(1), comEspacos, {
+      layout: 'debito-credito',
+    }).flatMap((p) => p.palavras);
+    expect(palavras.every((p) => p.texto !== '' && p.caixa.x1 > p.caixa.x0)).toBe(true);
+    const pag = palavras.find((p) => p.texto === 'PAG')!;
+    const serv = palavras.find((p) => p.texto === 'SERV')!;
+    const agua = palavras.find((p) => p.texto === 'AGUA')!;
+    const larguraCaracter = (pag.caixa.x1 - pag.caixa.x0) / 3;
+    expect(serv.caixa.x0 - pag.caixa.x1).toBe(2 * larguraCaracter);
+    expect(agua.caixa.x0 - serv.caixa.x1).toBe(3 * larguraCaracter);
+  });
+});

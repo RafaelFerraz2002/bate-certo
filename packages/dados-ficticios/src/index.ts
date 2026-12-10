@@ -17,6 +17,7 @@ export type {
   GabineteFicticio,
   OpcoesGabinetes,
 } from './gabinetes.ts';
+export { MAXIMO_EMPRESAS_POR_GABINETE } from './gabinetes.ts';
 export { criarGerador, SEMENTE_DOS_TESTES, type Gerador } from './gerador.ts';
 export { BANCOS, type Banco } from './identificadores.ts';
 export type {

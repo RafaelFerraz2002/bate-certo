@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { criarAleatorio } from './aleatorio.ts';
-import { gerarGabinetes } from './gabinetes.ts';
+import { gerarGabinetes, MAXIMO_EMPRESAS_POR_GABINETE } from './gabinetes.ts';
 
 // ADR-005, secção 7: sempre dois gabinetes e, em cada um, pelo menos duas empresas, para que "A não
 // vê nada de B" seja sempre testável (R3).
@@ -30,6 +30,21 @@ describe('gerarGabinetes', () => {
     const gabinetes = gerarGabinetes(criarAleatorio(1), { empresasPorGabinete: 4 });
     expect(gabinetes.map((g) => g.empresas.length)).toEqual([4, 4]);
     expect(() => gerarGabinetes(criarAleatorio(1), { empresasPorGabinete: 1 })).toThrow(RangeError);
+  });
+
+  it.each([Number.NaN, 2.5, MAXIMO_EMPRESAS_POR_GABINETE + 1])(
+    'recusa um número de empresas que não é um inteiro entre 2 e o máximo: %s',
+    (empresasPorGabinete) => {
+      expect(() => gerarGabinetes(criarAleatorio(1), { empresasPorGabinete })).toThrow(RangeError);
+    },
+  );
+
+  it('com o máximo de empresas, os nomes continuam todos diferentes', () => {
+    const gabinetes = gerarGabinetes(criarAleatorio(4), {
+      empresasPorGabinete: MAXIMO_EMPRESAS_POR_GABINETE,
+    });
+    const nomes = gabinetes.flatMap((g) => g.empresas.map((e) => e.nome));
+    expect(new Set(nomes).size).toBe(2 * MAXIMO_EMPRESAS_POR_GABINETE);
   });
 
   it('os identificadores, os NIFs e os IBANs não se repetem', () => {
