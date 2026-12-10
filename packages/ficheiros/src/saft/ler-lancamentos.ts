@@ -20,18 +20,16 @@ import {
 } from '@bate-certo/dominio';
 
 import { lerMontante } from './montante.ts';
+import { dataDoLancamento, lancamentoDeApuramento, linhaDeAbertura } from './regras-provisorias.ts';
 import {
-  dataDoLancamento,
-  lancamentoDeApuramento,
-  linhaDeAbertura,
-  saftDeContabilidade,
-} from './regras-provisorias.ts';
-import {
+  CABECALHO,
   criarParserSaft,
   decodificarSaft,
-  ErroSaft,
-  MENSAGEM_SAFT_DE_FATURACAO,
-  type LeitorXml,
+  erroValorInvalido,
+  exigirSaftDeContabilidade,
+  LANCAMENTOS,
+  LeitorPorCaminhos,
+  type Campos,
 } from './xml-saft.ts';
 
 /** Uma linha de um lançamento (`DebitLine` ou `CreditLine`). */
@@ -93,7 +91,7 @@ export async function* lerLancamentos(
     yield* leitor.tirarProntos();
   }
   parser.close();
-  leitor.confirmarContabilidade(true);
+  leitor.confirmarContabilidade();
 }
 
 /** Uma linha com o lançamento a que pertence: o que se ordena ao juntar linhas de vários lançamentos. */
@@ -113,7 +111,7 @@ export function compararLinhasDeLancamento(a: LinhaComLancamento, b: LinhaComLan
     compararDatas(a.lancamento.data, b.lancamento.data) ||
     a.lancamento.periodo - b.lancamento.periodo ||
     compararTexto(a.lancamento.id, b.lancamento.id) ||
-    numeroDoRegisto(a.linha.recordId) - numeroDoRegisto(b.linha.recordId)
+    (lerInteiro(a.linha.recordId) ?? 0) - (lerInteiro(b.linha.recordId) ?? 0)
   );
 }
 
@@ -123,30 +121,26 @@ function compararTexto(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
-function numeroDoRegisto(recordId: string): number {
-  return lerInteiro(recordId) ?? 0;
-}
-
 /** Um número inteiro sem sinal, escrito só com algarismos, ou `null`. */
 function lerInteiro(texto: string): number | null {
   return /^\d+$/.test(texto) ? Number.parseInt(texto, 10) : null;
 }
 
-const CABECALHO = 'AuditFile/Header';
-const LANCAMENTOS = 'AuditFile/GeneralLedgerEntries';
 const DIARIO = `${LANCAMENTOS}/Journal`;
 const TRANSACAO = `${DIARIO}/Transaction`;
 /** Os elementos das linhas: em qualquer sítio dentro do `Transaction` (no SAF-T, em `Lines`), como na app. */
-const LADOS: ReadonlyMap<string, Lado> = new Map([
-  ['DebitLine', 'D'],
-  ['CreditLine', 'C'],
+const TIPOS_DE_LINHA: ReadonlyMap<string, TipoDeLinha> = new Map([
+  ['DebitLine', { lado: 'D', campoDoValor: 'DebitAmount' }],
+  ['CreditLine', { lado: 'C', campoDoValor: 'CreditAmount' }],
 ]);
-const CAMPO_DO_VALOR: Readonly<Record<Lado, string>> = { D: 'DebitAmount', C: 'CreditAmount' };
 
-/** Os filhos de um elemento, pelo nome: fica o primeiro de cada nome, como na app. */
-type Campos = Map<string, string>;
+type TipoDeLinha = { readonly lado: Lado; readonly campoDoValor: string };
 
-type LinhaAberta = { readonly caminho: string; readonly lado: Lado; readonly campos: Campos };
+type LinhaAberta = {
+  readonly caminho: string;
+  readonly tipo: TipoDeLinha;
+  readonly campos: Campos;
+};
 
 type LinhaLida = Omit<LinhaLancamento, 'abertura'>;
 
@@ -160,11 +154,8 @@ type TransacaoAberta = {
 const campo = (campos: Campos, nome: string): string => campos.get(nome) ?? '';
 
 /** Guarda o lançamento que está a passar e junta os que acabaram, até serem tirados. */
-class Leitor implements LeitorXml {
+class Leitor extends LeitorPorCaminhos {
   private readonly prefixos: readonly string[];
-  /** Os caminhos dos elementos abertos, do `AuditFile` ao atual (sem prefixos). */
-  private readonly caminhos: string[] = [];
-  private texto = '';
   private readonly cabecalho: Campos = new Map();
   private temLancamentos = false;
   private diario: Campos = new Map();
@@ -173,35 +164,27 @@ class Leitor implements LeitorXml {
   private prontos: Lancamento[] = [];
 
   constructor(prefixos: readonly string[]) {
+    super();
     this.prefixos = prefixos;
   }
 
-  abrir(nome: string, linha: number): void {
-    const pai = this.caminhos.at(-1);
-    const caminho = pai === undefined ? nome : `${pai}/${nome}`;
-    this.caminhos.push(caminho);
-    this.texto = '';
-    const lado = LADOS.get(nome);
+  protected aoAbrir(caminho: string, nome: string, linha: number): void {
+    const tipo = TIPOS_DE_LINHA.get(nome);
     if (caminho === LANCAMENTOS) this.temLancamentos = true;
     else if (caminho === DIARIO) this.diario = new Map();
     else if (caminho === TRANSACAO) this.transacao = { linha, campos: new Map(), linhas: [] };
-    else if (lado && this.transacao && !this.linha) {
-      this.linha = { caminho, lado, campos: new Map() };
+    else if (tipo && this.transacao && !this.linha) {
+      this.linha = { caminho, tipo, campos: new Map() };
     }
   }
 
-  acrescentar(texto: string): void {
-    this.texto += texto;
-  }
-
-  fechar(nome: string, linha: number): void {
-    const caminho = this.caminhos.pop() ?? '';
-    const destino = this.destino(this.caminhos.at(-1) ?? '');
-    if (destino && !destino.has(nome)) destino.set(nome, this.texto.trim());
-    this.texto = '';
+  protected aoFechar(caminho: string, _nome: string, linha: number): void {
     if (caminho === this.linha?.caminho) this.fecharLinha(this.linha, linha);
     else if (caminho === TRANSACAO && this.transacao) this.fecharTransacao(this.transacao);
-    else if (caminho === CABECALHO) this.confirmarContabilidade(false);
+    // Com o TaxAccountingBasis, o SAF-T de faturação recusa-se antes do primeiro lançamento.
+    else if (caminho === CABECALHO && this.cabecalho.get('TaxAccountingBasis')) {
+      this.confirmarContabilidade();
+    }
   }
 
   /** Os lançamentos que acabaram desde a última vez. */
@@ -212,20 +195,15 @@ class Leitor implements LeitorXml {
   }
 
   /**
-   * Recusa o SAF-T de faturação, pela mesma regra do `lerSaftContabilidade`. Com o
-   * `TaxAccountingBasis`, decide-se no fim do cabeçalho, antes do primeiro lançamento; sem ele, só
-   * no fim do ficheiro se sabe se há `GeneralLedgerEntries`.
+   * Recusa o SAF-T de faturação, pela mesma regra do `lerSaftContabilidade`. Sem o
+   * `TaxAccountingBasis`, só no fim do ficheiro se sabe se há `GeneralLedgerEntries`.
    */
-  confirmarContabilidade(fimDoFicheiro: boolean): void {
-    const base = this.cabecalho.get('TaxAccountingBasis') || null;
-    if (base === null && !fimDoFicheiro) return;
-    if (!saftDeContabilidade(base, this.temLancamentos)) {
-      throw new ErroSaft(MENSAGEM_SAFT_DE_FATURACAO);
-    }
+  confirmarContabilidade(): void {
+    exigirSaftDeContabilidade(this.cabecalho, this.temLancamentos);
   }
 
   /** Onde se guardam os filhos do elemento `pai`, se interessarem. */
-  private destino(pai: string): Campos | null {
+  protected destino(pai: string): Campos | null {
     if (pai === CABECALHO) return this.cabecalho;
     if (pai === DIARIO) return this.diario;
     if (pai === TRANSACAO) return this.transacao?.campos ?? null;
@@ -233,19 +211,15 @@ class Leitor implements LeitorXml {
     return null;
   }
 
-  private fecharLinha({ lado, campos }: LinhaAberta, linha: number): void {
+  private fecharLinha({ tipo, campos }: LinhaAberta, linha: number): void {
     this.linha = null;
     const conta = campo(campos, 'AccountID');
-    const nomeDoValor = CAMPO_DO_VALOR[lado];
-    const valor = lerMontante(campo(campos, nomeDoValor));
-    if (valor === null) {
-      throw new ErroSaft(
-        `O SAF-T tem um valor inválido em ${nomeDoValor} (conta ${conta}, linha ${linha}).`,
-      );
-    }
+    const valor = lerMontante(campo(campos, tipo.campoDoValor));
+    if (valor === null)
+      throw erroValorInvalido(tipo.campoDoValor, `conta ${conta}, linha ${linha}`);
     this.transacao?.linhas.push({
       conta,
-      lado,
+      lado: tipo.lado,
       valor,
       descricao: campo(campos, 'Description'),
       recordId: campo(campos, 'RecordID'),
@@ -254,12 +228,10 @@ class Leitor implements LeitorXml {
 
   private fecharTransacao({ linha, campos, linhas }: TransacaoAberta): void {
     this.transacao = null;
-    const invalido = (nome: string) =>
-      new ErroSaft(`O SAF-T tem um valor inválido em ${nome} (lançamento da linha ${linha}).`);
+    const onde = `lançamento da linha ${linha}`;
     const periodo = lerInteiro(campo(campos, 'Period'));
-    if (periodo === null) throw invalido('Period');
-    const lida = lerData(campo(campos, 'TransactionDate'));
-    if (lida === null) throw invalido('TransactionDate');
+    if (periodo === null) throw erroValorInvalido('Period', onde);
+    const lida = lerDataDoLancamento(campo(campos, 'TransactionDate'), onde);
 
     const descricao = campo(campos, 'Description');
     const pedidas = linhas
@@ -291,11 +263,14 @@ class Leitor implements LeitorXml {
   }
 }
 
-/** A data como o Primavera a escreve (#64), ou `null` se não for uma data que exista. */
-function lerData(texto: string): DataPrimavera | null {
+/** A `TransactionDate` como o Primavera a escreve (#64); sem formato de data, ou impossível, dá erro. */
+function lerDataDoLancamento(texto: string, onde: string): DataPrimavera {
+  let lida: DataPrimavera | null;
   try {
-    return lerDataPrimavera(texto);
-  } catch {
-    return null;
+    lida = lerDataPrimavera(texto);
+  } catch (erro) {
+    throw erroValorInvalido('TransactionDate', onde, erro);
   }
+  if (lida === null) throw erroValorInvalido('TransactionDate', onde);
+  return lida;
 }

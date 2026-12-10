@@ -21,16 +21,19 @@ import {
   contaEntra,
   contasFolha,
   registarTerceiro,
-  saftDeContabilidade,
   type MoradaTerceiro,
   type TerceiroSaft,
 } from './regras-provisorias.ts';
 import {
+  CABECALHO,
   criarParserSaft,
   decodificarSaft,
+  erroValorInvalido,
   ErroSaft,
-  MENSAGEM_SAFT_DE_FATURACAO,
-  type LeitorXml,
+  exigirSaftDeContabilidade,
+  LANCAMENTOS,
+  LeitorPorCaminhos,
+  type Campos,
 } from './xml-saft.ts';
 
 export { ErroSaft };
@@ -94,14 +97,9 @@ export async function lerSaftContabilidade(
   return leitor.resultado();
 }
 
-const CABECALHO = 'AuditFile/Header';
 const MORADA_DA_EMPRESA = `${CABECALHO}/CompanyAddress`;
 const CONTA = 'AuditFile/MasterFiles/GeneralLedgerAccounts/Account';
 const FICHAS = new Set(['AuditFile/MasterFiles/Customer', 'AuditFile/MasterFiles/Supplier']);
-const LANCAMENTOS = 'AuditFile/GeneralLedgerEntries';
-
-/** Os filhos de um elemento, pelo nome: fica o primeiro de cada nome, como na app. */
-type Campos = Map<string, string>;
 
 /** Uma ficha de cliente ou fornecedor, enquanto se lê. */
 type Ficha = {
@@ -115,10 +113,7 @@ type Ficha = {
 type ContaLida = Omit<ContaSaft, 'folha'>;
 
 /** Guarda o que interessa enquanto o XML passa, pelo caminho de cada elemento (sem prefixos). */
-class Leitor implements LeitorXml {
-  /** Os caminhos dos elementos abertos, do `AuditFile` ao atual. */
-  private readonly caminhos: string[] = [];
-  private texto = '';
+class Leitor extends LeitorPorCaminhos {
   private readonly cabecalho: Campos = new Map();
   private readonly moradaDaEmpresa: Campos = new Map();
   private readonly contas = new Map<string, ContaLida>();
@@ -127,11 +122,7 @@ class Leitor implements LeitorXml {
   private ficha: Ficha | null = null;
   private temLancamentos = false;
 
-  abrir(nome: string): void {
-    const pai = this.caminhos.at(-1);
-    const caminho = pai === undefined ? nome : `${pai}/${nome}`;
-    this.caminhos.push(caminho);
-    this.texto = '';
+  protected aoAbrir(caminho: string): void {
     if (caminho === CONTA) this.conta = new Map();
     if (caminho === LANCAMENTOS) this.temLancamentos = true;
     if (FICHAS.has(caminho)) {
@@ -144,24 +135,13 @@ class Leitor implements LeitorXml {
     } else if (caminho === this.ficha?.caminhoDaMorada) this.ficha.moradas.push(new Map());
   }
 
-  acrescentar(texto: string): void {
-    this.texto += texto;
-  }
-
-  fechar(nome: string, linha: number): void {
-    const caminho = this.caminhos.pop() ?? '';
-    const destino = this.destino(this.caminhos.at(-1) ?? '');
-    if (destino && !destino.has(nome)) destino.set(nome, this.texto.trim());
-    this.texto = '';
+  protected aoFechar(caminho: string, nome: string, linha: number): void {
     if (caminho === CONTA && this.conta) this.fecharConta(this.conta, linha);
     else if (caminho === this.ficha?.caminho) this.fecharFicha(this.ficha, nome);
   }
 
   resultado(): SaftContabilidade {
-    const base = this.cabecalho.get('TaxAccountingBasis') || null;
-    if (!saftDeContabilidade(base, this.temLancamentos)) {
-      throw new ErroSaft(MENSAGEM_SAFT_DE_FATURACAO);
-    }
+    exigirSaftDeContabilidade(this.cabecalho, this.temLancamentos);
     const todas = [...this.contas.values()];
     const folhas = contasFolha(todas);
     return {
@@ -174,7 +154,7 @@ class Leitor implements LeitorXml {
   }
 
   /** Onde se guardam os filhos do elemento `pai`, se interessarem. */
-  private destino(pai: string): Campos | null {
+  protected destino(pai: string): Campos | null {
     if (pai === CABECALHO) return this.cabecalho;
     if (pai === MORADA_DA_EMPRESA) return this.moradaDaEmpresa;
     if (pai === CONTA) return this.conta;
@@ -189,7 +169,7 @@ class Leitor implements LeitorXml {
     const montante = (nome: string): Cents => {
       const valor = lerMontante(campos.get(nome) ?? '');
       if (valor !== null) return valor;
-      throw new ErroSaft(`O SAF-T tem um valor inválido em ${nome} (conta ${id}, linha ${linha}).`);
+      throw erroValorInvalido(nome, `conta ${id}, linha ${linha}`);
     };
     const aberturaDebito = montante('OpeningDebitBalance');
     const aberturaCredito = montante('OpeningCreditBalance');

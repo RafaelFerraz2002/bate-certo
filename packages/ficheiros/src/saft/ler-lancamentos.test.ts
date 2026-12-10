@@ -639,8 +639,10 @@ describe('R9: em cada lançamento, débito = crédito', () => {
 describe('lerLancamentos: ficheiros grandes', () => {
   // Corre num processo à parte com pouca memória (32 MB para os objetos do JavaScript): o SAF-T
   // gerado tem mais de 100 MB e dá 100 000 lançamentos, que juntos não cabem nessa memória. Só passa
-  // se o ficheiro for lido aos bocados e cada lançamento sair antes do seguinte. É gerado enquanto
-  // se lê, sem ficar inteiro na memória nem no disco.
+  // se o ficheiro for lido aos bocados e cada lançamento sair antes do seguinte. Guarda-se um
+  // lançamento em cada 50, como quem junta as linhas de uma conta: os textos guardados não podem
+  // prender os bocados do ficheiro de onde vieram. É gerado enquanto se lê, sem ficar inteiro na
+  // memória nem no disco.
   const GERAR_E_LER = `
     const { lerLancamentos } = await import(process.argv[1]);
     const LANCAMENTOS = 100000;
@@ -659,11 +661,13 @@ describe('lerLancamentos: ficheiros grandes', () => {
     }
     let lancamentos = 0;
     let soma = 0;
+    const guardados = [];
     for await (const lancamento of lerLancamentos(gerar())) {
+      if (lancamentos % 50 === 0) guardados.push(lancamento);
       lancamentos += 1;
       soma += lancamento.linhas[0].valor;
     }
-    console.log(JSON.stringify({ lancamentos, soma }));
+    console.log(JSON.stringify({ lancamentos, soma, guardados: guardados.length }));
   `;
 
   it('lê 100 000 lançamentos de um SAF-T gerado sem os juntar na memória', async () => {
@@ -675,6 +679,6 @@ describe('lerLancamentos: ficheiros grandes', () => {
     );
     // Soma dos débitos: j + 0,01 € para j de 0 a 99 999, em cêntimos.
     const soma = ((99_999 * 100_000) / 2) * 100 + 100_000;
-    expect(JSON.parse(stdout)).toStrictEqual({ lancamentos: 100_000, soma });
+    expect(JSON.parse(stdout)).toStrictEqual({ lancamentos: 100_000, soma, guardados: 2000 });
   }, 60_000);
 });

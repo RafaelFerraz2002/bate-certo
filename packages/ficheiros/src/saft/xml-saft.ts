@@ -2,22 +2,87 @@
 // contabilidade: o cabeçalho e o plano de contas (#70) e os lançamentos (#71). A origem na app
 // Gabinete está no cabeçalho de cada leitor.
 
+import { Buffer } from 'node:buffer';
+
 import { SaxesParser } from 'saxes';
 
 import { decodificarXml, ErroCodificacao } from '../xml/decodificar.ts';
+import { saftDeContabilidade } from './regras-provisorias.ts';
 
 /** Um SAF-T que não se consegue ler. A mensagem não leva valores nem nomes: só o campo, a conta e a linha. */
 export class ErroSaft extends Error {
   override readonly name = 'ErroSaft';
 }
 
-export const MENSAGEM_SAFT_DE_FATURACAO = 'É preciso o SAF-T de contabilidade, não o de faturação.';
+/** Um campo com um valor que não se consegue ler; `onde` diz a conta ou o lançamento, e a linha. */
+export function erroValorInvalido(campo: string, onde: string, causa?: unknown): ErroSaft {
+  const mensagem = `O SAF-T tem um valor inválido em ${campo} (${onde}).`;
+  return causa === undefined ? new ErroSaft(mensagem) : new ErroSaft(mensagem, { cause: causa });
+}
+
+export const CABECALHO = 'AuditFile/Header';
+export const LANCAMENTOS = 'AuditFile/GeneralLedgerEntries';
+
+/** Os filhos de um elemento, pelo nome: fica o primeiro de cada nome, como na app. */
+export type Campos = Map<string, string>;
+
+/** ⚠️ Recusa o SAF-T de faturação (regras-provisorias.ts, `saftDeContabilidade`). */
+export function exigirSaftDeContabilidade(cabecalho: Campos, temLancamentos: boolean): void {
+  const base = cabecalho.get('TaxAccountingBasis') || null;
+  if (!saftDeContabilidade(base, temLancamentos)) {
+    throw new ErroSaft('É preciso o SAF-T de contabilidade, não o de faturação.');
+  }
+}
 
 /** Quem recebe os elementos do XML, pelo nome local (sem o prefixo do namespace). */
 export interface LeitorXml {
   abrir(nome: string, linha: number): void;
   fechar(nome: string, linha: number): void;
   acrescentar(texto: string): void;
+}
+
+/**
+ * Um leitor que segue o caminho de cada elemento (`AuditFile/Header/…`, sem prefixos) e guarda o
+ * texto dos filhos que interessam: em cada elemento, `destino` diz onde se guardam os filhos dele.
+ */
+export abstract class LeitorPorCaminhos implements LeitorXml {
+  /** Os caminhos dos elementos abertos, do `AuditFile` ao atual. */
+  private readonly caminhos: string[] = [];
+  private texto = '';
+
+  abrir(nome: string, linha: number): void {
+    const pai = this.caminhos.at(-1);
+    const caminho = pai === undefined ? nome : `${pai}/${nome}`;
+    this.caminhos.push(caminho);
+    this.texto = '';
+    this.aoAbrir(caminho, nome, linha);
+  }
+
+  acrescentar(texto: string): void {
+    this.texto += texto;
+  }
+
+  fechar(nome: string, linha: number): void {
+    const caminho = this.caminhos.pop() ?? '';
+    const destino = this.destino(this.caminhos.at(-1) ?? '');
+    if (destino && !destino.has(nome)) destino.set(nome, copiar(this.texto.trim()));
+    this.texto = '';
+    this.aoFechar(caminho, nome, linha);
+  }
+
+  /** Onde se guardam os filhos do elemento `pai`, ou `null` se não interessam. */
+  protected abstract destino(pai: string): Campos | null;
+  protected abstract aoAbrir(caminho: string, nome: string, linha: number): void;
+  protected abstract aoFechar(caminho: string, nome: string, linha: number): void;
+}
+
+/**
+ * Uma cópia do texto, independente do bocado do ficheiro de onde veio. O V8 guarda um pedaço de um
+ * texto grande como uma referência ao texto inteiro: sem a cópia, cada campo guardado prendia na
+ * memória o bocado (dezenas de KB) em que foi lido.
+ */
+function copiar(texto: string): string {
+  return Buffer.from(texto, 'utf8').toString('utf8');
 }
 
 /** Um parser do saxes que passa os elementos ao `leitor`; um XML mal formado dá `ErroSaft`. */
