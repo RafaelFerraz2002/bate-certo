@@ -99,12 +99,30 @@ export function criarParserSaft(leitor: LeitorXml): SaxesParser<{ xmlns: true }>
   return parser;
 }
 
-/** O texto do ficheiro, com os erros de codificação como `ErroSaft`. */
+/** O máximo de bytes de cada bocado que vai para o parser: o mesmo de um `ReadStream` do Node. */
+const BYTES_POR_BOCADO = 64 * 1024;
+
+/**
+ * O texto do ficheiro, aos bocados de até `BYTES_POR_BOCADO` bytes, com os erros de codificação
+ * como `ErroSaft`. Uma fonte que entregue o ficheiro inteiro num só `Uint8Array` também se lê aos
+ * bocados: o parser não passa pelo ficheiro todo de uma vez, e quem lê os lançamentos recebe-os
+ * entre bocados. Corta-se nos bytes, antes de decodificar: um carácter partido entre dois bocados
+ * lê-se bem (`decodificarXml`), sem partir os pares de surrogates do texto.
+ */
 export async function* decodificarSaft(bytes: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
   try {
-    yield* decodificarXml(bytes);
+    yield* decodificarXml(emBocados(bytes));
   } catch (erro) {
     if (erro instanceof ErroCodificacao) throw new ErroSaft(erro.message, { cause: erro });
     throw erro;
+  }
+}
+
+/** Os bocados da fonte, cortados em bocados de até `BYTES_POR_BOCADO` bytes, sem cópias. */
+async function* emBocados(bytes: AsyncIterable<Uint8Array>): AsyncGenerator<Uint8Array> {
+  for await (const pedaco of bytes) {
+    for (let inicio = 0; inicio < pedaco.length; inicio += BYTES_POR_BOCADO) {
+      yield pedaco.subarray(inicio, inicio + BYTES_POR_BOCADO);
+    }
   }
 }

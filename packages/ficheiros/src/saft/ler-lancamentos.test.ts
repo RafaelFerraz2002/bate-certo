@@ -603,6 +603,44 @@ describe('lerLancamentos: aos bocados', () => {
     }).rejects.toBe(erro);
     expect(lidos).toStrictEqual(['T1']);
   });
+
+  // Uma fonte que entrega o ficheiro inteiro num só Uint8Array (por exemplo, um readFile).
+  async function* numSoBloco(bytes: Uint8Array): AsyncGenerator<Uint8Array> {
+    await Promise.resolve();
+    yield bytes;
+  }
+
+  /** Um SAF-T com muitos lançamentos (mais de 1 MB), para passar de vários bocados do parser. */
+  const muitos = (descricao = 'Lançamento fictício') =>
+    saft(
+      diario('X', ...Array.from({ length: 2000 }, (_, i) => simples({ id: `T${i}`, descricao }))),
+    );
+
+  it('com o ficheiro inteiro num só bloco, o primeiro lançamento sai antes de se ler o fim', async () => {
+    // O fim está mal formado: só se dá pelo erro depois de ler o ficheiro todo. Se o bloco fosse
+    // todo de uma vez para o parser, os 2000 lançamentos ficavam juntos e o erro saía antes deles.
+    const xml = muitos().replace(/<\/Journal>(?![\s\S]*<\/Journal>)/, '</Jornal>');
+    const lidos: string[] = [];
+    await expect(async () => {
+      for await (const lancamento of lerLancamentos(numSoBloco(new TextEncoder().encode(xml)))) {
+        lidos.push(lancamento.id);
+      }
+    }).rejects.toBeInstanceOf(ErroSaft);
+    expect(lidos[0]).toBe('T0');
+    expect(lidos.length).toBeLessThan(2000);
+  });
+
+  it('num só bloco, os caracteres de vários bytes cortados entre bocados leem-se bem', async () => {
+    // Mais de metade dos bytes são de emojis (4 bytes, um par de surrogates no texto): a maior parte
+    // dos cortes entre bocados cai a meio de um carácter.
+    const descricao = `Café ação ${'😀'.repeat(200)}`;
+    const xml = muitos(descricao);
+    const bytes = new TextEncoder().encode(xml);
+    const lidos = await todos(lerLancamentos(numSoBloco(bytes)));
+    expect(lidos).toHaveLength(2000);
+    expect(lidos).toStrictEqual(await ler(bytes, {}, 4096));
+    expect(new Set(lidos.map((l) => l.descricao))).toStrictEqual(new Set([descricao]));
+  });
 });
 
 describe('R9: em cada lançamento, débito = crédito', () => {

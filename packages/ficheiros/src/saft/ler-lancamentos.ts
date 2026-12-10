@@ -77,8 +77,8 @@ export type OpcoesLancamentos = {
 
 /**
  * Lê os lançamentos de um SAF-T de contabilidade, aos bocados (aceita um `ReadStream` do Node ou
- * qualquer fonte de bytes), e devolve-os um a um, pela ordem do ficheiro, sem juntar o ano inteiro
- * em memória. Recusa o SAF-T de faturação.
+ * qualquer fonte de bytes, mesmo com o ficheiro inteiro num só bloco), e devolve-os um a um, pela
+ * ordem do ficheiro, sem juntar o ano inteiro em memória. Recusa o SAF-T de faturação.
  */
 export async function* lerLancamentos(
   bytes: AsyncIterable<Uint8Array>,
