@@ -79,7 +79,8 @@ bate-certo/
 │  ├─ dominio/      lógica de negócio pura: comum/, bancaria/, contas-correntes/, efatura/
 │  ├─ ficheiros/    leitores (extratos PDF/OCR, MT940, SAF-T, CSV e-Fatura) e escritor (Excel do Importador de Dados)
 │  ├─ contratos/    schemas Zod partilhados entre a API e a web
-│  └─ api-client/   cliente gerado a partir do OpenAPI da API (nunca escrito à mão)
+│  ├─ api-client/   cliente gerado a partir do OpenAPI da API (nunca escrito à mão)
+│  └─ dados-ficticios/  gerador de dados fictícios dos testes, com semente (ADR-005 §7; só nos testes, #63)
 └─ docs/
 ```
 
