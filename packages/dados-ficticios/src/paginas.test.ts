@@ -8,6 +8,7 @@ import type { ExtratoFicticio, MovimentoFicticio } from './extratos.ts';
 import { gerarGabinetes } from './gabinetes.ts';
 import {
   LARGURA_PAGINA,
+  MAXIMO_MONTANTE_NA_PAGINA,
   paginasDoExtrato,
   type LayoutExtrato,
   type PaginaFicticia,
@@ -394,5 +395,31 @@ describe('descritivos com espaços a mais', () => {
     const larguraCaracter = (pag.caixa.x1 - pag.caixa.x0) / 3;
     expect(serv.caixa.x0 - pag.caixa.x1).toBe(2 * larguraCaracter);
     expect(agua.caixa.x0 - serv.caixa.x1).toBe(3 * larguraCaracter);
+  });
+});
+
+describe('montantes grandes (review do #123)', () => {
+  it('com o maior saldo que a página aceita, o montante não toca no saldo', () => {
+    const grande = extratoDe(MAXIMO_MONTANTE_NA_PAGINA - 100, [100]);
+    for (const layout of LAYOUTS) {
+      const [pagina] = paginasDoExtrato(criarAleatorio(1), grande, { layout });
+      const linha = linhasDe(pagina!).find((l) => l.some((p) => /^1,00/.test(p.texto)))!;
+      const montante = linha.find((p) => /^1,00/.test(p.texto))!;
+      const saldo = linha.at(-1)!;
+      expect(montante.caixa.x1).toBeLessThan(saldo.caixa.x0);
+    }
+  });
+
+  it('recusa um saldo ou um movimento que não cabe nas colunas da página', () => {
+    expect(() =>
+      paginasDoExtrato(criarAleatorio(1), extratoDe(MAXIMO_MONTANTE_NA_PAGINA, [100]), {
+        layout: 'debito-credito',
+      }),
+    ).toThrow(RangeError);
+    expect(() =>
+      paginasDoExtrato(criarAleatorio(1), extratoDe(0, [-(MAXIMO_MONTANTE_NA_PAGINA + 1)]), {
+        layout: 'coluna-com-sinal',
+      }),
+    ).toThrow(RangeError);
   });
 });

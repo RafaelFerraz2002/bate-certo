@@ -391,3 +391,36 @@ describe('espelharExtrato', () => {
     expect(Object.isFrozen(a.lancamentos[0]?.linhas[0])).toBe(true);
   });
 });
+
+describe('casos do review do #123', () => {
+  it('o IVA dos lançamentos é 23 % da base (com arredondamento ao cêntimo)', () => {
+    fc.assert(
+      fc.property(semente, (s) => {
+        for (const lancamento of gerarLancamentos(criarAleatorio(s), { quantidade: 30 })) {
+          const iva = lancamento.linhas.filter((l) => /^243[23]$/.test(l.conta));
+          if (iva.length === 0) continue;
+          // A base são as linhas de gastos ou de rendimentos (contas 6 e 7), do mesmo lado do IVA.
+          const base = lancamento.linhas.filter((l) => /^[67]/.test(l.conta));
+          const somaIva = somar(iva.map((l) => l.valor));
+          const somaBase = somar(base.map((l) => l.valor));
+          expect(iva[0]?.lado).toBe(base[0]?.lado);
+          expect(Math.abs(somaIva * 100 - somaBase * 23)).toBeLessThanOrEqual(100);
+        }
+      }),
+    );
+  });
+
+  it('valor-diferente com o valor no máximo dos Cents continua a dar um espelho válido', () => {
+    const extrato = extratoAMao([
+      { valor: Number.MAX_SAFE_INTEGER, tipo: 'deposito', mes: 3, dia: 1 },
+    ]);
+    const { lancamentos } = espelharExtrato(criarAleatorio(1), extrato, {
+      desvios: [{ movimento: 0, desvio: 'valor-diferente' }],
+    });
+    const linhas = lancamentos[0]?.linhas ?? [];
+    expect(linhas).toHaveLength(2);
+    expect(linhas[0]?.valor).toBe(linhas[1]?.valor);
+    expect(linhas[0]?.valor).not.toBe(Number.MAX_SAFE_INTEGER);
+    expect(linhas[0]?.valor).toBeGreaterThan(0);
+  });
+});

@@ -19,6 +19,10 @@ function extrato(s: number, opcoes = {}): ExtratoFicticio {
   return gerarExtrato(criarAleatorio(s), contaDe(s), opcoes);
 }
 
+function seguidos(s: number, opcoes: object) {
+  return gerarExtratosSeguidos(criarAleatorio(s), contaDe(s), { quantidade: 4, ...opcoes });
+}
+
 function somaMovimentos(e: ExtratoFicticio) {
   return somar(e.movimentos.map((m) => m.valor));
 }
@@ -163,9 +167,6 @@ describe('gerarExtrato', () => {
 });
 
 describe('gerarExtratosSeguidos', () => {
-  const seguidos = (s: number, opcoes: object) =>
-    gerarExtratosSeguidos(criarAleatorio(s), contaDe(s), { quantidade: 4, ...opcoes });
-
   it('cada extrato começa no dia a seguir ao anterior e com o saldo final dele', () => {
     fc.assert(
       fc.property(semente, (s) => {
@@ -283,5 +284,68 @@ describe('gerarExtratosSeguidos', () => {
     );
     expect(seguidos(9, {})).not.toEqual(seguidos(10, {}));
     expect(Object.isFrozen(seguidos(9, {}))).toBe(true);
+  });
+});
+
+describe('opções inválidas e casos de limite (review do #123)', () => {
+  it.each([-1, 1.5, Number.NaN, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY])(
+    'recusa valoresRepetidos = %s',
+    (valoresRepetidos) => {
+      expect(() => extrato(1, { valoresRepetidos })).toThrow(RangeError);
+      expect(() => seguidos(1, { valoresRepetidos, quantidade: 2 })).toThrow(RangeError);
+    },
+  );
+
+  it('aguenta muitos valores repetidos (sem um argumento por grupo)', () => {
+    const e = extrato(1, { valoresRepetidos: 200_000, movimentos: 0 });
+    expect(e.movimentos).toHaveLength(200_000);
+    expect(e.saldoFinal).toBe(somar([e.saldoInicial, somaMovimentos(e)]));
+  });
+
+  it.each([-1, 1, 0.5])('recusa um depoisDe sem extrato seguinte: %s', (depoisDe) => {
+    expect(() => seguidos(1, { quantidade: 2, falta: { depoisDe, dias: 2 } })).toThrow(RangeError);
+    expect(() => seguidos(1, { quantidade: 2, sobreposicao: { depoisDe, dias: 2 } })).toThrow(
+      RangeError,
+    );
+  });
+
+  it('aceita o depoisDe 0 numa sequência de dois extratos', () => {
+    expect(seguidos(1, { quantidade: 2, falta: { depoisDe: 0, dias: 2 } })).toHaveLength(2);
+  });
+
+  it('recusa falta e sobreposição na mesma passagem, mas aceita-as em passagens diferentes', () => {
+    const mesma = { depoisDe: 0, dias: 2 };
+    expect(() => seguidos(1, { quantidade: 2, falta: mesma, sobreposicao: mesma })).toThrow(
+      RangeError,
+    );
+    const lista = seguidos(1, {
+      quantidade: 3,
+      diasPorExtrato: 10,
+      falta: { depoisDe: 0, dias: 2 },
+      sobreposicao: { depoisDe: 1, dias: 2 },
+    });
+    expect(lista).toHaveLength(3);
+  });
+
+  it('falta: o extrato seguinte traz os movimentos em falta, e são eles que explicam o salto do saldo', () => {
+    fc.assert(
+      fc.property(semente, fc.integer({ min: 1, max: 20 }), (s, dias) => {
+        const lista = seguidos(s, { quantidade: 3, falta: { depoisDe: 0, dias } });
+        const [a, b, c] = lista;
+        if (a === undefined || b === undefined || c === undefined)
+          throw new Error('Faltam extratos.');
+        expect(a.movimentosEmFalta).toBeUndefined();
+        expect(c.movimentosEmFalta).toBeUndefined();
+        const emFalta = b.movimentosEmFalta ?? [];
+        expect(emFalta.length).toBeGreaterThan(0);
+        const soma = somar(emFalta.map((m) => m.valor));
+        expect(b.saldoInicial).toBe(somar([a.saldoFinal, soma]));
+        expect(emFalta.at(-1)?.saldo).toBe(b.saldoInicial);
+        for (const m of emFalta) {
+          expect(compararDatas(m.dataLancamento, a.fim)).toBeGreaterThan(0);
+          expect(compararDatas(m.dataLancamento, b.inicio)).toBeLessThan(0);
+        }
+      }),
+    );
   });
 });

@@ -31,6 +31,7 @@ export type {
 } from './lancamentos.ts';
 export {
   LARGURA_PAGINA,
+  MAXIMO_MONTANTE_NA_PAGINA,
   MAXIMO_MOVIMENTOS_POR_PAGINA,
   type Caixa,
   type LayoutExtrato,

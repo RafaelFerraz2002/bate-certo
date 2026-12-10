@@ -171,6 +171,11 @@ export interface PedidoMovimentos {
 /** `quantos` movimentos (no mínimo os repetidos) em [inicio, fim], por ordem de data de lançamento. */
 export function gerarMovimentos(aleatorio: Aleatorio, pedido: PedidoMovimentos): MovimentoBruto[] {
   const { inicio, fim, valoresRepetidos } = pedido;
+  if (!Number.isSafeInteger(valoresRepetidos) || valoresRepetidos < 0) {
+    throw new RangeError(
+      `valoresRepetidos tem de ser um inteiro não negativo (recebido: ${valoresRepetidos}).`,
+    );
+  }
   const total = Math.max(pedido.quantos, valoresRepetidos);
   const diasDoPeriodo = diasEntre(inicio, fim) + 1;
   const umDia = (): DataFicticia => somarDias(inicio, aleatorio.inteiro(0, diasDoPeriodo - 1));
@@ -178,7 +183,8 @@ export function gerarMovimentos(aleatorio: Aleatorio, pedido: PedidoMovimentos):
   const grupos: MovimentoBruto[][] = [];
   if (valoresRepetidos > 0) {
     const dias = Array.from({ length: valoresRepetidos }, umDia);
-    grupos.push(...repetidos(aleatorio, valoresRepetidos, dias).map((m) => [m]));
+    // Um a um: com muitos repetidos, um argumento por grupo passava o limite da pilha.
+    for (const movimento of repetidos(aleatorio, valoresRepetidos, dias)) grupos.push([movimento]);
   }
   let falta = total - valoresRepetidos;
   while (falta > 0) {

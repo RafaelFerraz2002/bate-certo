@@ -41,6 +41,12 @@ export interface ExtratoFicticio {
   readonly saldoFinal: Cents;
   /** Por ordem de data de lançamento. */
   readonly movimentos: readonly MovimentoFicticio[];
+  /**
+   * Só nos extratos seguidos, no extrato a seguir a uma falta: os movimentos dos dias em falta, que
+   * nenhum extrato mostra. Explicam a diferença entre o saldo final do extrato anterior e o saldo
+   * inicial deste (o `saldo` do último é o `saldoInicial` deste extrato).
+   */
+  readonly movimentosEmFalta?: readonly MovimentoFicticio[];
 }
 
 export interface OpcoesExtrato {
@@ -140,22 +146,48 @@ function validarSeguidos(opcoes: OpcoesExtratosSeguidos): void {
       throw new RangeError('A falta e a sobreposição têm pelo menos um dia.');
     }
   }
+  validarPassagens(opcoes);
 }
 
-/** Os movimentos dos dias em falta: contam para o saldo, mas não aparecem em nenhum extrato. */
-function somaDosDiasEmFalta(
+/** A falta e a sobreposição ficam entre dois extratos da lista, e nunca na mesma passagem. */
+function validarPassagens({ falta, sobreposicao, quantidade }: OpcoesExtratosSeguidos): void {
+  for (const passagem of [falta, sobreposicao]) {
+    const { depoisDe } = passagem ?? { depoisDe: 0 };
+    if (
+      passagem !== undefined &&
+      !(Number.isInteger(depoisDe) && depoisDe >= 0 && depoisDe <= quantidade - 2)
+    ) {
+      throw new RangeError(
+        `depoisDe tem de ser um extrato com um seguinte, de 0 a ${quantidade - 2} (recebido: ${depoisDe}).`,
+      );
+    }
+  }
+  if (falta !== undefined && falta.depoisDe === sobreposicao?.depoisDe) {
+    throw new RangeError('Uma falta e uma sobreposição não podem ser na mesma passagem.');
+  }
+}
+
+/** Os movimentos dos dias em falta, com o saldo corrente: contam, mas nenhum extrato os mostra. */
+function movimentosDosDiasEmFalta(
   aleatorio: Aleatorio,
   inicio: DataFicticia,
   dias: number,
   opcoes: OpcoesExtratosSeguidos,
-): Cents {
+  saldoAntes: Cents,
+): readonly MovimentoFicticio[] {
   const brutos = gerarMovimentos(aleatorio, {
     inicio,
     fim: somarDias(inicio, dias - 1),
     quantos: Math.max(1, Math.round(((opcoes.movimentos ?? 16) * dias) / 30)),
     valoresRepetidos: 0,
   });
-  return somar(brutos.map((m) => m.valor));
+  let saldo = saldoAntes;
+  return Object.freeze(
+    brutos.map((bruto) => {
+      saldo = somar([saldo, bruto.valor]);
+      return Object.freeze({ ...bruto, saldo });
+    }),
+  );
 }
 
 interface Estado {
@@ -164,6 +196,8 @@ interface Estado {
   /** O saldo no fim do dia anterior ao cursor. */
   readonly saldo: Cents;
   readonly extratos: readonly ExtratoFicticio[];
+  /** Os movimentos de uma falta logo antes do cursor, para o próximo extrato os levar. */
+  readonly emFalta?: readonly MovimentoFicticio[];
 }
 
 /** O buraco que começa neste extrato (se houver): o saldo avança sem que nenhum extrato o mostre. */
@@ -175,11 +209,18 @@ function aplicarFalta(
 ) {
   const falta = opcoes.falta?.depoisDe === i - 1 ? opcoes.falta : undefined;
   if (falta === undefined) return estado;
-  const movido = somaDosDiasEmFalta(aleatorio.derivar('falta'), estado.cursor, falta.dias, opcoes);
+  const emFalta = movimentosDosDiasEmFalta(
+    aleatorio.derivar('falta'),
+    estado.cursor,
+    falta.dias,
+    opcoes,
+    estado.saldo,
+  );
   return {
     ...estado,
-    saldo: somar([estado.saldo, movido]),
+    saldo: emFalta.at(-1)?.saldo ?? estado.saldo,
     cursor: somarDias(estado.cursor, falta.dias),
+    emFalta,
   };
 }
 
@@ -218,7 +259,11 @@ function proximoExtrato(
     valoresRepetidos: opcoes.valoresRepetidos ?? 0,
   });
   const { inicio, saldoInicial, repetidos } = aplicarSobreposicao(estado, opcoes, i);
-  const extrato = montarExtrato(conta, { inicio, fim }, saldoInicial, [...repetidos, ...novos]);
+  const montado = montarExtrato(conta, { inicio, fim }, saldoInicial, [...repetidos, ...novos]);
+  const extrato =
+    estado.emFalta === undefined
+      ? montado
+      : Object.freeze({ ...montado, movimentosEmFalta: estado.emFalta });
   return {
     cursor: somarDias(fim, 1),
     saldo: extrato.saldoFinal,

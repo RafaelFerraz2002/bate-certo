@@ -54,6 +54,12 @@ export interface PaginaFicticia {
  */
 export type LayoutExtrato = 'debito-credito' | 'coluna-com-sinal' | 'sufixo-dc' | 'datas-curtas';
 
+/**
+ * O maior montante, em valor absoluto, que cabe nas colunas da página: 99.999.999,99 €. Com mais
+ * algarismos, o saldo tocava na coluna do crédito e o débito no descritivo.
+ */
+export const MAXIMO_MONTANTE_NA_PAGINA = 9_999_999_999;
+
 /** O máximo de movimentos que cabe numa página (a altura é fixa). */
 export const MAXIMO_MOVIMENTOS_POR_PAGINA = 45;
 
@@ -180,6 +186,21 @@ function paginaDoTroco(
   });
 }
 
+/** Recusa um saldo ou um movimento que não cabe nas colunas (as caixas sobrepunham-se). */
+function validarMontantes(extrato: ExtratoFicticio): void {
+  const montantes = [
+    extrato.saldoInicial,
+    extrato.saldoFinal,
+    ...extrato.movimentos.flatMap((m) => [m.valor, m.saldo]),
+  ];
+  const grande = montantes.find((valor) => Math.abs(valor) > MAXIMO_MONTANTE_NA_PAGINA);
+  if (grande !== undefined) {
+    throw new RangeError(
+      `O montante ${formatarMontante(grande)} não cabe nas colunas da página (máximo: ${formatarMontante(MAXIMO_MONTANTE_NA_PAGINA)}).`,
+    );
+  }
+}
+
 export function paginasDoExtrato(
   aleatorio: Aleatorio,
   extrato: ExtratoFicticio,
@@ -191,6 +212,7 @@ export function paginasDoExtrato(
       `movimentosPorPagina tem de ser um inteiro a partir de 1 (recebido: ${pedido}).`,
     );
   }
+  validarMontantes(extrato);
   const porPagina = Math.min(pedido, MAXIMO_MOVIMENTOS_POR_PAGINA);
   const trocos = dividir(extrato, porPagina);
   const confiancas = aleatorio.derivar('paginas');

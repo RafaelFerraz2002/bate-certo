@@ -65,7 +65,7 @@ export interface EspelhoFicticio {
 // exemplo, 622714 para comissões, mas as restantes contas são só plausíveis no SNC).
 
 const ANO_POR_OMISSAO = 2026;
-const TAXA_IVA = '0.23';
+const TAXA_IVA = '23';
 const BANCOS_12 = ['1201', '1202', '1203'] as const;
 const GASTOS = ['6241', '6242', '6261', '6262', '6221'] as const;
 
@@ -249,8 +249,11 @@ function mesSeguinte({ ano, mes, dia }: DataFicticia): DataFicticia {
   return data(novoAno, novoMes, Math.min(dia, diasNoMes(novoAno, novoMes)));
 }
 
+/** Outro valor positivo: mais, se houver margem nos `Cents`; senão, menos. */
 function outroValor(aleatorio: Aleatorio, valor: Cents): Cents {
-  return cents(valor + aleatorio.inteiro(1, Math.max(1, valor)));
+  const margem = Number.MAX_SAFE_INTEGER - valor;
+  if (margem >= 1) return cents(valor + aleatorio.inteiro(1, Math.min(Math.max(1, valor), margem)));
+  return cents(valor - aleatorio.inteiro(1, valor - 1));
 }
 
 function espelharMovimento(

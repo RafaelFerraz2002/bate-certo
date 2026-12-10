@@ -25,7 +25,11 @@ export function diasNoMes(ano: number, mes: number): number {
 
 /** Cria uma data, recusando dias que não existem. */
 export function data(ano: number, mes: number, dia: number): DataFicticia {
-  if (!Number.isInteger(ano) || !Number.isInteger(mes) || mes < 1 || mes > 12) {
+  // Só anos de 4 algarismos: o Date.UTC das contas passa os anos 0 a 99 para 1900 a 1999.
+  if (!Number.isInteger(ano) || ano < 1000 || ano > 9999) {
+    throw new RangeError(`O ano tem de ter 4 algarismos: ${ano}-${mes}-${dia}.`);
+  }
+  if (!Number.isInteger(mes) || mes < 1 || mes > 12) {
     throw new RangeError(`Data inválida: ${ano}-${mes}-${dia}.`);
   }
   if (!Number.isInteger(dia) || dia < 1 || dia > diasNoMes(ano, mes)) {

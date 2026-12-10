@@ -42,3 +42,12 @@ describe('datas do gerador', () => {
     expect(compararDatas(data(2026, 5, 5), data(2026, 5, 5))).toBe(0);
   });
 });
+
+describe('anos das datas do gerador', () => {
+  it('só aceita anos de 4 algarismos (o Date.UTC passa os anos 0 a 99 para 1900)', () => {
+    expect(() => data(50, 1, 1)).toThrow(RangeError);
+    expect(() => data(999, 12, 31)).toThrow(RangeError);
+    expect(() => data(10_000, 1, 1)).toThrow(RangeError);
+    expect(somarDias(data(1000, 1, 1), 0)).toEqual(data(1000, 1, 1));
+  });
+});
