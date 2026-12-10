@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { describe, expect, inject, it } from 'vitest';
-import { apagarBase, criarBase, prepararBase } from './preparar-base.ts';
+import { apagarBase, criarBase, prepararBase, testarLigacao } from './preparar-base.ts';
 
 const superutilizador = inject('pgSuperutilizador');
 
@@ -64,5 +64,15 @@ describe('criarBase e apagarBase', () => {
     }
     const depois = await consultar('select 1 from pg_database where datname = $1', [nome]);
     expect(depois).toHaveLength(0);
+  });
+});
+
+describe('testarLigacao', () => {
+  it('aceita uma ligação que existe', async () => {
+    await expect(testarLigacao(superutilizador)).resolves.toBeUndefined();
+  });
+
+  it('recusa uma ligação sem servidor', async () => {
+    await expect(testarLigacao({ ...superutilizador, port: 5999 })).rejects.toThrow();
   });
 });
