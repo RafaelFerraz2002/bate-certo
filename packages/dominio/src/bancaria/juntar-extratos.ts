@@ -7,8 +7,9 @@
 // Desvios à app (erro da app; decisão do dono, 2026-12-10, no #87):
 // - cada extrato compara-se com o que, antes dele, cobre até mais tarde, e não só com o anterior na
 //   ordem do início: um extrato contido noutro não dá falta nem aviso de saldo falsos, nem corta a
-//   sequência; a ordem é pelo início, depois pelo fim (o mais longo primeiro) e pelo nome, para o
-//   resultado não depender da ordem em que os ficheiros chegam;
+//   sequência; o saldo confere-se com o extrato que acaba no dia antes (se houver); a ordem é pelo
+//   início, depois pelo fim (o mais longo primeiro) e pelo nome, para o resultado não depender da
+//   ordem em que os ficheiros chegam;
 // - a data de referência por omissão é o maior fim coberto (a app usava o fim do extrato que começa
 //   por último);
 // - se os extratos não chegam à data de referência, há o aviso `incompleta` (a app não dizia nada).
@@ -82,8 +83,9 @@ interface AvisoEntreExtratos {
  * - `falta`: há dias, de `de` a `ate`, que nenhum extrato cobre;
  * - `sobreposicao`: começa antes de os extratos anteriores acabarem, ou está dentro de um deles (os
  *   movimentos repetidos não se tiram aqui: R4, na importação);
- * - `saldo`: o saldo inicial não é o saldo final do extrato que vem antes dele na cadeia (num extrato
- *   contido noutro não se confere, porque nenhum extrato acaba no dia antes de ele começar).
+ * - `saldo`: o saldo inicial não é o saldo final do extrato que vem antes dele na cadeia: o que acaba
+ *   no dia antes de ele começar; sem esse, numa sobreposição parcial, o que cobre até mais tarde
+ *   (como a app); num extrato contido noutro, sem nenhum que acabe no dia antes, não se confere.
  */
 export type AvisoContinuidade =
   | (AvisoEntreExtratos & { readonly tipo: 'repetido' })
@@ -198,23 +200,35 @@ interface Passagem {
   readonly imediato: Posicionado;
   /** De todos os extratos antes do `seguinte`, o que cobre até mais tarde (o primeiro, se empatam). */
   readonly cobridor: Posicionado;
+  /**
+   * De todos os extratos antes do `seguinte`, o primeiro que acaba no dia antes de ele começar: o que
+   * ele continua na cadeia de saldos, se houver.
+   */
+  readonly encadeado: Posicionado | undefined;
   readonly seguinte: Posicionado;
 }
+
+const chaveDoDia = ({ ano, mes, dia }: DataCivil): string => `${ano}-${mes}-${dia}`;
 
 /** As passagens de cada extrato da lista ordenada para o seguinte. */
 function passagens(extratos: readonly ExtratoComPeriodo[]): Passagem[] {
   const lista: Passagem[] = [];
-  let anteriores: Omit<Passagem, 'seguinte'> | undefined;
+  /** O primeiro extrato (na lista ordenada) que acaba em cada dia. */
+  const acabaNoDia = new Map<string, Posicionado>();
+  let anteriores: Pick<Passagem, 'imediato' | 'cobridor'> | undefined;
   extratos.forEach((extrato, posicao) => {
     const seguinte = { extrato, posicao };
-    if (anteriores === undefined) {
-      anteriores = { imediato: seguinte, cobridor: seguinte };
-      return;
+    if (anteriores !== undefined) {
+      const encadeado = acabaNoDia.get(chaveDoDia(diaAnterior(extrato.periodo.inicio)));
+      lista.push({ ...anteriores, encadeado, seguinte });
     }
-    lista.push({ ...anteriores, seguinte });
+    const fim = chaveDoDia(extrato.periodo.fim);
+    if (!acabaNoDia.has(fim)) acabaNoDia.set(fim, seguinte);
+    const cobridor = anteriores?.cobridor;
     const cobreMais =
-      compararDatas(extrato.periodo.fim, anteriores.cobridor.extrato.periodo.fim) > 0;
-    anteriores = { imediato: seguinte, cobridor: cobreMais ? seguinte : anteriores.cobridor };
+      cobridor === undefined ||
+      compararDatas(extrato.periodo.fim, cobridor.extrato.periodo.fim) > 0;
+    anteriores = { imediato: seguinte, cobridor: cobreMais ? seguinte : cobridor };
   });
   return lista;
 }
@@ -263,10 +277,23 @@ function avisoDeSaldo(anterior: Posicionado, seguinte: Posicionado): AvisoContin
 }
 
 /**
- * Os avisos de uma passagem. O repetido vê-se contra o extrato que vem logo antes (com a ordenação,
- * os do mesmo período ficam juntos); o resto, contra o que cobre até mais tarde.
+ * O extrato com que se confere o saldo inicial do `seguinte`: o que acaba no dia antes de ele
+ * começar; sem esse, numa sobreposição parcial, o que cobre até mais tarde (como a app); num extrato
+ * contido noutro, nenhum (o saldo não se confere: fica para o R4).
  */
-function avisosDaPassagem({ imediato, cobridor, seguinte }: Passagem): AvisoContinuidade[] {
+function anteriorNaCadeia({ cobridor, encadeado, seguinte }: Passagem): Posicionado | undefined {
+  if (encadeado !== undefined) return encadeado;
+  const contido = compararDatas(seguinte.extrato.periodo.fim, cobridor.extrato.periodo.fim) <= 0;
+  return contido ? undefined : cobridor;
+}
+
+/**
+ * Os avisos de uma passagem. O repetido vê-se contra o extrato que vem logo antes (com a ordenação,
+ * os do mesmo período ficam juntos); a falta e a sobreposição, contra o que cobre até mais tarde; o
+ * saldo, contra o anterior na cadeia.
+ */
+function avisosDaPassagem(passagem: Passagem): AvisoContinuidade[] {
+  const { imediato, cobridor, seguinte } = passagem;
   const { periodo } = seguinte.extrato;
   if (mesmoPeriodo(imediato.extrato.periodo, periodo)) return [avisoRepetido(imediato, seguinte)];
   const coberto = cobridor.extrato.periodo;
@@ -283,10 +310,9 @@ function avisosDaPassagem({ imediato, cobridor, seguinte }: Passagem): AvisoCont
       }),
     );
   }
-  // Um extrato contido noutro não continua nenhum: o saldo não se confere (fica para o R4).
-  const contido = compararDatas(periodo.fim, coberto.fim) <= 0;
-  if (!contido && cobridor.extrato.saldoFinal !== seguinte.extrato.saldoInicial) {
-    avisos.push(avisoDeSaldo(cobridor, seguinte));
+  const anterior = anteriorNaCadeia(passagem);
+  if (anterior !== undefined && anterior.extrato.saldoFinal !== seguinte.extrato.saldoInicial) {
+    avisos.push(avisoDeSaldo(anterior, seguinte));
   }
   return avisos;
 }

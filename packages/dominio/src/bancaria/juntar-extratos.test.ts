@@ -329,6 +329,45 @@ describe('juntarExtratos', () => {
     ]);
   });
 
+  it('R4: um extrato contido que continua outro confere o saldo com esse (meses dentro de um trimestre)', () => {
+    const trimestre = extrato('trimestre.pdf', dia(1, 1), dia(3, 31), 1000, [500]);
+    const janeiro = extrato('janeiro.pdf', dia(1, 1), dia(1, 31), 1000, [200]);
+    const fevereiro = extrato('fevereiro.pdf', dia(2, 1), dia(2, 28), 1100, [300]);
+
+    expect(juntarExtratos([fevereiro, janeiro, trimestre]).avisos).toEqual([
+      expect.objectContaining({ tipo: 'sobreposicao', anterior: 0, seguinte: 1 }),
+      expect.objectContaining({ tipo: 'sobreposicao', anterior: 0, seguinte: 2 }),
+      expect.objectContaining({
+        tipo: 'saldo',
+        anterior: 1,
+        seguinte: 2,
+        saldoFinalAnterior: 1200,
+        saldoInicial: 1100,
+      }),
+    ]);
+    const continua = { ...fevereiro, saldoInicial: cents(1200) };
+    expect(tipos(juntarExtratos([trimestre, janeiro, continua]).avisos)).toEqual([
+      'sobreposicao',
+      'sobreposicao',
+    ]);
+  });
+
+  it('R4: o saldo confere-se com o extrato que acaba no dia antes, mesmo que outro cubra até mais tarde', () => {
+    const a = extrato('a.pdf', dia(1, 1), dia(1, 20), 1000, [50]);
+    const c = extrato('c.pdf', dia(1, 15), dia(1, 31), 2000);
+    const contido = extrato('b.pdf', dia(1, 21), dia(1, 31), 1049);
+    const parcial = extrato('b.pdf', dia(1, 21), dia(2, 28), 1049);
+
+    for (const b of [contido, parcial]) {
+      const doB = juntarExtratos([a, b, c]).avisos.filter(
+        (aviso) => aviso.tipo === 'saldo' && aviso.seguinte === 2,
+      );
+      expect(doB).toMatchObject([
+        { anterior: 0, seguinte: 2, saldoFinalAnterior: 1050, saldoInicial: 1049 },
+      ]);
+    }
+  });
+
   it('R4: depois de um extrato contido, a falta conta-se a partir do maior fim já coberto', () => {
     const grande = extrato('trimestre.pdf', dia(1, 1), dia(3, 31), 1000);
     const contido = extrato('fevereiro.pdf', dia(2, 1), dia(2, 28), 1000);
