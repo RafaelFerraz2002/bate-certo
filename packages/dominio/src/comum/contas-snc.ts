@@ -111,13 +111,18 @@ const LADO_NORMAL_EXCECOES: Readonly<Record<string, Lado>> = Object.freeze({
 
 const tipoPorPrefixo: Readonly<Record<string, TipoDeConta>> = TIPOS_DE_CONTA_POR_PREFIXO;
 
-function tipoDoPrefixo(prefixo: string): TipoDeConta | undefined {
-  return Object.hasOwn(tipoPorPrefixo, prefixo) ? tipoPorPrefixo[prefixo] : undefined;
+/** O valor do prefixo na tabela, só com as chaves dela (sem as herdadas, como `constructor`). */
+function doPrefixo<T>(tabela: Readonly<Record<string, T>>, prefixo: string): T | undefined {
+  return Object.hasOwn(tabela, prefixo) ? tabela[prefixo] : undefined;
 }
 
 /** ⚠️ O tipo da conta pelo seu número: primeiro os dois algarismos, depois a classe. */
 export function tipoDeConta(conta: string): TipoDeConta {
-  return tipoDoPrefixo(conta.slice(0, 2)) ?? tipoDoPrefixo(conta.slice(0, 1)) ?? 'outro';
+  return (
+    doPrefixo(tipoPorPrefixo, conta.slice(0, 2)) ??
+    doPrefixo(tipoPorPrefixo, conta.slice(0, 1)) ??
+    'outro'
+  );
 }
 
 /**
@@ -135,11 +140,9 @@ export function ePicavel(conta: string): boolean {
  * empate.
  */
 export function ladoNormal(conta: string, totais: TotaisDebitoCredito): Lado {
-  const prefixo = conta.slice(0, 3);
-  const excecao = Object.hasOwn(LADO_NORMAL_EXCECOES, prefixo)
-    ? LADO_NORMAL_EXCECOES[prefixo]
-    : undefined;
   return (
-    excecao ?? LADO_NORMAL_FIXO[tipoDeConta(conta)] ?? (totais.credito > totais.debito ? 'C' : 'D')
+    doPrefixo(LADO_NORMAL_EXCECOES, conta.slice(0, 3)) ??
+    LADO_NORMAL_FIXO[tipoDeConta(conta)] ??
+    (totais.credito > totais.debito ? 'C' : 'D')
   );
 }

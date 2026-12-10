@@ -100,10 +100,7 @@ describe('ePicavel', () => {
 
 describe('ladoNormal', () => {
   it.each<[string, number, number, Lado]>([
-    // Fixo nos clientes e nos fornecedores, sejam quais forem os totais.
-    ['2111', 100, 900, 'D'],
-    ['2111', 0, 0, 'D'],
-    ['2211', 900, 100, 'C'],
+    // Fixo nos fornecedores, mesmo no empate (os totais do outro lado estão na tabela de baixo).
     ['2211', 0, 0, 'C'],
     // Nos outros, o lado com mais valor.
     ['2781', 1, 0, 'D'],
