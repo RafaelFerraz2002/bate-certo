@@ -1,7 +1,7 @@
 # Base de dados e separação por empresa (#49)
 
 - **Data:** 2026-12-10
-- **Estado:** Aprovado no brainstorming com o dono, à espera de revisão do documento
+- **Estado:** Aprovado pelo dono (2026-12-10)
 - **Ticket:** #49 (épico #16, M1 Fundação). Requisitos: GL-01, GL-09.
 - **Decisões de que parte:** ADR-001 (PostgreSQL 15, Drizzle, `bigint` como `number`), ADR-003 (separação por empresa com duas barreiras), ADR-004 (o utilizador da aplicação e o registo), ADR-005 (base de dados real nos testes, sem Docker).
 
@@ -98,9 +98,13 @@ Uma só função, `comEmpresas(empresas, trabalho)` (nome final no plano), que:
 
 Os módulos da API nunca recebem o `pool` nem uma ligação sem contexto.
 
+**Mudanças da revisão final (2026-12-10):** no mesmo `select` do contexto lê-se `row_security_active('public.conta_bancaria')` e, se a ligação não estiver sujeita à RLS (administrador, superutilizador ou dono das tabelas), a transação desfaz-se com um erro, sem correr o trabalho. E o `comEmpresas` passa a ser dono do ciclo da ligação (`pool.connect()`, o Drizzle sobre essa ligação só, `release`): o `tx` é recusado depois de a transação acabar, e uma ligação em estado incerto é deitada fora em vez de voltar ao pool.
+
 ### 4.6 `bigint` como `number`
 
 O driver `pg` devolve `int8` como texto. O Drizzle usa `{ mode: 'number' }` nas colunas e, para as consultas em SQL direto, o tipo `int8` é lido como número, recusando valores fora do limite seguro dos inteiros (ADR-001, secção 2, ponto 5). Um teste confirma-o.
+
+**Mudança na construção (Rulings 4 e 5 do registo do SDD):** o Drizzle 0.45.4 passa os seus próprios leitores a cada consulta, por isso a leitura do `int8` na `Pool` não chega às colunas do esquema, e o `{ mode: 'number' }` converte sem verificar o limite. As colunas `bigint` usam um tipo próprio e seguro (`esquema/bigint-seguro.ts`, uma subclasse do `PgBigInt53Builder`) que dá `RangeError` fora dos inteiros seguros, ao ler e ao escrever. No SQL direto pelo Drizzle (`tx.execute`) o `int8` chega como texto e converte-se com `lerInt8`.
 
 ### 4.7 Os testes
 

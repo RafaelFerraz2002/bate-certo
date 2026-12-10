@@ -6,7 +6,8 @@ export default defineConfig({
   test: {
     name: '@bate-certo/api',
     globalSetup: ['./testes/arranque-global.ts'],
-    // O arranque (e as migrações) podem demorar no primeiro uso.
+    // Para os beforeAll/afterAll dos testes (dados de partida no PostgreSQL). Não vale para o
+    // globalSetup: o arranque global (base nova e migrações) não tem limite de tempo do Vitest.
     hookTimeout: 60_000,
   },
 });
