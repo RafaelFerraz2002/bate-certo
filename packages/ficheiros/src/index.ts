@@ -1,6 +1,21 @@
 // Pacote `ficheiros` (ADR-001, secção 5): os leitores dos ficheiros que o gabinete carrega.
 
 export {
+  DATAS_EXTRATO,
+  ErroDatasExtrato,
+  lerDataExtrato,
+  resolverDatas,
+  type ContextoData,
+  type DataLida,
+  type DataNaLinha,
+  type DatasDaLinha,
+  type DatasResolvidas,
+  type LinhaComDatas,
+  type OpcoesDatas,
+  type PeriodoDoCabecalho,
+  type PeriodoResolvido,
+} from './extratos/datas.ts';
+export {
   agruparEmLinhas,
   limparLinhas,
   TOLERANCIAS_LINHAS,
