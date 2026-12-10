@@ -30,6 +30,8 @@ const MENSAGEM_BASE_DE_DADOS = 'Só o código em apps/api/src/database pode usar
 const MENSAGEM_INTERFACE = 'O domínio é lógica pura: não importa React nem NestJS.';
 const MENSAGEM_AREAS =
   'Uma área do domínio não importa outra área; o que é partilhado vai para comum/.';
+const MENSAGEM_DADOS_FICTICIOS =
+  'O gerador de dados fictícios só se importa nos ficheiros de teste (*.test.ts), pelo seu src/index.ts.';
 
 describe('fronteiras do domínio', LIMITE, () => {
   it('o dominio não pode importar o pg', async () => {
@@ -175,6 +177,61 @@ describe('fronteiras entre pacotes e apps', LIMITE, () => {
       "export * from './index.ts';\n",
     );
     expect(erros).toEqual([]);
+  });
+});
+
+describe('gerador de dados fictícios (#63)', LIMITE, () => {
+  const IMPORTAR_GERADOR =
+    "import { criarGerador } from '@bate-certo/dados-ficticios';\nexport const x = criarGerador;\n";
+
+  it.each([
+    'packages/ficheiros/src/exemplo.ts',
+    'packages/dominio/src/bancaria/exemplo.ts',
+    'scripts/src/exemplo.ts',
+  ])('fora dos testes, ninguém importa o gerador: %s', async (ficheiro) => {
+    const erros = await errosDeFronteira(ficheiro, IMPORTAR_GERADOR);
+    expect(erros).toContain(MENSAGEM_DADOS_FICTICIOS);
+  });
+
+  it.each([
+    'packages/ficheiros/src/exemplo.test.ts',
+    'packages/dominio/src/bancaria/exemplo.test.ts',
+    'scripts/src/exemplo.test.ts',
+  ])('um teste importa o gerador: %s', async (ficheiro) => {
+    const erros = await errosDeFronteira(ficheiro, IMPORTAR_GERADOR);
+    expect(erros).toEqual([]);
+  });
+
+  it('fora dos testes, nem por caminho relativo', async () => {
+    const erros = await errosDeFronteira(
+      'packages/ficheiros/src/exemplo.ts',
+      "export * from '../../dados-ficticios/src/index.ts';\n",
+    );
+    expect(erros).toContain(MENSAGEM_DADOS_FICTICIOS);
+  });
+
+  it('um teste só importa o gerador pelo index.ts', async () => {
+    const erros = await errosDeFronteira(
+      'packages/ficheiros/src/exemplo.test.ts',
+      "export * from '../../dados-ficticios/src/aleatorio.ts';\n",
+    );
+    expect(erros).not.toHaveLength(0);
+  });
+
+  it('o gerador importa o dinheiro e os seus próprios ficheiros', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dados-ficticios/src/exemplo.ts',
+      "export * from '@bate-certo/dinheiro';\nexport * from './aleatorio.ts';\n",
+    );
+    expect(erros).toEqual([]);
+  });
+
+  it('o gerador não importa o dominio nem os ficheiros', async () => {
+    const erros = await errosDeFronteira(
+      'packages/dados-ficticios/src/exemplo.ts',
+      "export * from '../../dominio/src/index.ts';\nexport * from '../../ficheiros/src/index.ts';\n",
+    );
+    expect(erros).toHaveLength(2);
   });
 });
 

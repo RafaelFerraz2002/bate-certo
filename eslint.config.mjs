@@ -27,6 +27,21 @@ const pacote = (...nomes) => ({ element: { type: 'package', captured: { nome: no
  */
 const MENSAGEM_DINHEIRO =
   'Dinheiro só com o pacote `dinheiro` (cêntimos inteiros, ADR-001 §2): nada de';
+const SINTAXE_DO_DINHEIRO = [
+  {
+    selector: "MemberExpression[object.name='Number'][property.name='parseFloat']",
+    message: `${MENSAGEM_DINHEIRO} Number.parseFloat.`,
+  },
+  {
+    selector:
+      ":matches(CallExpression, NewExpression)[callee.type='Identifier'][callee.name='Number']",
+    message: `${MENSAGEM_DINHEIRO} Number(...).`,
+  },
+  {
+    selector: 'CallExpression > MemberExpression.callee[property.name=/^to(Fixed|Precision)$/]',
+    message: `${MENSAGEM_DINHEIRO} .toFixed nem .toPrecision.`,
+  },
+];
 const dinheiro = {
   files: ['{apps,packages}/*/src/**/*.{ts,tsx,mts,cts}'],
   ignores: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'],
@@ -35,20 +50,38 @@ const dinheiro = {
       'error',
       { name: 'parseFloat', message: `${MENSAGEM_DINHEIRO} parseFloat.` },
     ],
+    'no-restricted-syntax': ['error', ...SINTAXE_DO_DINHEIRO],
+  },
+};
+
+/**
+ * Gerador de dados fictícios (ADR-005, secção 7; #63): os dados vêm só da semente, para uma falha se
+ * poder repetir. Sem Math.random() nem o relógio; as contas com datas (Date.UTC, new Date(ms)) podem.
+ * Junta-se à regra do dinheiro, porque o `no-restricted-syntax` de um bloco substitui o do anterior.
+ * Os testes estão em scripts/src/dados-ficticios.test.ts.
+ */
+const MENSAGEM_SEMENTE =
+  'O gerador de dados fictícios só usa a semente (ADR-005 §7): nada de Math.random() nem do relógio';
+const semSorteNemRelogio = {
+  files: ['packages/dados-ficticios/src/**/*.{ts,mts,cts}'],
+  ignores: ['**/*.test.ts'],
+  rules: {
+    'no-restricted-properties': [
+      'error',
+      { object: 'Math', property: 'random', message: `${MENSAGEM_SEMENTE}.` },
+      { object: 'Date', property: 'now', message: `${MENSAGEM_SEMENTE}.` },
+      { object: 'performance', property: 'now', message: `${MENSAGEM_SEMENTE}.` },
+    ],
     'no-restricted-syntax': [
       'error',
+      ...SINTAXE_DO_DINHEIRO,
       {
-        selector: "MemberExpression[object.name='Number'][property.name='parseFloat']",
-        message: `${MENSAGEM_DINHEIRO} Number.parseFloat.`,
+        selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+        message: `${MENSAGEM_SEMENTE}.`,
       },
       {
-        selector:
-          ":matches(CallExpression, NewExpression)[callee.type='Identifier'][callee.name='Number']",
-        message: `${MENSAGEM_DINHEIRO} Number(...).`,
-      },
-      {
-        selector: 'CallExpression > MemberExpression.callee[property.name=/^to(Fixed|Precision)$/]',
-        message: `${MENSAGEM_DINHEIRO} .toFixed nem .toPrecision.`,
+        selector: "CallExpression[callee.type='Identifier'][callee.name='Date']",
+        message: `${MENSAGEM_SEMENTE}.`,
       },
     ],
   },
@@ -78,7 +111,11 @@ const fronteiras = {
     ],
     // Ficheiros de configuração na raiz (eslint.config.mjs, prettier.config.mjs): conhecidos, mas
     // fora de qualquer elemento.
-    'boundaries/files': [{ pattern: '*.{js,mjs,cjs,ts}', category: 'config' }],
+    // Os testes, que podem importar o gerador de dados fictícios (#63).
+    'boundaries/files': [
+      { pattern: '*.{js,mjs,cjs,ts}', category: 'config' },
+      { pattern: '**/*.test.{ts,tsx}', category: 'teste' },
+    ],
   },
   rules: {
     // Uma app ou pasta nova tem de ser declarada nos elementos acima, ou não teria fronteiras.
@@ -105,6 +142,7 @@ const fronteiras = {
           },
           { from: pacote('ficheiros'), allow: { to: pacote('dominio', 'dinheiro') } },
           { from: pacote('contratos'), allow: { to: pacote('dinheiro') } },
+          { from: pacote('dados-ficticios'), allow: { to: pacote('dinheiro') } },
           { from: pacote('api-client'), allow: { to: pacote('contratos') } },
 
           // Áreas do domínio: os ficheiros da própria área e a comum (a ordem importa: a comum
@@ -177,6 +215,26 @@ const fronteiras = {
             message: 'Um pacote nosso só se importa se estiver nas dependências do package.json.',
           },
 
+          // O gerador de dados fictícios (ADR-005, secção 7; #63): ninguém o importa fora dos testes, e
+          // os testes só pelo src/index.ts.
+          {
+            disallow: { to: pacote('dados-ficticios') },
+            message:
+              'O gerador de dados fictícios só se importa nos ficheiros de teste (*.test.ts), pelo seu src/index.ts.',
+          },
+          {
+            from: { file: { categories: 'teste' } },
+            allow: {
+              to: {
+                element: {
+                  type: 'package',
+                  captured: { nome: 'dados-ficticios' },
+                  fileInternalPath: 'src/index.ts',
+                },
+              },
+            },
+          },
+
           // Base de dados: só a camada apps/api/src/database.
           {
             from: { element: { types: { noneOf: ['api-database'] } } },
@@ -228,6 +286,7 @@ export default tseslint.config(
   },
   fronteiras,
   dinheiro,
+  semSorteNemRelogio,
   {
     // Os ficheiros em JavaScript não pertencem a nenhum tsconfig.
     files: ['**/*.{js,mjs,cjs}'],
