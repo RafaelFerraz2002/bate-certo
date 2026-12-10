@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import net from 'node:net';
 import pg from 'pg';
 import { describe, expect, inject, it } from 'vitest';
 import { apagarBase, criarBase, prepararBase, testarLigacao } from './preparar-base.ts';
@@ -73,6 +74,24 @@ describe('testarLigacao', () => {
   });
 
   it('recusa uma ligação sem servidor', async () => {
-    await expect(testarLigacao({ ...superutilizador, port: 5999 })).rejects.toThrow();
+    // Um destino que o teste controla, num porto livre dado pelo sistema: aceita cada ligação e
+    // fecha-a logo, sem PostgreSQL do outro lado. Um porto fixo podia ter um servidor a ouvir.
+    // (O `end` fecha com elegância: o `destroy` deixava por ler o pedido do cliente e dava um reset.)
+    const abertas = new Set<net.Socket>();
+    const servidor = net.createServer((socket) => {
+      abertas.add(socket);
+      socket.end();
+    });
+    await new Promise<void>((resolver) => servidor.listen(0, '127.0.0.1', resolver));
+    const endereco = servidor.address();
+    if (endereco === null || typeof endereco === 'string') throw new Error('Sem porto TCP.');
+    try {
+      await expect(
+        testarLigacao({ ...superutilizador, host: '127.0.0.1', port: endereco.port }),
+      ).rejects.toThrow(/Connection terminated/);
+    } finally {
+      for (const socket of abertas) socket.destroy();
+      await new Promise<void>((resolver) => servidor.close(() => resolver()));
+    }
   });
 });
