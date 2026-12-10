@@ -63,22 +63,23 @@ if [ "${1:-}" = "--ver" ]; then
   exit 0
 fi
 
-# Trinco: o mkdir é atómico, por isso só uma fila passa daqui. Um trinco de uma fila que já morreu
-# (o pid lá dentro já não corre) apaga-se uma vez e tenta-se outra vez.
+# Trinco: um link simbólico cujo destino é o pid. Criá-lo é atómico e já nasce com o pid, por isso
+# só uma fila passa daqui. Um trinco de uma fila que já morreu apaga-se e tenta-se uma vez outra vez.
+# (Fica uma corrida improvável: duas filas a arrancar no mesmo instante sobre um trinco abandonado.
+# No pior caso, a segunda faz um pedido que o CodeRabbit recusa: um custo pequeno, #119.)
 TRINCO_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/bate-certo"
 TRINCO="$TRINCO_DIR/fila-coderabbit.trinco"
 mkdir -p "$TRINCO_DIR"
-apanhar_trinco() { mkdir "$TRINCO" 2>/dev/null && echo $$ >"$TRINCO/pid"; }
-if ! apanhar_trinco; then
-  DONO_DO_TRINCO=$(cat "$TRINCO/pid" 2>/dev/null)
-  if [ -n "$DONO_DO_TRINCO" ] && kill -0 "$DONO_DO_TRINCO" 2>/dev/null; then
+if ! ln -s "$$" "$TRINCO" 2>/dev/null; then
+  DONO_DO_TRINCO=$(readlink "$TRINCO")
+  if kill -0 "$DONO_DO_TRINCO" 2>/dev/null; then
     echo "Já há uma fila do CodeRabbit a correr (pid $DONO_DO_TRINCO); não faço nada."
     exit 0
   fi
-  rm -rf "$TRINCO"
-  apanhar_trinco || { echo "Outra fila apanhou o trinco agora mesmo; não faço nada."; exit 0; }
+  rm -f "$TRINCO"
+  ln -s "$$" "$TRINCO" 2>/dev/null || { echo "Outra fila apanhou o trinco agora mesmo; não faço nada."; exit 0; }
 fi
-trap '[ "$(cat "$TRINCO/pid" 2>/dev/null)" = "$$" ] && rm -rf "$TRINCO"' EXIT
+trap '[ "$(readlink "$TRINCO")" = "$$" ] && rm -f "$TRINCO"' EXIT
 
 for TENTATIVA in 1 2 3; do
   while :; do

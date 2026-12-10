@@ -43,7 +43,8 @@ done
 # Desde o commit revisto $1, o PR só recebeu merges do main sem conflitos?
 so_entrou_o_main() {
   local C=$1 M ARVORE
-  git rev-list --first-parent "$HEAD_PR" | grep -qx "$C" || return 1
+  # Sem `grep -q`: com o pipefail, o git podia morrer por SIGPIPE antes do fim e dar falso "não".
+  git rev-list --first-parent "$HEAD_PR" | grep -x "$C" >/dev/null || return 1
   for M in $(git rev-list --first-parent "$C..$HEAD_PR"); do
     set -- $(git rev-list --parents -n 1 "$M") # o commit e os pais
     [ $# -eq 3 ] || return 1
