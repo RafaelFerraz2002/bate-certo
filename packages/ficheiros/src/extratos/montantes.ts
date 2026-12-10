@@ -1,0 +1,289 @@
+// Portado da app Gabinete 1.10.30: app/parser.js (parseNum, isNumish, lineNumbers). Mudanças: o
+// valor em `Cents` (contas com inteiros, a partir do texto; um valor fora dos inteiros exatos não se
+// lê); o modo de conta corrente por argumento, em vez da variável global LEDGER; confianças e
+// tolerâncias com nome, num só objeto; nome diferente do `lerValor` do pacote `dinheiro` (#48), que
+// lê o que as pessoas escrevem (GL-10) e é estrito; o corte dos separadores no fim do número sai,
+// porque não fazia nada (o sufixo já os separa). A regra fica igual.
+//
+// Os montantes de um extrato em PDF (#75): tolerante aos erros típicos do OCR (o «−» lido como «, o
+// separador decimal perdido, lixo nos decimais), com uma confiança para cada leitura. A
+// reconciliação pelos saldos protege das leituras duvidosas: a linha fica `rever` se não bater.
+
+import { cents, type Cents } from '@bate-certo/dinheiro';
+
+import type { Palavra } from './linhas.ts';
+
+/**
+ * ⚠️ Confianças e tolerâncias provisórias da leitura dos montantes, copiadas da app Gabinete 1.10.30
+ * (app/parser.js, parseNum e lineNumbers).
+ */
+export const LEITURA_MONTANTES = Object.freeze({
+  /** Um número com 2 casas decimais e um separador normal (vírgula ou ponto). */
+  confiancaComDecimais: 1,
+  /** O separador decimal lido como «/», «:» ou «;». */
+  confiancaSeparadorDuvidoso: 0.6,
+  /** 3 ou 4 algarismos depois do separador: ficam os 2 primeiros, os outros são lixo do OCR. */
+  confiancaLixoNosDecimais: 0.8,
+  /** Sem separador decimal (o OCR perdeu-o): «184634» lê-se 1 846,34 €. */
+  confiancaSemSeparador: 0.4,
+  /** Um traço sozinho numa coluna: o zero de uma coluna vazia. */
+  confiancaTraco: 0.9,
+  /** Quantos algarismos pode ter um número sem separador decimal para se ler em cêntimos. */
+  algarismosSemSeparador: Object.freeze({ minimo: 3, maximo: 9 }),
+  /** Dois pedaços de número juntam-se se a distância entre eles for até 1,4 × a altura. */
+  distanciaNoGrupo: 1.4,
+  /** A altura mínima de uma palavra, em píxeis, para a distância entre pedaços. */
+  alturaMinimaDaPalavra: 8,
+});
+
+/**
+ * `banco`: o D (débito) é negativo e o C (crédito) positivo. `contaCorrente`: ao contrário, porque
+ * num extrato de conta corrente um saldo D é devedor, ou seja, positivo.
+ */
+export type ModoMontante = 'banco' | 'contaCorrente';
+
+export interface OpcoesMontante {
+  readonly modo: ModoMontante;
+}
+
+export interface MontanteExtrato {
+  /** O valor sem sinal, em cêntimos. */
+  readonly valor: Cents;
+  /** −1 (negativo), 1 (positivo) ou 0 (o texto não diz). */
+  readonly sinal: -1 | 0 | 1;
+  /** De 0 a 1: quanto confiar na leitura (ver `LEITURA_MONTANTES`). */
+  readonly confianca: number;
+}
+
+export interface NumeroDaLinha extends MontanteExtrato {
+  /** Onde começa e acaba o número na linha (sem o sufixo nem o lixo dos decimais). */
+  readonly x0: number;
+  readonly x1: number;
+  /** O texto lido, com os pedaços juntos. */
+  readonly texto: string;
+  /** A menor confiança do OCR nos pedaços do número, de 0 a 1. */
+  readonly qualidade: number;
+  /** É um traço sozinho (o zero de uma coluna vazia). */
+  readonly traco: boolean;
+}
+
+const BANCO: OpcoesMontante = { modo: 'banco' };
+
+const DECIMAIS = /^(\d{1,3}(?:[ .,]\d{3})+|\d+)([.,/:;])(\d{2})$/;
+const SEM_SEPARADOR = new RegExp(
+  `^(\\d{1,3}(?: \\d{3})+|\\d{${LEITURA_MONTANTES.algarismosSemSeparador.minimo},${LEITURA_MONTANTES.algarismosSemSeparador.maximo}})$`,
+);
+
+/** O valor em cêntimos, ou `undefined` se sair dos inteiros exatos. */
+function emCents(inteiros: string, decimais: string): Cents | undefined {
+  const total = BigInt(inteiros) * 100n + BigInt(decimais);
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) return undefined;
+  return cents(Number.parseInt(total.toString(), 10));
+}
+
+type Sinal = -1 | 0 | 1;
+
+/** Tira o lixo do OCR dos decimais: «12,3400» → «12,34»; «12,345» → «12,34» (com `lixo`). */
+function semLixoNosDecimais(texto: string): { resto: string; lixo: boolean } {
+  const resto = texto.replace(/\s+(?=[.,]\d{2}$)/, '');
+  if (/[.,]\d{2}00$/.test(resto) && !/^\d{1,3}([ .,]\d{3})+$/.test(resto)) {
+    return { resto: resto.slice(0, -2), lixo: false };
+  }
+  if (/[.,/]\d{3,4}$/.test(resto)) {
+    return { resto: resto.replace(/([.,/]\d{2})\d{1,2}$/, '$1'), lixo: true };
+  }
+  return { resto, lixo: false };
+}
+
+function confiancaComDecimais(separador: string, lixo: boolean): number {
+  if (/[/:;]/.test(separador)) return LEITURA_MONTANTES.confiancaSeparadorDuvidoso;
+  return lixo ? LEITURA_MONTANTES.confiancaLixoNosDecimais : LEITURA_MONTANTES.confiancaComDecimais;
+}
+
+/** Lê os algarismos (já sem sinal nem sufixo): com 2 casas decimais ou, sem separador, em cêntimos. */
+function lerAlgarismos(texto: string, sinal: Sinal): MontanteExtrato | null {
+  const { resto, lixo } = semLixoNosDecimais(texto);
+  const comDecimais = DECIMAIS.exec(resto);
+  if (comDecimais) {
+    const [, inteiros = '', separador = '', decimais = ''] = comDecimais;
+    const valor = emCents(inteiros.replace(/[ .,]/g, ''), decimais);
+    if (valor === undefined) return null;
+    return { valor, sinal, confianca: confiancaComDecimais(separador, lixo) };
+  }
+  const semSeparador = SEM_SEPARADOR.exec(resto)?.[1];
+  if (semSeparador === undefined) return null;
+  const valor = cents(Number.parseInt(semSeparador.replace(/ /g, ''), 10));
+  return { valor, sinal, confianca: LEITURA_MONTANTES.confiancaSemSeparador };
+}
+
+/** O sinal do início («, “ e ~ são o − mal lido pelo OCR) e o texto sem ele nem as aspas. */
+function semSinalNoInicio(texto: string): { resto: string; sinal: Sinal } {
+  const sinal: Sinal = /^[«“~]/.test(texto) ? -1 : 0;
+  const resto = texto
+    .replace(/[«“”"'`´|[\](){}~]/g, '')
+    .replace(/[−–—]/g, '-')
+    .trim();
+  if (resto.startsWith('-')) return { resto: resto.slice(1), sinal: -1 };
+  if (resto.startsWith('+')) return { resto: resto.slice(1), sinal: 1 };
+  return { resto, sinal };
+}
+
+/** O sufixo (D, C, − ou +) manda no sinal; em conta corrente, o D e o C invertem. */
+function sinalDoSufixo(sufixo: string, sinal: Sinal, modo: ModoMontante): Sinal {
+  const letra = /^D\b/.test(sufixo) ? 'D' : /^C\b/.test(sufixo) ? 'C' : null;
+  let resultado = sinal;
+  if (sufixo.startsWith('-') || letra === 'D') resultado = -1;
+  else if (sufixo.startsWith('+') || letra === 'C') resultado = 1;
+  if (letra && modo === 'contaCorrente') return resultado === -1 ? 1 : -1;
+  return resultado;
+}
+
+/**
+ * ⚠️ Lê um montante de um extrato, tolerante aos erros do OCR, pelas regras da app (pela ordem):
+ * sinal no início («, “ e ~ são o − mal lido); sufixo D, C, − ou + (o que vem depois do último
+ * algarismo, incluindo os separadores no fim, não entra no número); lixo nos decimais; número com 2
+ * casas decimais; sem separador decimal, 3 a 9 algarismos lidos como cêntimos. Devolve `null` se o
+ * texto não for um montante.
+ *
+ * Não é o `lerValor` (#48): em «1.234», o `lerValor` lê 1 234,00 € e este lê 1,23 € (o 4 é lixo).
+ */
+export function lerMontanteExtrato(
+  texto: string,
+  opcoes: OpcoesMontante = BANCO,
+): MontanteExtrato | null {
+  const { resto, sinal } = semSinalNoInicio(texto.trim());
+  const partes = /^(.*?\d)(\D*)$/.exec(resto);
+  if (!partes) return null;
+  const [, numero = '', sufixo = ''] = partes;
+  return lerAlgarismos(numero, sinalDoSufixo(sufixo.trim(), sinal, opcoes.modo));
+}
+
+/** A palavra parece um pedaço de número: algarismos, separadores e até 3 caracteres no fim. */
+export function pareceNumero(texto: string): boolean {
+  return /^[«“"'(~\-+−–]?[\d.,/ ]*\d[\d.,/]*[^\d\s]{0,3}$/.test(texto) && /\d/.test(texto);
+}
+
+const alturaDe = (palavra: Palavra): number => palavra.caixa.y1 - palavra.caixa.y0;
+
+/** Os algarismos do início de um texto (depois do sinal): o grupo mais à esquerda. */
+const grupoDaEsquerda = (texto: string): string =>
+  /^\d+/.exec(texto.replace(/^[-+«“"']+/, ''))?.[0] ?? '';
+
+/** O fim do número na palavra, sem o sufixo (D, C, sinal) nem o lixo depois dos 2 decimais. */
+function fimDoNumero(palavra: Palavra): number {
+  const { texto, caixa } = palavra;
+  const nucleo = /^.*\d/.exec(texto)?.[0] ?? texto;
+  const temLixo = /^\d+[.,/]\d{3,}/.test(texto) && /[.,/]\d{2}/.test(texto);
+  const lixo = temLixo ? (/[.,/]\d{2}(\d+)/.exec(texto)?.[1]?.length ?? 0) : 0;
+  const cauda = texto.length - nucleo.length + lixo;
+  if (cauda === 0) return caixa.x1;
+  return caixa.x0 + ((caixa.x1 - caixa.x0) * (texto.length - cauda)) / texto.length;
+}
+
+/** Os decimais num pedaço à parte («1 234» «,56»), ou sem o ponto decimal («300» «00»). */
+function juntarDecimais(textos: readonly string[], j: number): { texto: string; k: number } {
+  const texto = textos[j] ?? '';
+  const anterior = textos[j - 1] ?? '';
+  if (!/^[-«“]?\d{1,3}$/.test(anterior)) return { texto, k: j };
+  if (/^[.,]\d{2}/.test(texto)) return { texto: anterior + texto, k: j - 1 };
+  if (/^\d{2}[^\d\s]{0,2}$/.test(texto)) {
+    return { texto: `${anterior}.${texto.slice(0, 2)}`, k: j - 1 };
+  }
+  return { texto, k: j };
+}
+
+/**
+ * Junta o pedaço `j` ao da esquerda quando são os decimais à parte («1 234» «,56») ou quando o OCR
+ * perdeu o ponto decimal («300» «00»), e depois os grupos de milhares à esquerda. Devolve o texto e
+ * a posição do primeiro pedaço.
+ */
+function juntarPedacos(textos: readonly string[], j: number): { texto: string; k: number } {
+  let { texto, k } = juntarDecimais(textos, j);
+  while (
+    /^[-«“"']?\d{1,4}$/.test(textos[k - 1] ?? '') &&
+    grupoDaEsquerda(texto).length === 3 &&
+    /[.,/]\d{2}/.test(texto)
+  ) {
+    k--;
+    texto = `${textos[k] ?? ''} ${texto}`;
+  }
+  return { texto, k };
+}
+
+/** Lê os números de um grupo de pedaços seguidos, da direita para a esquerda. */
+function numerosDoGrupo(grupo: readonly Palavra[], opcoes: OpcoesMontante): NumeroDaLinha[] {
+  const numeros: NumeroDaLinha[] = [];
+  const textos = grupo.map((p) => p.texto);
+  for (let j = grupo.length - 1; j >= 0;) {
+    const { texto, k } = juntarPedacos(textos, j);
+    const lido = lerMontanteExtrato(texto, opcoes);
+    const pedacos = grupo.slice(k, j + 1);
+    const [primeira] = pedacos;
+    const ultima = pedacos.at(-1);
+    if (lido && primeira && ultima) {
+      numeros.push({
+        ...lido,
+        x0: primeira.caixa.x0,
+        x1: fimDoNumero(ultima),
+        texto,
+        qualidade: Math.min(...pedacos.map((p) => p.confianca)) / 100,
+        traco: false,
+      });
+    }
+    j = k - 1;
+  }
+  return numeros;
+}
+
+/**
+ * ⚠️ Os números de uma linha do extrato, da esquerda para a direita, só com as palavras que acabam
+ * depois de `xMinimo`: junta os pedaços de um número (milhares, decimais à parte), lê-os com o
+ * `lerMontanteExtrato` e dá um traço sozinho como o zero de uma coluna vazia.
+ */
+export function numerosDaLinha(
+  palavras: readonly Palavra[],
+  xMinimo: number,
+  opcoes: OpcoesMontante = BANCO,
+): NumeroDaLinha[] {
+  const numeros: NumeroDaLinha[] = [];
+  let grupo: Palavra[] = [];
+  const fecharGrupo = (): void => {
+    numeros.push(...numerosDoGrupo(grupo, opcoes));
+    grupo = [];
+  };
+  const ordenadas = palavras
+    .filter((p) => p.caixa.x1 > xMinimo)
+    .sort((a, b) => a.caixa.x0 - b.caixa.x0);
+  for (const palavra of ordenadas) {
+    if (/^[-–—]$/.test(palavra.texto)) {
+      fecharGrupo();
+      numeros.push({
+        valor: cents(0),
+        sinal: 0,
+        confianca: LEITURA_MONTANTES.confiancaTraco,
+        x0: palavra.caixa.x0,
+        x1: palavra.caixa.x1,
+        texto: '-',
+        qualidade: 1,
+        traco: true,
+      });
+    } else if (pareceNumero(palavra.texto)) {
+      const anterior = grupo.at(-1);
+      if (anterior) {
+        const altura = Math.max(
+          LEITURA_MONTANTES.alturaMinimaDaPalavra,
+          alturaDe(palavra),
+          alturaDe(anterior),
+        );
+        if (palavra.caixa.x0 - anterior.caixa.x1 > altura * LEITURA_MONTANTES.distanciaNoGrupo) {
+          fecharGrupo();
+        }
+      }
+      grupo.push(palavra);
+    } else {
+      fecharGrupo();
+    }
+  }
+  fecharGrupo();
+  return numeros.sort((a, b) => a.x0 - b.x0);
+}

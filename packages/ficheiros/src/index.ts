@@ -11,6 +11,16 @@ export {
   type Palavra,
 } from './extratos/linhas.ts';
 export {
+  LEITURA_MONTANTES,
+  lerMontanteExtrato,
+  numerosDaLinha,
+  pareceNumero,
+  type ModoMontante,
+  type MontanteExtrato,
+  type NumeroDaLinha,
+  type OpcoesMontante,
+} from './extratos/montantes.ts';
+export {
   compararLinhasDeLancamento,
   lerLancamentos,
   type Lancamento,
