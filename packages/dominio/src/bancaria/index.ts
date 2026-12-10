@@ -13,3 +13,17 @@ export {
   type SaldoFinal,
   type SaldoInicial,
 } from './extrato-lido.ts';
+export {
+  INTERVALO_MAXIMO_ENTRE_EXTRATOS,
+  juntarExtratos,
+  sequenciaContinua,
+  type AvisoContinuidade,
+  type AvisoCorte,
+  type AvisoIncompleta,
+  type AvisoSequencia,
+  type ExtratoComPeriodo,
+  type ExtratoDaConta,
+  type ExtratosJuntos,
+  type MovimentoJunto,
+  type SequenciaContinua,
+} from './juntar-extratos.ts';

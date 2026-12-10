@@ -8,6 +8,7 @@ import {
   diasEntre,
   diaSeguinte,
   fimDoMes,
+  formatarData,
   somarDias,
   type DataCivil,
 } from './data-civil.ts';
@@ -209,5 +210,22 @@ describe('fimDoMes', () => {
         expect(fim.ano).toBe(a.ano);
       }),
     );
+  });
+});
+
+describe('formatarData', () => {
+  it('escreve a data como em Portugal, DD/MM/AAAA, com dois algarismos no dia e no mês', () => {
+    expect(formatarData(d(2031, 3, 5))).toBe('05/03/2031');
+    expect(formatarData(d(2031, 12, 31))).toBe('31/12/2031');
+  });
+
+  it('escreve o ano sempre com quatro algarismos', () => {
+    expect(formatarData(d(1, 1, 1))).toBe('01/01/0001');
+    expect(formatarData(d(987, 6, 7))).toBe('07/06/0987');
+  });
+
+  it('na mensagem de uma data impossível, o ano aparece como veio', () => {
+    expect(() => d(-1, 1, 1)).toThrow('Data impossível: 01/01/-1 (o ano vai de 1 a 9999).');
+    expect(() => d(0, 1, 1)).toThrow('Data impossível: 01/01/0000 (o ano vai de 1 a 9999).');
   });
 });

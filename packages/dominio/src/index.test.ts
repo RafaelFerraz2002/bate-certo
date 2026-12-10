@@ -26,6 +26,7 @@ describe('@bate-certo/dominio', () => {
         'diaSeguinte',
         'diasEntre',
         'fimDoMes',
+        'formatarData',
         'lerDataPrimavera',
         'somarDias',
       ]),
@@ -34,5 +35,11 @@ describe('@bate-certo/dominio', () => {
 
   it('exporta a conversão do extrato lido para o movimento (#73)', () => {
     expect(typeof dominio.paraMovimento).toBe('function');
+  });
+
+  it('exporta a junção dos extratos de uma conta (#87)', () => {
+    expect(typeof dominio.juntarExtratos).toBe('function');
+    expect(typeof dominio.sequenciaContinua).toBe('function');
+    expect(dominio.INTERVALO_MAXIMO_ENTRE_EXTRATOS).toBe(1);
   });
 });

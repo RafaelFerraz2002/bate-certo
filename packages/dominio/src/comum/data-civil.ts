@@ -45,11 +45,19 @@ function problemaDaData(ano: number, mes: number, dia: number): string | undefin
   return undefined;
 }
 
+/**
+ * A data como se escreve em Portugal, `DD/MM/AAAA`, com o ano sempre em quatro algarismos. Não
+ * valida a data, para servir também nas mensagens de erro: aí, um ano negativo aparece como veio.
+ */
+export function formatarData({ ano, mes, dia }: DataCivil): string {
+  const anoEscrito = ano < 0 ? String(ano) : String(ano).padStart(4, '0');
+  return `${doisAlgarismos(dia)}/${doisAlgarismos(mes)}/${anoEscrito}`;
+}
+
 function validar(ano: number, mes: number, dia: number): void {
   const problema = problemaDaData(ano, mes, dia);
   if (problema !== undefined) {
-    const texto = `${doisAlgarismos(dia)}/${doisAlgarismos(mes)}/${ano}`;
-    throw new Error(`Data impossível: ${texto} (${problema}).`);
+    throw new Error(`Data impossível: ${formatarData({ ano, mes, dia })} (${problema}).`);
   }
 }
 
