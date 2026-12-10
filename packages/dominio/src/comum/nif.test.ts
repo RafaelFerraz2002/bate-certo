@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { nifValido, PREFIXOS_NIF } from './index.ts';
+import { eConsumidorFinal, NIF_CONSUMIDOR_FINAL, nifValido, PREFIXOS_NIF } from './index.ts';
 
 // Validação do NIF (#65). Os NIFs válidos só existem durante o teste: geram-se aqui, com o dígito de
 // controlo calculado por este oráculo, e nunca ficam escritos no código (o repositório é público e o
@@ -92,5 +92,32 @@ describe('PREFIXOS_NIF', () => {
   it('é uma lista congelada, com os prefixos da app', () => {
     expect(Object.isFrozen(PREFIXOS_NIF)).toBe(true);
     expect([...PREFIXOS_NIF].sort()).toEqual(['1', '2', '3', '45', '5', '6', '7', '8', '9']);
+  });
+});
+
+describe('eConsumidorFinal', () => {
+  // O NIF genérico de consumidor final da AT é público (não é de uma pessoa) e está na lista de
+  // números fictícios autorizados pelo dono. Fica escrito só em nif.ts.
+  const nif = NIF_CONSUMIDOR_FINAL;
+
+  it('é um NIF de 9 algarismos que passa na validação', () => {
+    expect(nif).toMatch(/^\d{9}$/);
+    expect(nifValido(nif)).toBe(true);
+  });
+
+  it('reconhece o NIF de consumidor final, com espaços ou o prefixo PT', () => {
+    expect(eConsumidorFinal(nif)).toBe(true);
+    expect(eConsumidorFinal(`PT ${nif.slice(0, 3)} ${nif.slice(3, 6)} ${nif.slice(6)}`)).toBe(true);
+  });
+
+  it('não confunde outros NIFs com o de consumidor final', () => {
+    fc.assert(
+      fc.property(oitoComPrefixoAceite, (oito) => {
+        const outro = comDigito(oito);
+        expect(eConsumidorFinal(outro)).toBe(outro === nif);
+      }),
+    );
+    expect(eConsumidorFinal(nif.slice(0, 8))).toBe(false);
+    expect(eConsumidorFinal('')).toBe(false);
   });
 });

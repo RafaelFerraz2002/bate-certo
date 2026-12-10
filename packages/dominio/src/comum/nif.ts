@@ -21,6 +21,18 @@ export const PREFIXOS_NIF: readonly string[] = Object.freeze([
   '9',
 ]);
 
+/**
+ * O NIF genérico de consumidor final da AT, usado nas faturas a quem não dá o NIF. É um número
+ * público, não de uma pessoa; está na lista de números fictícios autorizados pelo dono, para o
+ * `pnpm verificar:dados-reais` não o assinalar.
+ */
+export const NIF_CONSUMIDOR_FINAL = '999999990';
+
+/** Se o texto é o NIF genérico de consumidor final (aceita espaços e o prefixo PT). */
+export function eConsumidorFinal(texto: string): boolean {
+  return limparNif(texto) === NIF_CONSUMIDOR_FINAL;
+}
+
 /** Tira os espaços e o prefixo PT (do NIF para efeitos de IVA), em maiúsculas ou minúsculas. */
 function limparNif(texto: string): string {
   return texto.replace(/\s/g, '').replace(/^PT/i, '');
