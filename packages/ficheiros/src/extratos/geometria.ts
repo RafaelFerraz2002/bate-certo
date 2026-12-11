@@ -148,12 +148,10 @@ const temLado = (nome: string): boolean =>
 const abreCabecalho = (nome: string): boolean =>
   PALAVRAS.descritivo.test(nome) || temLado(nome) || PALAVRAS.comecaPorData.test(nome);
 
-/** As linhas do possível cabeçalho que começa na linha `i`; uma linha de dados acaba o grupo. */
-function grupoDoCabecalho(linhas: readonly Linha[], i: number): Linha[] {
+/** As linhas do possível cabeçalho que começa em `primeira`; uma linha de dados acaba o grupo. */
+function grupoDoCabecalho(linhas: readonly Linha[], i: number, primeira: Linha): Linha[] {
   const grupo: Linha[] = [];
-  const [primeira] = linhas.slice(i);
   for (const linha of linhas.slice(i, i + GEOMETRIA_EXTRATO.linhasDoCabecalho)) {
-    if (!primeira) break;
     if (linha.y0 - primeira.y0 >= primeira.altura * GEOMETRIA_EXTRATO.distanciaNoCabecalho) break;
     if (linha !== primeira && /\d[.,/-]\d/.test(linha.texto)) break;
     grupo.push(linha);
@@ -162,9 +160,9 @@ function grupoDoCabecalho(linhas: readonly Linha[], i: number): Linha[] {
 }
 
 function cabecalhoEm(linhas: readonly Linha[], i: number): Cabecalho | null {
-  const grupo = grupoDoCabecalho(linhas, i);
-  const [primeira] = grupo;
+  const primeira = linhas[i];
   if (!primeira?.palavras.some((p) => abreCabecalho(nomeDe(p.texto)))) return null;
+  const grupo = grupoDoCabecalho(linhas, i, primeira);
   const palavras = grupo.flatMap((l) =>
     l.palavras.map((p) => ({ nome: nomeDe(p.texto), caixa: p.caixa })),
   );
@@ -199,8 +197,8 @@ export function encontrarCabecalhos(linhas: readonly Linha[]): Cabecalho[] {
   return cabecalhos;
 }
 
-/** A geometria do primeiro cabeçalho; os outros (repetidos mais abaixo) só se saltam. */
-function baseDoCabecalho([cabecalho, ...repetidos]: readonly [Cabecalho, ...Cabecalho[]]): Base {
+/** A geometria do primeiro cabeçalho; todos (com os repetidos mais abaixo) saltam-se. */
+function baseDoCabecalho(cabecalho: Cabecalho, cabecalhos: readonly Cabecalho[]): Base {
   const { descritivo } = cabecalho;
   const datas = cabecalho.palavras.filter(
     (p) =>
@@ -213,7 +211,7 @@ function baseDoCabecalho([cabecalho, ...repetidos]: readonly [Cabecalho, ...Cabe
     descritivoX: descritivo.caixa.x0,
     montantesDoCabecalho: cabecalho.montantes,
     primeiraLinha: cabecalho.ultima + 1,
-    linhasASaltar: [cabecalho, ...repetidos].flatMap((c) =>
+    linhasASaltar: cabecalhos.flatMap((c) =>
       Array.from({ length: c.ultima - c.primeira + 1 }, (_, k) => c.primeira + k),
     ),
     ...(lancamento &&
@@ -238,7 +236,7 @@ function baseInferida(pagina: PaginaLida): Base | null {
       );
     const data = palavras[k];
     const seguinte = palavras[k + 1];
-    if (k < 0 || !data || !seguinte) return [];
+    if (!data || !seguinte) return [];
     const numeros = numerosDaLinha(
       palavras,
       data.caixa.x1 + largura * GEOMETRIA_EXTRATO.numerosDepoisDaData,
@@ -325,8 +323,8 @@ function colunasDe(
   );
   const colunas = margens.filter((m) => m.numeros >= minimo);
   return colunas.map((m, i) => {
-    const tipo = tipoDaColuna(m.x, montantes, largura);
     if (i === colunas.length - 1) return { ...m, tipo: 'S' };
+    const tipo = tipoDaColuna(m.x, montantes, largura);
     return { ...m, tipo: tipo === 'S' ? 'V' : tipo };
   });
 }
@@ -351,20 +349,17 @@ export function geometriaDaPagina(
   pagina: PaginaLida,
   anterior?: GeometriaDaPagina | null,
 ): GeometriaDaPagina | null {
-  const [primeiro, ...repetidos] = encontrarCabecalhos(pagina.linhas);
-  let base: Base | null;
-  let margensDaAnterior: readonly Margem[] = [];
-  if (primeiro) {
-    base = baseDoCabecalho([primeiro, ...repetidos]);
-  } else if (anterior) {
-    // As margens e as colunas da anterior também vêm, mas o `comMargens` substitui-as.
-    base = { ...anterior, primeiraLinha: 0, linhasASaltar: [] };
-    margensDaAnterior = anterior.margens;
-  } else {
-    base = baseInferida(pagina);
-  }
+  const cabecalhos = encontrarCabecalhos(pagina.linhas);
+  const [primeiro] = cabecalhos;
+  // Da anterior vêm também as margens e as colunas, que o `comMargens` substitui.
+  const base = primeiro
+    ? baseDoCabecalho(primeiro, cabecalhos)
+    : anterior
+      ? { ...anterior, primeiraLinha: 0, linhasASaltar: [] }
+      : baseInferida(pagina);
   if (!base) return null;
   const margens = margensDaPagina(pagina, base);
+  const margensDaAnterior = primeiro ? [] : (anterior?.margens ?? []);
   return comMargens(base, margens.length > 0 ? margens : margensDaAnterior, pagina.largura);
 }
 

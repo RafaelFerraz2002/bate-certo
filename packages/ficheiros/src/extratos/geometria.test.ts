@@ -75,6 +75,10 @@ const tipos = (geometria: GeometriaDaPagina | null | undefined): string[] =>
  */
 const SEMENTE_COM_CREDITOS = 16;
 
+/** Os montantes de uma página do gerador que acabam em `x1` (a coluna do crédito acaba em 1350). */
+const montantesEm = (pagina: PaginaFicticia, x1: number): number =>
+  pagina.palavras.filter((p) => p.caixa.x1 === x1 && /\d/.test(p.texto)).length;
+
 function paginasDoGerador(
   layout: LayoutExtrato,
   semente = SEMENTE_COM_CREDITOS,
@@ -83,17 +87,30 @@ function paginasDoGerador(
   const [conta] = gerador.gabinetes()[0]?.empresas[0]?.contas ?? [];
   if (!conta) throw new Error('O gerador devia dar uma conta.');
   const extrato = gerador.extrato(conta, { movimentos: 24 });
-  return gerador.paginas(extrato, { layout, movimentosPorPagina: 8 });
+  const paginas = gerador.paginas(extrato, { layout, movimentosPorPagina: 8 });
+  const semCreditos = paginas.some((p) => montantesEm(p, 1350) < 2);
+  if (semente === SEMENTE_COM_CREDITOS && layout === 'debito-credito' && semCreditos) {
+    throw new Error('Com SEMENTE_COM_CREDITOS, cada página devia ter pelo menos 2 créditos.');
+  }
+  return paginas;
+}
+
+/** A página `indice` (a contar do zero) do extrato do gerador. */
+function paginaDoGerador(layout: LayoutExtrato, indice: number, semente?: number): PaginaFicticia {
+  const pagina = paginasDoGerador(layout, semente)[indice];
+  if (!pagina) throw new Error(`O gerador devia dar a página ${indice + 1}.`);
+  return pagina;
 }
 
 /**
  * As colunas do gerador acabam em x fixos (débito 1150, crédito 1350, montante 1250, saldo 1580). A
  * margem de um número com separador de milhares («1.234,56») fica um carácter (14 px) antes: o
- * `numerosDaLinha` (#75), como a app, lê o algarismo depois de «.23» como lixo do OCR.
+ * `numerosDaLinha` (#75), como a app, lê o algarismo depois de «.23» como lixo do OCR (ver o teste
+ * «⚠️ o fim de um número com separador de milhares» em `montantes.test.ts`).
  */
-const naColuna = (xs: readonly number[] | undefined, colunas: readonly number[]): boolean =>
-  xs?.length === colunas.length &&
-  xs.every((x, i) => {
+const naColuna = (geometria: GeometriaDaPagina | null, colunas: readonly number[]): boolean =>
+  geometria?.colunas.length === colunas.length &&
+  geometria.colunas.every(({ x }, i) => {
     const fim = colunas[i] ?? Number.NaN;
     return x <= fim && x >= fim - LETRA;
   });
@@ -304,18 +321,12 @@ describe('encontrarCabecalhos', () => {
 
 describe('geometriaDaPagina, com as páginas do gerador', () => {
   it('cabeçalho «Data Mov. | Data Valor | Descritivo | Débito | Crédito | Saldo» → D, C, S e as datas', () => {
-    const [primeira] = paginasDoGerador('debito-credito');
-    if (!primeira) throw new Error('O gerador devia dar páginas.');
+    const primeira = paginaDoGerador('debito-credito', 0);
     const geometria = geometriaDaPagina(lida(primeira.palavras));
     const palavra = (texto: string): PalavraFicticia | undefined =>
       primeira.palavras.find((p) => p.texto === texto);
     expect(tipos(geometria)).toEqual(['D', 'C', 'S']);
-    expect(
-      naColuna(
-        geometria?.colunas.map((c) => c.x),
-        [1150, 1350, 1580],
-      ),
-    ).toBe(true);
+    expect(naColuna(geometria, [1150, 1350, 1580])).toBe(true);
     expect(geometria).toMatchObject({
       descritivoX: 440,
       colunasDasDatas: { lancamento: centro(palavra('Mov.')), valor: centro(palavra('Valor')) },
@@ -333,22 +344,15 @@ describe('geometriaDaPagina, com as páginas do gerador', () => {
   });
 
   it('cabeçalho com «Montante» → uma coluna V e o saldo', () => {
-    const [, segunda] = paginasDoGerador('coluna-com-sinal');
-    if (!segunda) throw new Error('O gerador devia dar duas páginas.');
+    const segunda = paginaDoGerador('coluna-com-sinal', 1);
     const geometria = geometriaDaPagina(lida(segunda.palavras, 2));
     expect(tipos(geometria)).toEqual(['V', 'S']);
-    expect(
-      naColuna(
-        geometria?.colunas.map((c) => c.x),
-        [1250, 1580],
-      ),
-    ).toBe(true);
+    expect(naColuna(geometria, [1250, 1580])).toBe(true);
     expect(geometria?.montantesDoCabecalho.map((p) => p.nome)).toEqual(['MONTANTE', 'SALDO']);
   });
 
   it('cabeçalho em 2 linhas: «Mov.» e «Valor» por baixo de «Data»', () => {
-    const [, segunda] = paginasDoGerador('debito-credito');
-    if (!segunda) throw new Error('O gerador devia dar duas páginas.');
+    const segunda = paginaDoGerador('debito-credito', 1);
     const topo = topoDosTitulos(segunda);
     const emBaixo = (p: PalavraFicticia): boolean =>
       p.caixa.y0 === topo && (p.texto === 'Mov.' || p.texto === 'Valor');
@@ -369,13 +373,10 @@ describe('geometriaDaPagina, com as páginas do gerador', () => {
   });
 
   it('cabeçalho repetido a meio da página: salta-se, e a geometria vem do primeiro', () => {
-    const [, segunda, terceira] = paginasDoGerador('debito-credito');
-    if (!segunda || !terceira) throw new Error('O gerador devia dar três páginas.');
+    const segunda = paginaDoGerador('debito-credito', 1);
+    const terceira = paginaDoGerador('debito-credito', 2);
     const fundo = Math.max(...segunda.palavras.map((p) => p.caixa.y1));
-    const abaixo = terceira.palavras.map((p) => ({
-      ...p,
-      caixa: { ...p.caixa, y0: p.caixa.y0 + fundo, y1: p.caixa.y1 + fundo },
-    }));
+    const abaixo = descer(terceira.palavras, -1, fundo);
     const pagina = lida([...segunda.palavras, ...abaixo], 2);
     const titulos = pagina.linhas.flatMap((l, i) => (l.texto.startsWith('Data Mov.') ? [i] : []));
     expect(titulos).toHaveLength(2);
@@ -385,8 +386,8 @@ describe('geometriaDaPagina, com as páginas do gerador', () => {
   });
 
   it('página sem cabeçalho: usa a geometria da anterior, a começar na primeira linha', () => {
-    const [primeira, segunda] = paginasDoGerador('debito-credito');
-    if (!primeira || !segunda) throw new Error('O gerador devia dar duas páginas.');
+    const primeira = paginaDoGerador('debito-credito', 0);
+    const segunda = paginaDoGerador('debito-credito', 1);
     const anterior = geometriaDaPagina(lida(primeira.palavras));
     const geometria = geometriaDaPagina(lida(semTitulos(segunda), 2), anterior);
     expect(geometria).toMatchObject({
@@ -401,8 +402,7 @@ describe('geometriaDaPagina, com as páginas do gerador', () => {
   });
 
   it('1.ª página sem cabeçalho: infere a tabela pelas linhas «data … valor»', () => {
-    const [primeira] = paginasDoGerador('debito-credito');
-    if (!primeira) throw new Error('O gerador devia dar páginas.');
+    const primeira = paginaDoGerador('debito-credito', 0);
     const pagina = lida(semTitulos(primeira));
     // As linhas: banco, IBAN, período, saldo anterior e, a partir da 4, os movimentos.
     expect(pagina.linhas[4]?.texto).toMatch(/^\d{2}-\d{2}-\d{4} \d{2}-\d{2}-\d{4} /);
@@ -417,27 +417,20 @@ describe('geometriaDaPagina, com as páginas do gerador', () => {
     expect(geometria?.colunasDasDatas).toBeUndefined();
     // Sem as palavras do cabeçalho, as colunas são V, menos a mais à direita, que é o saldo.
     expect(tipos(geometria)).toEqual(['V', 'V', 'S']);
-    expect(
-      naColuna(
-        geometria?.colunas.map((c) => c.x),
-        [1150, 1350, 1580],
-      ),
-    ).toBe(true);
+    expect(naColuna(geometria, [1150, 1350, 1580])).toBe(true);
   });
 
   it('⚠️ numa página com 12 números ou mais, um só crédito não chega a ser coluna (como na app)', () => {
     // Com a semente dos testes, a 1.ª página tem 7 débitos e 1 crédito: com 17 números, cada margem
     // precisa de 2. A coluna do crédito perde-se e fica débito e saldo.
-    const [primeira] = paginasDoGerador('debito-credito', SEMENTE_DOS_TESTES);
-    if (!primeira) throw new Error('O gerador devia dar páginas.');
-    const creditos = primeira.palavras.filter((p) => p.caixa.x1 === 1350 && /\d/.test(p.texto));
-    expect(creditos).toHaveLength(1);
+    const primeira = paginaDoGerador('debito-credito', 0, SEMENTE_DOS_TESTES);
+    expect(montantesEm(primeira, 1350)).toBe(1);
     expect(tipos(geometriaDaPagina(lida(primeira.palavras)))).toEqual(['D', 'S']);
   });
 
   it('não altera a página recebida nem a geometria anterior', () => {
-    const [primeira, segunda] = paginasDoGerador('debito-credito');
-    if (!primeira || !segunda) throw new Error('O gerador devia dar duas páginas.');
+    const primeira = paginaDoGerador('debito-credito', 0);
+    const segunda = paginaDoGerador('debito-credito', 1);
     const pagina = lida(semTitulos(segunda), 2);
     const anterior = geometriaDaPagina(lida(primeira.palavras));
     const copias = structuredClone({ pagina, anterior });
