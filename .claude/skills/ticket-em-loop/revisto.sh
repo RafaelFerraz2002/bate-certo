@@ -77,18 +77,23 @@ so_entrou_o_main() {
 }
 
 # Linhas mudadas (acrescentadas mais retiradas) de $1 a $2, sem contar os merges do main sem
-# conflitos. Escreve o número; falha se houver outro merge pelo meio. Um ficheiro binário conta como
-# LIMITE_CLI+1 linhas (não se mede, por isso precisa de review no GitHub).
+# conflitos. Escreve o número. Sai com 1 se houver outro merge pelo meio e com 2 se o git não
+# conseguir ler os commits (nunca uma soma parcial). Um ficheiro binário conta como LIMITE_CLI+1
+# linhas (não se mede, por isso precisa de review no GitHub).
 linhas_da_correcao() {
-  local C=$1 X=$2 M N=0 A D
-  for M in $(git rev-list --first-parent "$C..$X"); do
-    if [ "$(git rev-list --parents -n 1 "$M" | wc -w)" -gt 2 ]; then
+  local C=$1 X=$2 M N=0 A D COMMITS PAIS NUMSTAT
+  COMMITS=$(git rev-list --first-parent "$C..$X") || return 2
+  for M in $COMMITS; do
+    PAIS=$(git rev-list --parents -n 1 "$M") || return 2
+    if [ "$(echo "$PAIS" | wc -w)" -gt 2 ]; then
       merge_do_main_limpo "$M" || return 1
       continue
     fi
+    NUMSTAT=$(git diff --numstat "$M^" "$M") || return 2
     while read -r A D _; do
+      [ -n "$A" ] || continue
       if [ "$A" = "-" ] || [ "$D" = "-" ]; then N=$((N + LIMITE_CLI + 1)); else N=$((N + A + D)); fi
-    done < <(git diff --numstat "$M^" "$M")
+    done <<<"$NUMSTAT"
   done
   echo "$N"
 }
@@ -121,10 +126,15 @@ for X in $MARCAS_CLI; do
   # Depois da marca só entraram merges do main sem conflitos, e o review do GitHub vem antes dela.
   so_entrou_o_main "$X" || continue
   no_caminho "$ULTIMO" "$X" || continue
-  if ! LINHAS=$(linhas_da_correcao "$ULTIMO" "$X"); then
-    echo "#$NN: a marca da CLI em ${X:0:7} não conta: entre ${ULTIMO:0:7} e ela há um merge que não é do main sem conflitos."
-    continue
-  fi
+  LINHAS=$(linhas_da_correcao "$ULTIMO" "$X")
+  case $? in
+    0) ;;
+    1)
+      echo "#$NN: a marca da CLI em ${X:0:7} não conta: entre ${ULTIMO:0:7} e ela há um merge que não é do main sem conflitos."
+      continue
+      ;;
+    *) exit 2 ;;
+  esac
   if [ "$LINHAS" -le "$LIMITE_CLI" ]; then
     echo "#$NN revisto: review do GitHub sobre ${ULTIMO:0:7} e a correção seguinte ($LINHAS linhas) revista pela CLI em ${X:0:7}."
     exit 0
