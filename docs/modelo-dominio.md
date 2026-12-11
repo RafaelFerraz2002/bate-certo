@@ -178,6 +178,22 @@ Quando um extrato se sobrepõe a outro já importado (por exemplo, de 15/01 a 15
 - **Sequência contínua a uma data de referência** ⚠️ (como na app, `app/recengine.js`, `reconcile`, 1.10.30): numa reconciliação a uma data, dos extratos que começam até essa data só se usa a sequência contínua mais recente: recua-se do último que começa até à data enquanto não houver uma falta (uma sobreposição ou um extrato contido não cortam). Os extratos que começam depois da data também entram, para se saber o que ficou regularizado depois, por isso o resultado pode ir além da data. Se a sequência for cortada, avisa-se em que dia começa a reconciliação; se os extratos que começam até à data acabarem antes dela, a sequência fica aquém da data e avisa-se até que dia chegam (`incompleta`). A tolerância de 1 dia e os textos dos avisos são provisórios.
 - ⚠️ **Desvios à app** (erro da app; decisão do dono, 2026-12-10, no #87; a validar com o gabinete): a app comparava cada extrato só com o anterior na ordem do início, e um extrato contido noutro dava uma falta e um aviso de saldo falsos, cortava a sequência e o resultado dependia da ordem em que os ficheiros chegavam; a data de referência por omissão era o fim do extrato que começa por último, e passa a ser o maior fim coberto; quando os extratos não chegam à data de referência, a app não dizia nada, e passa a avisar até que dia chegam (`incompleta`).
 
+**Verificações de integridade do SAF-T de contabilidade** ⚠️ (como na app interna do gabinete 1.10.30, `app/ccengine.js`, `saftIntegrity`; #72, `packages/dominio/src/comum/integridade-saft.ts`): antes de se usar um SAF-T, confirma-se que é coerente. Cada verificação dá um de três resultados: **passou**, **falhou** ou **a confirmar** (uma pessoa vê se é um erro; muitas vezes não é). São 11, por esta ordem:
+
+1. cada lançamento está equilibrado, débito = crédito (R9);
+2. os totais de controlo do ficheiro (o número de lançamentos, o total a débito e o total a crédito) são iguais aos calculados; só se confere o total que o ficheiro tem e que não é zero;
+3. o balancete está equilibrado: os saldos de abertura das contas de movimento (as que recebem lançamentos, categoria GM) somam zero, e os de fecho também;
+4. em cada conta de movimento, a abertura mais os movimentos dá o fecho;
+5. cada conta agregadora (a conta-mãe, que junta outras) é igual à soma das suas filhas, na abertura e no fecho;
+6. as datas dos lançamentos estão dentro do exercício e, nos períodos 1 a 12, o mês da data é o do período (a abertura e o apuramento do fim do ano ficam de fora);
+7. todas as contas dos lançamentos existem no plano de contas (só aparece se falhar);
+8. lançamentos repetidos, com a mesma data, as mesmas linhas (conta, lado e valor, por qualquer ordem) e a mesma descrição, sem contar acentos nem maiúsculas → **a confirmar**, porque muitas vezes são despesas iguais e legítimas (portagens, pequenas compras);
+9. os NIFs das fichas de clientes e fornecedores são válidos; só se confere um NIF com 9 algarismos, e ficam de fora a conta «Desconhecido» e o NIF de consumidor final;
+10. o mesmo NIF em várias contas → sempre **a confirmar**, só informação (é normal se a entidade é cliente e fornecedor);
+11. contas de clientes e fornecedores (21 e 22) com saldo ou movimento, sem uma ficha com NIF → **a confirmar** (só aparece com casos).
+
+Cada resultado leva os números (por exemplo, o número de lançamentos calculado) como valores, e não só no texto. As verificações correm sobre o que os leitores do SAF-T dão, por isso usam a data efetiva de cada lançamento (31/12 nos períodos de apuramento, como a leitura do #71), e não a data escrita no ficheiro, como a app.
+
 ### R5. Os valores guardam-se em cêntimos inteiros
 
 Todos os valores em euros guardam-se e calculam-se como números inteiros de cêntimos. Nunca se usam números com vírgula flutuante. Num movimento, o sinal positivo é dinheiro que entra na conta (um débito na conta 12) e o negativo é dinheiro que sai (um crédito).

@@ -29,6 +29,18 @@ export {
   PESOS_AFINIDADE,
   termosDoDescritivo,
 } from './descritivos.ts';
+export {
+  verificarSaft,
+  VERIFICACOES_SAFT,
+  type CodigoVerificacaoSaft,
+  type ContaDoPlano,
+  type FichaDeTerceiro,
+  type LancamentoParaVerificar,
+  type LinhaParaVerificar,
+  type RegistosSaft,
+  type ResultadoVerificacao,
+  type VerificacaoSaft,
+} from './integridade-saft.ts';
 export { eConsumidorFinal, NIF_CONSUMIDOR_FINAL, nifValido, PREFIXOS_NIF } from './nif.ts';
 export {
   numeroCompletoDoDocumento,
