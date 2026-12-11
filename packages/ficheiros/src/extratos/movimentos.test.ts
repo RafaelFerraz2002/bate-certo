@@ -657,6 +657,12 @@ describe('lerLinhasDoExtrato: rótulos de saldo e totais', () => {
     expect(implicito(ate('10,00', D, 100))).toEqual([]);
   });
 
+  it('⚠️ como na app, «SALDO DISPONÍVEL» na margem, antes dos movimentos, é saldo inicial implícito', () => {
+    // A palavra fica fora da zona do descritivo (e a linha não é um rótulo de saldo).
+    const lido = ler([[em('SALDO DISPONÍVEL', 80, 100), ate('10,00', S, 100)]]);
+    expect(lido.rotulos).toMatchObject([{ texto: 'SALDO INICIAL (IMPLICITO)', valor: 1000 }]);
+  });
+
   it('depois de um movimento, uma linha só com saldo não é saldo inicial', () => {
     const lido = ler([[...movimento(100, 'X', ['1,00', D], ['9,00', S]), ate('9,00', S, 140)]]);
     expect(lido.rotulos).toEqual([]);
