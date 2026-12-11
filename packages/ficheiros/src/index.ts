@@ -16,6 +16,18 @@ export {
   type PeriodoResolvido,
 } from './extratos/datas.ts';
 export {
+  encontrarCabecalhos,
+  GEOMETRIA_EXTRATO,
+  geometriaDaPagina,
+  geometriasDoExtrato,
+  type Cabecalho,
+  type Coluna,
+  type GeometriaDaPagina,
+  type Margem,
+  type PalavraDoCabecalho,
+  type TipoDeColuna,
+} from './extratos/geometria.ts';
+export {
   agruparEmLinhas,
   limparLinhas,
   TOLERANCIAS_LINHAS,
