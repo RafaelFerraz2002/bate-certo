@@ -105,9 +105,12 @@ export interface ExtratoLido {
   readonly avisos: readonly string[];
 }
 
-/** Os campos de um movimento lido que uma pessoa pode corrigir. */
+/**
+ * Os campos de um movimento lido que uma pessoa pode corrigir. Mudar o `estado` para `ok` é marcar a
+ * linha como verificada por uma pessoa (R2; #84).
+ */
 export type CampoCorrigivel =
-  'dataLancamento' | 'dataValor' | 'descritivo' | 'valor' | 'lado' | 'saldoLido';
+  'dataLancamento' | 'dataValor' | 'descritivo' | 'valor' | 'lado' | 'saldoLido' | 'estado';
 
 /**
  * Uma correção feita por uma pessoa a um campo de um movimento lido, com os valores do tipo desse

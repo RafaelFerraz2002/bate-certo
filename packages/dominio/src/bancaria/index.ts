@@ -27,3 +27,13 @@ export {
   type MovimentoJunto,
   type SequenciaContinua,
 } from './juntar-extratos.ts';
+export {
+  aplicarCorrecoes,
+  marcarTodasVerificadas,
+  motivoParaNaoExportar,
+  verificarExtrato,
+  type AvisoExtrato,
+  type EstadoExtrato,
+  type LinhaComErro,
+  type VerificacaoExtrato,
+} from './verificar-extrato.ts';
