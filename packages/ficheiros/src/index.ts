@@ -49,6 +49,17 @@ export {
   type Sinal,
 } from './extratos/montantes.ts';
 export {
+  LEITURA_MOVIMENTOS,
+  lerLinhasDoExtrato,
+  limparDescritivo,
+  type EstatisticasDaLeitura,
+  type LinhasDoExtrato,
+  type MovimentoBruto,
+  type RotuloDeSaldo,
+  type TotaisDoExtrato,
+  type ValorLido,
+} from './extratos/movimentos.ts';
+export {
   compararLinhasDeLancamento,
   lerLancamentos,
   type Lancamento,

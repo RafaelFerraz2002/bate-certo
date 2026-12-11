@@ -47,4 +47,12 @@ describe('@bate-certo/dominio', () => {
     expect(typeof dominio.sequenciaContinua).toBe('function');
     expect(dominio.INTERVALO_MAXIMO_ENTRE_EXTRATOS).toBe(1);
   });
+
+  it('exporta a verificação do extrato revisto (#84)', () => {
+    expect(typeof dominio.aplicarCorrecoes).toBe('function');
+    expect(typeof dominio.desfazerMarcacao).toBe('function');
+    expect(typeof dominio.marcarTodasVerificadas).toBe('function');
+    expect(typeof dominio.motivoParaNaoExportar).toBe('function');
+    expect(typeof dominio.verificarExtrato).toBe('function');
+  });
 });
