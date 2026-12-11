@@ -14,7 +14,7 @@ import { cents, type Cents } from '@bate-certo/dinheiro';
 import { normalizarTexto, type LadoMovimento, type PosicaoNaPagina } from '@bate-certo/dominio';
 
 import { lerDataExtrato, type DataNaLinha, type LinhaComDatas } from './datas.ts';
-import type { Coluna, GeometriaDaPagina, TipoDeColuna } from './geometria.ts';
+import { centro, type Coluna, type GeometriaDaPagina, type TipoDeColuna } from './geometria.ts';
 import type { Linha, PaginaLida } from './linhas.ts';
 import {
   numerosDaLinha,
@@ -203,8 +203,7 @@ interface Estado {
   readonly movimentos: MovimentoBruto[];
   readonly rotulos: RotuloDeSaldo[];
   totais: TotaisDoExtrato | null;
-  linhasComNumeros: number;
-  linhasComLixoNasDatas: number;
+  readonly estatisticas: { linhasComNumeros: number; linhasComLixoNasDatas: number };
   emCurso: EmCurso | null;
   parou: boolean;
 }
@@ -213,6 +212,10 @@ interface Estado {
 interface PaginaEmLeitura {
   readonly pagina: PaginaLida;
   readonly geometria: GeometriaDaPagina;
+  /** A coluna mais à esquerda − 16 % de W. */
+  readonly maisAEsquerda: number;
+  /** Só se leem os números que acabam depois deste x. */
+  readonly xMinimo: number;
   inicioDoDescritivo: number;
 }
 
@@ -315,7 +318,7 @@ function lerRotulo(estado: Estado, linha: Linha, texto: string, largura: number)
 const eIndice = (x: number): boolean => Number.isInteger(x) && x >= 0 && x < 2 ** 32 - 1;
 
 /**
- * ⚠️ Cada número vai para a coluna mais próxima, até à tolerância, e em cada coluna fica o de maior
+ * ⚠️ Cada número vai para a coluna mais próxima (`colunas` nunca vem vazia), até à tolerância, e em cada coluna fica o de maior
  * confiança. A ordem é a do objeto da app, com a chave no x da coluna: primeiro as colunas com o x
  * inteiro, por ordem, e depois as outras pela ordem em que receberam o primeiro número.
  */
@@ -327,15 +330,14 @@ function porColuna(
   const tolerancia = largura * L.toleranciaDaColuna;
   const colocados = new Map<Coluna, NumeroNaColuna>();
   for (const numero of numeros) {
-    let maisProxima: Coluna | undefined;
-    let distancia = Number.POSITIVE_INFINITY;
-    for (const coluna of colunas) {
-      const d = Math.abs(numero.x1 - coluna.x);
-      if (d < distancia) [distancia, maisProxima] = [d, coluna];
-    }
+    // No empate, fica a primeira coluna.
+    const maisProxima = colunas.reduce((a, b) =>
+      Math.abs(numero.x1 - b.x) < Math.abs(numero.x1 - a.x) ? b : a,
+    );
+    const distancia = Math.abs(numero.x1 - maisProxima.x);
     const limite = numero.confianca === 1 ? tolerancia * L.fatorComConfiancaTotal : tolerancia;
-    const ja = maisProxima && colocados.get(maisProxima);
-    if (maisProxima && distancia <= limite && (!ja || ja.confianca < numero.confianca)) {
+    const ja = colocados.get(maisProxima);
+    if (distancia <= limite && (!ja || ja.confianca < numero.confianca)) {
       colocados.set(maisProxima, { ...numero, tipo: maisProxima.tipo });
     }
   }
@@ -355,10 +357,10 @@ function datasDaLinha(
   const datas: DataComFim[] = [];
   let lixo = 0;
   for (const { texto, caixa } of linha.palavras) {
-    if (caixa.x0 >= fimDaZona && datas.length > 0) break;
-    if (caixa.x0 >= fimDaZona + largura * L.alemDaZonaDasDatas) break;
+    const limite = datas.length > 0 ? fimDaZona : fimDaZona + largura * L.alemDaZonaDasDatas;
+    if (caixa.x0 >= limite) break;
     const data = lerDataExtrato(texto, { naZonaDasDatas: true });
-    if (data) datas.push({ data, x: (caixa.x0 + caixa.x1) / 2, x1: caixa.x1 });
+    if (data) datas.push({ data, x: centro(caixa), x1: caixa.x1 });
     else if (L.lixoNasDatas.test(texto)) lixo++;
   }
   return { datas, lixo };
@@ -367,9 +369,15 @@ function datasDaLinha(
 /** Conta a linha nas estatísticas, se tiver números nas colunas. */
 function contar(estado: Estado, nasColunas: number, datas: number, lixo: number): void {
   if (nasColunas === 0) return;
-  estado.linhasComNumeros++;
-  if (lixo > 0 && datas < 2) estado.linhasComLixoNasDatas++;
+  estado.estatisticas.linhasComNumeros++;
+  if (lixo > 0 && datas < 2) estado.estatisticas.linhasComLixoNasDatas++;
 }
+
+/** As palavras que começam em `desde` ou depois e acabam até 2 px depois de `fimDoDescritivo`. */
+const palavrasEntre = (linha: Linha, desde: number, fimDoDescritivo: number): Linha['palavras'] =>
+  linha.palavras.filter(
+    ({ caixa }) => caixa.x0 >= desde && caixa.x1 <= fimDoDescritivo + L.folgaDoFimDoDescritivo,
+  );
 
 /** As palavras do descritivo: entre a última data (ou o início do descritivo) e o primeiro número. */
 function palavrasDoDescritivo(
@@ -381,9 +389,7 @@ function palavrasDoDescritivo(
 ): Linha['palavras'] {
   const ultima = datas.at(-1);
   const desde = ultima ? ultima.x1 + 1 : inicioDoDescritivo - largura * L.antesDoDescritivo;
-  return linha.palavras.filter(
-    ({ caixa }) => caixa.x0 >= desde && caixa.x1 <= fimDoDescritivo + L.folgaDoFimDoDescritivo,
-  );
+  return palavrasEntre(linha, desde, fimDoDescritivo);
 }
 
 /** ⚠️ Os números nas colunas, as datas e o descritivo de uma linha da tabela. */
@@ -393,12 +399,9 @@ function lerLinhaDaTabela(
   linha: Linha,
   indice: number,
 ): LinhaDaTabela {
-  const { geometria } = emLeitura;
+  const { geometria, maisAEsquerda } = emLeitura;
   const { largura } = emLeitura.pagina;
-  const maisAEsquerda =
-    Math.min(...geometria.colunas.map((c) => c.x)) - largura * L.antesDaPrimeiraColuna;
-  const xMinimo = Math.max(maisAEsquerda, geometria.descritivoX + largura * L.depoisDoDescritivo);
-  const numeros = numerosDaLinha(linha.palavras, xMinimo, estado.opcoes);
+  const numeros = numerosDaLinha(linha.palavras, emLeitura.xMinimo, estado.opcoes);
   const nasColunas = porColuna(numeros, geometria.colunas, largura);
   const inicioDoDescritivo = Math.min(geometria.descritivoX, emLeitura.inicioDoDescritivo);
   const { datas, lixo } = datasDaLinha(linha, inicioDoDescritivo - L.folgaDaZonaDasDatas, largura);
@@ -515,9 +518,7 @@ function lerLinhaSoComNumeros(estado: Estado, emLeitura: PaginaEmLeitura, l: Lin
 /** O texto da continuação: as palavras da zona do descritivo, se tiver letras. */
 function textoDaContinuacao(emLeitura: PaginaEmLeitura, l: LinhaDaTabela): string | null {
   const desde = l.inicioDoDescritivo - emLeitura.pagina.largura * L.continuacaoAntesDoDescritivo;
-  const ate = l.fimDoDescritivo + L.folgaDoFimDoDescritivo;
-  const texto = l.linha.palavras
-    .filter(({ caixa }) => caixa.x0 >= desde && caixa.x1 <= ate)
+  const texto = palavrasEntre(l.linha, desde, l.fimDoDescritivo)
     .map((p) => p.texto)
     .join(' ');
   return L.letras.test(texto) ? texto : null;
@@ -567,21 +568,31 @@ function lerLinhaNaTabela(
   linha: Linha,
   indice: number,
 ): void {
-  const { geometria } = emLeitura;
-  if (indice < geometria.primeiraLinha || geometria.colunas.length === 0) return;
+  if (indice < emLeitura.geometria.primeiraLinha) return;
   const l = lerLinhaDaTabela(estado, emLeitura, linha, indice);
   if (saldoImplicito(estado, l) || comecarMovimento(estado, emLeitura, l)) return;
   if (l.nasColunas.length > 0) lerLinhaSoComNumeros(estado, emLeitura, l);
   else if (l.temLetras) continuarDescritivo(estado, emLeitura, l);
 }
 
-function lerPagina(estado: Estado, pagina: PaginaLida, geometria: GeometriaDaPagina | null): void {
-  const saltar = new Set(geometria?.linhasASaltar);
-  const emLeitura = geometria && {
+/** A página com a geometria e os limites que não mudam de linha para linha. */
+function emLeituraDe(pagina: PaginaLida, geometria: GeometriaDaPagina): PaginaEmLeitura {
+  const { largura } = pagina;
+  const maisAEsquerda =
+    Math.min(...geometria.colunas.map((c) => c.x)) - largura * L.antesDaPrimeiraColuna;
+  return {
     pagina,
     geometria,
+    maisAEsquerda,
+    xMinimo: Math.max(maisAEsquerda, geometria.descritivoX + largura * L.depoisDoDescritivo),
     inicioDoDescritivo: Number.POSITIVE_INFINITY,
   };
+}
+
+function lerPagina(estado: Estado, pagina: PaginaLida, geometria: GeometriaDaPagina | null): void {
+  const saltar = new Set(geometria?.linhasASaltar);
+  const emLeitura =
+    geometria && geometria.colunas.length > 0 ? emLeituraDe(pagina, geometria) : null;
   for (const [indice, linha] of pagina.linhas.entries()) {
     if (estado.parou) break;
     if (saltar.has(indice)) continue;
@@ -613,8 +624,7 @@ export function lerLinhasDoExtrato(
     movimentos: [],
     rotulos: [],
     totais: null,
-    linhasComNumeros: 0,
-    linhasComLixoNasDatas: 0,
+    estatisticas: { linhasComNumeros: 0, linhasComLixoNasDatas: 0 },
     emCurso: null,
     parou: false,
   };
@@ -622,13 +632,6 @@ export function lerLinhasDoExtrato(
     lerPagina(estado, pagina, geometrias[i] ?? null);
     if (estado.parou) break;
   }
-  return {
-    movimentos: estado.movimentos,
-    rotulos: estado.rotulos,
-    totais: estado.totais,
-    estatisticas: {
-      linhasComNumeros: estado.linhasComNumeros,
-      linhasComLixoNasDatas: estado.linhasComLixoNasDatas,
-    },
-  };
+  const { movimentos, rotulos, totais, estatisticas } = estado;
+  return { movimentos, rotulos, totais, estatisticas };
 }

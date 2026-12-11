@@ -140,7 +140,8 @@ type Base = Omit<GeometriaDaPagina, 'margens' | 'colunas'>;
 
 const nomeDe = (texto: string): string => normalizarTexto(texto).replace(/[:|]/g, '');
 
-const centro = (caixa: Caixa): number => (caixa.x0 + caixa.x1) / 2;
+/** O x do meio de uma caixa. */
+export const centro = (caixa: Caixa): number => (caixa.x0 + caixa.x1) / 2;
 
 const temLado = (nome: string): boolean =>
   PALAVRAS.debito.test(nome) || PALAVRAS.credito.test(nome) || PALAVRAS.saldo.test(nome);

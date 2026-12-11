@@ -148,6 +148,11 @@ describe('lerLinhasDoExtrato: movimentos', () => {
     });
   });
 
+  it('uma página sem linhas, ou só com espaços, não tem nada', () => {
+    const lido = ler([[], [em('   ', 440, 100)]]);
+    expect(lido).toMatchObject({ movimentos: [], rotulos: [], totais: null });
+  });
+
   it('movimento numa linha: datas, descritivo, montante, lado, saldo, posição e texto bruto', () => {
     const lido = ler([
       [
@@ -176,18 +181,24 @@ describe('lerLinhasDoExtrato: movimentos', () => {
     expect(lido.estatisticas).toEqual({ linhasComNumeros: 1, linhasComLixoNasDatas: 0 });
   });
 
-  it('as datas nos extremos (29 de fevereiro, fim do ano) leem-se como estão, sem as resolver', () => {
+  it('as datas nos extremos (29 de fevereiro, fim do ano, ano 0001) leem-se como estão, sem as resolver', () => {
     const lido = ler([
       [
         em('29-02-2028', 80, 100),
         em('31-12-2027', 260, 100),
         em('X', 440, 100),
         ate('1,00', S, 100),
+        em('01-01-0001', 80, 140),
+        em('Y', 440, 140),
+        ate('2,00', S, 140),
       ],
     ]);
-    expect(lido.movimentos[0]?.datas.map((d) => d.data)).toEqual([
-      { tipo: 'completa', ano: 2028, mes: 2, dia: 29 },
-      { tipo: 'completa', ano: 2027, mes: 12, dia: 31 },
+    expect(lido.movimentos.map((m) => m.datas.map((d) => d.data))).toEqual([
+      [
+        { tipo: 'completa', ano: 2028, mes: 2, dia: 29 },
+        { tipo: 'completa', ano: 2027, mes: 12, dia: 31 },
+      ],
+      [{ tipo: 'completa', ano: 1, mes: 1, dia: 1 }],
     ]);
   });
 
@@ -281,6 +292,11 @@ describe('lerLinhasDoExtrato: movimentos', () => {
     expect(lido).toMatchObject({ montante: null, lado: null, saldo: { valor: 900 } });
   });
 
+  it('um movimento só com o montante fica sem saldo', () => {
+    const [lido] = ler([movimento(100, 'JUROS', ['9,00', C])]).movimentos;
+    expect(lido).toMatchObject({ montante: { valor: 900 }, lado: 'C', saldo: null });
+  });
+
   it('descritivo em 2 e 3 linhas: as linhas com letras a menos de 1,3 × altura juntam-se', () => {
     const comContinuacao = (y: number, y2: number): string[] =>
       descritivos(
@@ -322,7 +338,7 @@ describe('lerLinhasDoExtrato: movimentos', () => {
   });
 
   it('movimento sem data, perto do anterior (a menos de 3,5 × altura): montante, saldo e letras', () => {
-    const semData = (y: number, ...itens: ItemDeTexto[]): MovimentoBruto[] =>
+    const semData = (y: number, ...itens: ItemDeTexto[]): readonly MovimentoBruto[] =>
       ler([
         [
           ...movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]),
@@ -352,7 +368,7 @@ describe('lerLinhasDoExtrato: movimentos', () => {
   });
 
   it('movimento que continua no topo da página seguinte: sem data, até à 3.ª linha da tabela', () => {
-    const naLinha = (antes: number): MovimentoBruto[] =>
+    const naLinha = (antes: number): readonly MovimentoBruto[] =>
       ler([
         movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]),
         [
@@ -389,8 +405,8 @@ describe('lerLinhasDoExtrato: movimentos', () => {
 
 describe('lerLinhasDoExtrato: números nas colunas', () => {
   const montanteEm = (texto: string, x1: number): MovimentoBruto['montante'] | undefined =>
-    ler([[em('05-03-2026', 80, 100), em('X', 440, 100), ate(texto, x1, 100), ate('9,00', S, 100)]])
-      .movimentos[0]?.montante;
+    ler([[...movimento(100, 'X'), ate(texto, x1, 100), ate('9,00', S, 100)]]).movimentos[0]
+      ?.montante;
 
   it('tolerância: até 2,5 % de W da coluna; com confiança 1, até 4 %', () => {
     // «12/34» lê-se com confiança 0,6; «12,34» com 1.
@@ -402,7 +418,7 @@ describe('lerLinhasDoExtrato: números nas colunas', () => {
 
   it('em cada coluna fica o número de maior confiança (no empate, o primeiro)', () => {
     const saldoDe = (...itens: ItemDeTexto[]): MovimentoBruto['saldo'] | undefined =>
-      ler([[em('05-03-2026', 80, 100), em('X', 440, 100), ...itens]]).movimentos[0]?.saldo;
+      ler([[...movimento(100, 'X'), ...itens]]).movimentos[0]?.saldo;
     expect(saldoDe(ate('9/00', S - 40, 100), ate('5,00', S + 66, 100))).toMatchObject({
       valor: 500,
       confianca: 1,
@@ -429,8 +445,7 @@ describe('lerLinhasDoExtrato: números nas colunas', () => {
 
   it('montante: o positivo de maior confiança', () => {
     const lido = (...itens: ItemDeTexto[]): MovimentoBruto | undefined =>
-      ler([[em('05-03-2026', 80, 100), em('X', 440, 100), ...itens, ate('9,00', S, 100)]])
-        .movimentos[0];
+      ler([[...movimento(100, 'X'), ...itens, ate('9,00', S, 100)]]).movimentos[0];
     expect(lido(ate('0,00', D, 100), ate('5/00', C, 100))).toMatchObject({
       montante: { valor: 500, confianca: 0.6 },
       lado: 'C',
@@ -454,15 +469,7 @@ describe('lerLinhasDoExtrato: números nas colunas', () => {
     // por ordem, e as outras pela ordem em que entraram.
     const lado = (xDebito: number, xCredito: number): MovimentoBruto['lado'] | undefined =>
       ler(
-        [
-          [
-            em('05-03-2026', 80, 100),
-            em('X', 440, 100),
-            ate('1,00', D, 100),
-            ate('2,00', C, 100),
-            ate('9,00', S, 100),
-          ],
-        ],
+        [[...movimento(100, 'X'), ate('1,00', D, 100), ate('2,00', C, 100), ate('9,00', S, 100)]],
         {
           geometrias: [
             geometria({ colunas: [coluna(xDebito, 'D'), coluna(xCredito, 'C'), coluna(S, 'S')] }),
@@ -476,27 +483,19 @@ describe('lerLinhasDoExtrato: números nas colunas', () => {
 
   it('lado pelo sinal numa coluna sem lado (V); sem sinal, fica sem lado', () => {
     const ladoDe = (texto: string): MovimentoBruto['lado'] | undefined =>
-      ler(
-        [
-          [
-            em('05-03-2026', 80, 100),
-            em('X', 440, 100),
-            ate(texto, 1250, 100),
-            ate('9,00', S, 100),
-          ],
-        ],
-        {
-          geometrias: [geometria({ colunas: [coluna(1250, 'V'), coluna(S, 'S')] })],
-        },
-      ).movimentos[0]?.lado;
+      ler([[...movimento(100, 'X'), ate(texto, 1250, 100), ate('9,00', S, 100)]], {
+        geometrias: [geometria({ colunas: [coluna(1250, 'V'), coluna(S, 'S')] })],
+      }).movimentos[0]?.lado;
     expect(ladoDe('-12,34')).toBe('D');
     expect(ladoDe('12,34C')).toBe('C');
     expect(ladoDe('12,34')).toBeNull();
   });
 
-  it('o saldo leva o sinal', () => {
+  it('o saldo leva o sinal; um zero negativo fica zero', () => {
     const [lido] = ler([movimento(100, 'X', ['100,00-', S])]).movimentos;
     expect(lido?.saldo?.valor).toBe(-10000);
+    const [zero] = ler([movimento(100, 'X', ['0,00-', S])]).movimentos;
+    expect(Object.is(zero?.saldo?.valor, 0)).toBe(true);
   });
 
   it('estatísticas: linhas com números e, entre elas, com lixo na zona das datas e menos de 2 datas', () => {
@@ -559,11 +558,7 @@ describe('lerLinhasDoExtrato: rótulos de saldo e totais', () => {
 
   it('um rótulo sem número à direita de 35 % de W, ou com confiança abaixo de 0,6, não fica', () => {
     const lido = ler([
-      [
-        ...rotulo('SALDO ANTERIOR', '1,00', 60).slice(0, 1),
-        ate('1,00', 500, 60),
-        ...rotulo('TRANSPORTE', '123456', 100),
-      ],
+      [em('SALDO ANTERIOR', 80, 60), ate('1,00', 500, 60), ...rotulo('TRANSPORTE', '123456', 100)],
     ]);
     expect(lido.rotulos).toEqual([]);
   });
@@ -612,8 +607,7 @@ describe('lerLinhasDoExtrato: rótulos de saldo e totais', () => {
   it('um rótulo fecha a linha partida em curso', () => {
     const lido = ler([
       [
-        em('05-03-2026', 80, 100),
-        em('X', 440, 100),
+        ...movimento(100, 'X'),
         ...rotulo('TRANSPORTE', '1,00', 140),
         em('Y', 440, 180),
         ate('2,00', D, 180),
