@@ -329,6 +329,16 @@ describe('lerLinhasDoExtrato: movimentos', () => {
     expect(comLetraPequena(125)).toEqual(['COMPRA']);
   });
 
+  it('⚠️ como na app, a continuação de um movimento fechado limpa-se sozinha (e não entra no texto bruto)', () => {
+    const [lido] = ler([
+      [...movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]), em('TRE ABC', 440, 140)],
+    ]).movimentos;
+    expect(lido).toMatchObject({
+      descritivo: 'COMPRA TRF ABC',
+      textoBruto: '05-03-2026 COMPRA 1,00 9,00',
+    });
+  });
+
   it('a continuação não passa para a página seguinte, nem junta linhas sem letras', () => {
     const lido = ler([
       [...movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]), em('12', 440, 140), em('-', 80, 140)],
@@ -381,6 +391,15 @@ describe('lerLinhasDoExtrato: movimentos', () => {
     expect(naLinha(0)[1]).toMatchObject({ semData: true, posicao: { pagina: 2 } });
     expect(naLinha(2)).toHaveLength(2);
     expect(naLinha(3)).toHaveLength(1);
+  });
+
+  it('⚠️ como na app, «a página seguinte» é qualquer outra página, mesmo com uma vazia no meio', () => {
+    const lido = ler([
+      movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]),
+      [],
+      [em('COMISSAO', 440, 100), ate('0,50', D, 100), ate('8,50', S, 100)],
+    ]);
+    expect(lido.movimentos[1]).toMatchObject({ semData: true, posicao: { pagina: 3 } });
   });
 
   it('as linhas antes da tabela e as dos cabeçalhos não são movimentos', () => {
