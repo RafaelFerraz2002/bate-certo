@@ -47,10 +47,11 @@ export type LinhaComLancamento = {
 };
 
 /**
- * A ordem das linhas da app: a data efetiva, depois o período, o `TransactionID` (como texto) e o
- * `RecordID` (como número; se não for um número inteiro, conta como 0). Serve para
- * `Array.prototype.sort`, a quem junta as linhas de vários lançamentos (por exemplo, para calcular
- * o saldo linha a linha de uma conta).
+ * ⚠️ Provisória (como a app; docs/modelo-dominio.md, «Lançamentos do SAF-T»): a ordem das linhas
+ * da app: a data efetiva, depois o período, o `TransactionID` (como texto) e o `RecordID` (como
+ * número; se não for um número inteiro, conta como 0). Serve para `Array.prototype.sort`, a quem
+ * junta as linhas de vários lançamentos (por exemplo, para calcular o saldo linha a linha de uma
+ * conta).
  */
 export function compararLinhasDeLancamento(a: LinhaComLancamento, b: LinhaComLancamento): number {
   return (
