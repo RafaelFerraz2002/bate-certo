@@ -7,7 +7,10 @@
 // ou fornecedor (o leitor não o guarda): levam a conta e o NIF (decisão do dono, 2026-12-11, #72;
 // o nome fica para o #139; os da 11 levam a conta e a descrição do plano, como na app); uma
 // data do exercício impossível conta como sem data (decisão do dono, 2026-12-11, #72); o detalhe da
-// verificação 6 conta os lançamentos a ver, e não os problemas (a app contava um duas vezes).
+// verificação 6 conta os lançamentos a ver, e não os problemas (a app contava um duas vezes); o
+// detalhe e o valor dos NIFs inválidos da verificação 9 contam NIFs distintos, como os verificados,
+// e os itens continuam a ser um por ficha (a app contava as fichas: erro da app, decisão do dono,
+// 2026-12-11, #72).
 //
 // R4 (importações): antes de se usar um SAF-T, confirma-se que é coerente. As 11 verificações e as
 // suas exceções são provisórias ⚠️, como na app, até o gabinete as validar (docs/modelo-dominio.md).
@@ -444,7 +447,10 @@ function lancamentosRepetidos(lidos: Lidos): VerificacaoSaft {
 }
 
 type Fichas = {
+  /** Um item por ficha com o NIF inválido. */
   readonly invalidos: readonly string[];
+  /** Os NIFs inválidos distintos: um NIF em várias fichas conta uma vez. */
+  readonly nifsInvalidos: ReadonlySet<string>;
   /** As contas de cada NIF (não vazio). */
   readonly contasPorNif: ReadonlyMap<string, ReadonlySet<string>>;
   /** As contas com uma ficha com NIF. */
@@ -454,6 +460,7 @@ type Fichas = {
 /** ⚠️ Ficam de fora as fichas sem conta, as da conta «Desconhecido» e as do consumidor final. */
 function agruparFichas(fichas: readonly FichaDeTerceiro[]): Fichas {
   const invalidos: string[] = [];
+  const nifsInvalidos = new Set<string>();
   const contasPorNif = new Map<string, Set<string>>();
   const comNif = new Set<string>();
   for (const { conta, nif } of fichas) {
@@ -462,24 +469,26 @@ function agruparFichas(fichas: readonly FichaDeTerceiro[]): Fichas {
     }
     if (VERIFICACOES_SAFT.nifConferido.test(nif) && !nifValido(nif)) {
       invalidos.push(`${conta}: NIF ${nif} com dígito de controlo inválido`);
+      nifsInvalidos.add(nif);
     }
     if (!nif) continue;
     contasPorNif.set(nif, (contasPorNif.get(nif) ?? new Set()).add(conta));
     comNif.add(conta);
   }
-  return { invalidos, contasPorNif, comNif };
+  return { invalidos, nifsInvalidos, contasPorNif, comNif };
 }
 
-function nifsValidos({ invalidos, contasPorNif }: Fichas): VerificacaoSaft {
+/** Os dois valores e o detalhe contam NIFs distintos; os itens são um por ficha. */
+function nifsValidos({ invalidos, nifsInvalidos, contasPorNif }: Fichas): VerificacaoSaft {
   return {
     codigo: 'nifs-validos',
     resultado: passouOuFalhou(invalidos.length === 0),
     etiqueta: 'NIF dos clientes e fornecedores válidos',
-    detalhe: invalidos.length
-      ? `${invalidos.length} NIF inválido(s)`
+    detalhe: nifsInvalidos.size
+      ? `${nifsInvalidos.size} NIF inválido(s)`
       : `${contasPorNif.size} NIF verificados`,
     itens: invalidos,
-    valores: { nifsVerificados: contasPorNif.size, nifsInvalidos: invalidos.length },
+    valores: { nifsVerificados: contasPorNif.size, nifsInvalidos: nifsInvalidos.size },
   };
 }
 

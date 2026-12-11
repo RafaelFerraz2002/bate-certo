@@ -610,6 +610,27 @@ describe('verificarSaft: 9, NIFs válidos', () => {
     });
   });
 
+  it('o mesmo NIF inválido em duas contas conta como 1 NIF inválido, com um item por ficha (decisão do dono, 2026-12-11, #72; a app contava 2)', async () => {
+    const registos = construir();
+    const errado = comDigitoErrado(nifsValidos()[0] ?? '');
+    const fichas = [
+      ...registos.fichas,
+      { conta: '2111', nif: errado },
+      { conta: '2211', nif: errado },
+    ];
+    const v = await verificacao({ ...registos, fichas }, 'nifs-validos');
+    expect(v.resultado).toBe('falhou');
+    expect(v.detalhe).toBe('1 NIF inválido(s)');
+    expect(v.itens).toStrictEqual([
+      `2111: NIF ${errado} com dígito de controlo inválido`,
+      `2211: NIF ${errado} com dígito de controlo inválido`,
+    ]);
+    expect(v.valores).toStrictEqual({
+      nifsVerificados: registos.fichas.length + 1,
+      nifsInvalidos: 1,
+    });
+  });
+
   it('diz quantos NIFs se verificaram', async () => {
     const registos = construir();
     const v = await verificacao(registos, 'nifs-validos');
