@@ -30,6 +30,13 @@ export {
   termosDoDescritivo,
 } from './descritivos.ts';
 export { FORMATO_BBAN_POR_PAIS, validarIban } from './iban.ts';
+export {
+  compararLinhasDeLancamento,
+  lerInteiro,
+  type LancamentoContabilistico,
+  type LinhaComLancamento,
+  type LinhaDeLancamento,
+} from './lancamentos.ts';
 export { eConsumidorFinal, NIF_CONSUMIDOR_FINAL, nifValido, PREFIXOS_NIF } from './nif.ts';
 export {
   numeroCompletoDoDocumento,

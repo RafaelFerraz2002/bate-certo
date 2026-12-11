@@ -43,6 +43,22 @@ describe('@bate-certo/dominio', () => {
     expect(dominio.INTERVALO_MAXIMO_ENTRE_EXTRATOS).toBe(1);
   });
 
+  it('exporta os saldos a uma data e as linhas da conta 12 (#89)', () => {
+    expect(Object.keys(dominio)).toEqual(
+      expect.arrayContaining([
+        'JANELA_DE_PROCURA',
+        'LIMITES_AVISOS_CONTABILIDADE',
+        'avisosDaContabilidade',
+        'compararLinhasDeLancamento',
+        'janelaDeProcura',
+        'lerInteiro',
+        'linhasDaConta',
+        'saldoBancoEm',
+        'saldoContabilidadeEm',
+      ]),
+    );
+  });
+
   it('exporta a validação do IBAN (#77)', () => {
     expect(typeof dominio.validarIban).toBe('function');
     expect(dominio.FORMATO_BBAN_POR_PAIS).toBeDefined();
