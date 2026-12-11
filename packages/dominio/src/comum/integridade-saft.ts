@@ -3,8 +3,9 @@
 // com expressões regulares, e aceita os lançamentos aos poucos, como o leitor os dá; o resultado tem
 // um código, três estados (passou, falhou, a confirmar; a app usa true, false e null) e os números
 // como valores, além do texto; dinheiro em Cents; a chave dos lançamentos repetidos não tem
-// ambiguidades; os itens não levam, por agora, o nome do cliente ou fornecedor (o leitor não o
-// guarda): levam a conta e o NIF (decisão do dono, 2026-12-11, #72; o nome fica para o #139); uma
+// ambiguidades; os itens das verificações 9 e 10 não levam, por agora, o nome da ficha do cliente
+// ou fornecedor (o leitor não o guarda): levam a conta e o NIF (decisão do dono, 2026-12-11, #72;
+// o nome fica para o #139; os da 11 levam a conta e a descrição do plano, como na app); uma
 // data do exercício impossível conta como sem data (decisão do dono, 2026-12-11, #72); o detalhe da
 // verificação 6 conta os lançamentos a ver, e não os problemas (a app contava um duas vezes).
 //
@@ -125,7 +126,8 @@ export type VerificacaoSaft = {
  * 8. lançamentos repetidos (a mesma data, as mesmas linhas e a mesma descrição) → a confirmar;
  * 9. os NIFs das fichas válidos (menos a conta «Desconhecido» e o consumidor final);
  * 10. o mesmo NIF em várias contas → sempre a confirmar (só informação);
- * 11. contas 21 e 22 com saldo ou movimento sem ficha com NIF → a confirmar (só aparece com casos).
+ * 11. contas 21 e 22 com saldo ou movimento líquido sem ficha com NIF (as fichas que a 9 deixa de
+ *     fora não contam) → a confirmar (só aparece com casos).
  */
 export async function verificarSaft(registos: RegistosSaft): Promise<readonly VerificacaoSaft[]> {
   const contas = new Map(registos.planoDeContas.map((c) => [c.id, c]));
