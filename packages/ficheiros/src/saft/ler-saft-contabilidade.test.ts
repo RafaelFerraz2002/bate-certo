@@ -262,6 +262,93 @@ describe('lerSaftContabilidade: terceiros', () => {
   });
 });
 
+describe('lerSaftContabilidade: o que as verificações de integridade usam (#72)', () => {
+  it('lê os totais de controlo dos lançamentos (NumberOfEntries, TotalDebit, TotalCredit)', async () => {
+    const { totais } = await ler(
+      saft({
+        lancamentos: `<GeneralLedgerEntries><NumberOfEntries>12</NumberOfEntries>
+          <TotalDebit>1234.5</TotalDebit><TotalCredit>.07</TotalCredit></GeneralLedgerEntries>`,
+      }),
+    );
+    expect(totais).toStrictEqual({ lancamentos: 12, debito: 123450, credito: 7 });
+  });
+
+  it('⚠️ um total em falta ou vazio conta como zero, como na app', async () => {
+    const { totais } = await ler(
+      saft({
+        lancamentos:
+          '<GeneralLedgerEntries><NumberOfEntries> </NumberOfEntries></GeneralLedgerEntries>',
+      }),
+    );
+    expect(totais).toStrictEqual({ lancamentos: 0, debito: 0, credito: 0 });
+  });
+
+  it('sem GeneralLedgerEntries (empresa parada), os totais ficam a zero', async () => {
+    const { totais } = await ler(
+      saft({ cabecalho: '<TaxAccountingBasis>C</TaxAccountingBasis>', lancamentos: '' }),
+    );
+    expect(totais).toStrictEqual({ lancamentos: 0, debito: 0, credito: 0 });
+  });
+
+  it.each([
+    ['NumberOfEntries', '1.5'],
+    ['NumberOfEntries', '-3'],
+    ['TotalDebit', '12,34'],
+    ['TotalCredit', 'abc'],
+  ])('um %s que não se lê (%s) dá erro, sem o valor', async (campo, valor) => {
+    const xml = saft({
+      lancamentos: `<GeneralLedgerEntries><${campo}>${valor}</${campo}></GeneralLedgerEntries>`,
+    });
+    const erro = await ler(xml).catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(ErroSaft);
+    expect((erro as Error).message).toBe(
+      `O SAF-T tem um valor inválido em ${campo} (GeneralLedgerEntries).`,
+    );
+  });
+
+  it('o plano de contas tem todas as categorias, pela ordem do ficheiro', async () => {
+    const { planoDeContas, contas } = await ler(
+      saft({
+        contas: [
+          conta('1', 'GR'),
+          conta('12', 'GA', '<GroupingCode>1</GroupingCode>'),
+          conta('121', 'GM', '<GroupingCode>12</GroupingCode>'),
+          conta('2', 'AR'),
+          conta('28', null),
+        ].join(''),
+      }),
+    );
+    expect(planoDeContas.map((c) => [c.id, c.categoria, c.codigoAgrupamento, c.folha])).toEqual([
+      ['1', 'GR', null, false],
+      ['12', 'GA', '1', false],
+      ['121', 'GM', '12', true],
+      ['2', 'AR', null, false],
+      ['28', null, null, false],
+    ]);
+    // As contas que entram são as mesmas do plano, não cópias.
+    expect(contas.every((c) => planoDeContas.includes(c))).toBe(true);
+  });
+
+  it('as fichas são todas, pela ordem do ficheiro, mesmo as da mesma conta e as sem NIF', async () => {
+    const { fichas, terceiros } = await ler(
+      saft({
+        terceiros: `
+          <Customer><AccountID>2111</AccountID><CustomerTaxID>500000002</CustomerTaxID></Customer>
+          <Supplier><AccountID>2211</AccountID><SupplierTaxID> </SupplierTaxID></Supplier>
+          <Customer><AccountID>2111</AccountID><CustomerTaxID>500000003</CustomerTaxID></Customer>
+          <Customer><CustomerTaxID>500000004</CustomerTaxID></Customer>`,
+      }),
+    );
+    expect(fichas).toStrictEqual([
+      { conta: '2111', nif: '500000002' },
+      { conta: '2211', nif: '' },
+      { conta: '2111', nif: '500000003' },
+      { conta: '', nif: '500000004' },
+    ]);
+    expect(terceiros).toHaveLength(1);
+  });
+});
+
 describe('lerSaftContabilidade: XML', () => {
   it('aceita prefixos de namespace, com o mesmo resultado', async () => {
     const semPrefixo = saft({
