@@ -47,4 +47,12 @@ describe('@bate-certo/dominio', () => {
     expect(typeof dominio.validarIban).toBe('function');
     expect(dominio.FORMATO_BBAN_POR_PAIS).toBeDefined();
   });
+
+  it('exporta a verificação do extrato revisto (#84)', () => {
+    expect(typeof dominio.aplicarCorrecoes).toBe('function');
+    expect(typeof dominio.desfazerMarcacao).toBe('function');
+    expect(typeof dominio.marcarTodasVerificadas).toBe('function');
+    expect(typeof dominio.motivoParaNaoExportar).toBe('function');
+    expect(typeof dominio.verificarExtrato).toBe('function');
+  });
 });

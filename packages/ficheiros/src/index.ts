@@ -16,6 +16,18 @@ export {
   type PeriodoResolvido,
 } from './extratos/datas.ts';
 export {
+  encontrarCabecalhos,
+  GEOMETRIA_EXTRATO,
+  geometriaDaPagina,
+  geometriasDoExtrato,
+  type Cabecalho,
+  type Coluna,
+  type GeometriaDaPagina,
+  type Margem,
+  type PalavraDoCabecalho,
+  type TipoDeColuna,
+} from './extratos/geometria.ts';
+export {
   agruparEmLinhas,
   limparLinhas,
   TOLERANCIAS_LINHAS,
@@ -44,6 +56,17 @@ export {
   type OpcoesMontante,
   type Sinal,
 } from './extratos/montantes.ts';
+export {
+  LEITURA_MOVIMENTOS,
+  lerLinhasDoExtrato,
+  limparDescritivo,
+  type EstatisticasDaLeitura,
+  type LinhasDoExtrato,
+  type MovimentoBruto,
+  type RotuloDeSaldo,
+  type TotaisDoExtrato,
+  type ValorLido,
+} from './extratos/movimentos.ts';
 export {
   compararLinhasDeLancamento,
   lerLancamentos,
