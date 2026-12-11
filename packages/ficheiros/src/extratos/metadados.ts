@@ -2,8 +2,9 @@
 // validação do IBAN é a de `comum` (`validarIban`); as tabelas dos bancos e as expressões são
 // constantes com nome, tipadas e congeladas, num só sítio; as datas do período são datas civis
 // (`DataCivil`), por isso uma data que não existe no calendário fica de fora, e o fim da forma
-// «anterior/atual» conta-se com `diaAnterior`, sem `Date`; devolve um resultado novo, sem campos
-// vazios, em vez de escrever em `res.meta`.
+// «anterior/atual» conta-se com `diaAnterior`, sem `Date` (e fica de fora se o atual for 01/01/0001);
+// o separador do n.º de conta tem as duas formas à parte (sem retrocesso quadrático); devolve um
+// resultado novo, sem campos vazios, em vez de escrever em `res.meta`.
 //
 // Os metadados do cabeçalho de um extrato (#77): o IBAN (e se o controlo está certo), o banco, o BIC,
 // o n.º de conta, o período e o n.º do extrato. Sem o IBAN não se sabe a que conta pertence o extrato.
@@ -103,8 +104,12 @@ export const METADADOS_EXTRATO = Object.freeze({
   janelaDoBic: 60,
   /** Um BIC português (com PT nas posições 5 e 6), depois de `:`, de um espaço ou de `|`. */
   bic: /[:\s|]\s*([A-Z]{4}PT[A-Z0-9]{2,5})\b/,
-  /** «CONTA», «CONTA N.º», «CONTA EXTRACTO» ou «CONTA NEGOCIO N.º» e o número (só os algarismos). */
-  numeroConta: /CONTA(?:\s+(?:N[.ºO°]*|EXTRACTO|NEGOCIO\s+N[.ºO°]*))?\s*[:\s]\s*(\d[\d.-]{5,})/,
+  /**
+   * «CONTA», «CONTA N.º», «CONTA EXTRACTO» ou «CONTA NEGOCIO N.º», um «:» e/ou espaços, e o número
+   * (só os algarismos). O separador lê o mesmo que o `\s*[:\s]\s*` da app, mas com as duas formas
+   * à parte, para muitos espaços seguidos sem número não darem um retrocesso quadrático.
+   */
+  numeroConta: /CONTA(?:\s+(?:N[.ºO°]*|EXTRACTO|NEGOCIO\s+N[.ºO°]*))?(?:\s*:\s*|\s+)(\d[\d.-]{5,})/,
   /** «PERIODO», «EXTRATO DE» ou «DE», e duas datas completas na mesma linha. */
   periodo: new RegExp(
     String.raw`(?:PERIODO|EXTRA[C]?TO\s+DE|DE)[^\d\n]{0,40}${DATA}[^\d\n]{1,12}${DATA}`,
@@ -177,6 +182,12 @@ function dataCompleta(texto: string | undefined): DataCivil | undefined {
   return dataCivilSeExistir(lida.ano, lida.mes, lida.dia) ?? undefined;
 }
 
+/** O dia antes de `data`; o 01/01/0001 é a primeira data civil, e não tem dia antes. */
+function diaAnteriorSeExistir(data: DataCivil): DataCivil | undefined {
+  const primeiroDia = data.ano === 1 && data.mes === 1 && data.dia === 1;
+  return primeiroDia ? undefined : diaAnterior(data);
+}
+
 const comPontas = (inicio?: DataCivil, fim?: DataCivil): PeriodoDoCabecalho => ({
   ...(inicio && { inicio }),
   ...(fim && { fim }),
@@ -190,7 +201,7 @@ function lerPeriodo(texto: string): PeriodoDoCabecalho {
   const atual = METADADOS_EXTRATO.dataDoExtratoAtual.exec(texto);
   if (!anterior || !atual) return {};
   const fimMaisUm = dataCompleta(atual[1]);
-  return comPontas(dataCompleta(anterior[1]), fimMaisUm && diaAnterior(fimMaisUm));
+  return comPontas(dataCompleta(anterior[1]), fimMaisUm && diaAnteriorSeExistir(fimMaisUm));
 }
 
 /** ⚠️ O n.º do extrato, sem espaços. */

@@ -303,6 +303,44 @@ describe('lerMetadadosExtrato: o n.º de conta', () => {
   it('sem rótulo, não há n.º de conta', () => {
     expect(lerMetadadosExtrato('N.º 12345678').metadados.numeroConta).toBeUndefined();
   });
+
+  it.each([
+    ['CONTA:123456', '123456'],
+    ['CONTA 123456', '123456'],
+    ['CONTA   :   123456', '123456'],
+    ['CONTA\t123456', '123456'],
+    ['CONTA N.º\n123456', '123456'],
+    ['CONTA : : 123456', undefined],
+    ['CONTA123456', undefined],
+  ])('o separador: espaços com um «:» no máximo, ou só o «:» («%s» → %s)', (texto, numero) => {
+    expect(lerMetadadosExtrato(texto).metadados.numeroConta).toBe(numero);
+  });
+
+  it('lê o mesmo que a expressão da app em todas as combinações de rótulos, separadores e números', () => {
+    // A expressão do `meta` da app, com `\s*[:\s]\s*` (lenta com muitos espaços seguidos), serve de
+    // oráculo: a de agora tem de dar a mesma correspondência e o mesmo número.
+    const daApp = /CONTA(?:\s+(?:N[.ºO°]*|EXTRACTO|NEGOCIO\s+N[.ºO°]*))?\s*[:\s]\s*(\d[\d.-]{5,})/;
+    const pecas = ['CONTA', ' ', ':', ' : ', '\n', 'N.º', 'EXTRACTO', 'NEGOCIO NO', '123456', 'X'];
+    const textos = pecas.flatMap((a) =>
+      pecas.flatMap((b) => pecas.flatMap((c) => pecas.map((d) => `${a}${b}${c}${d}`))),
+    );
+    const resumo = (m: RegExpExecArray | null): string | undefined =>
+      m ? `${m.index}|${m[0]}|${m[1]}` : undefined;
+    for (const texto of textos) {
+      expect(resumo(METADADOS_EXTRATO.numeroConta.exec(texto)), texto).toBe(
+        resumo(daApp.exec(texto)),
+      );
+    }
+  });
+
+  it('muitos espaços seguidos sem número não prendem a leitura (sem retrocesso quadrático)', () => {
+    // Com a expressão de antes, 50 000 espaços levavam segundos; agora, menos de 1 ms. O limite é
+    // folgado para não falhar numa máquina lenta do CI.
+    const texto = `CONTA${' '.repeat(50_000)}X`;
+    const inicio = performance.now();
+    expect(lerMetadadosExtrato(texto).metadados.numeroConta).toBeUndefined();
+    expect(performance.now() - inicio).toBeLessThan(1000);
+  });
 });
 
 describe('lerMetadadosExtrato: o período', () => {
@@ -352,6 +390,20 @@ describe('lerMetadadosExtrato: o período', () => {
   it('«anterior/atual» com uma data impossível deixa essa ponta de fora', () => {
     const texto = 'DATA DO EXTRATO ANTERIOR 28/02/2026 / DATA DO EXTRATO ATUAL 32/03/2026';
     expect(lerMetadadosExtrato(texto).periodo).toEqual({ inicio: dia(2026, 2, 28) });
+  });
+
+  it('«anterior/atual» com o atual em 01/01/0001 deixa o fim de fora (não há dia antes)', () => {
+    const texto =
+      'DATA DO EXTRATO ANTERIOR 01-01-0001\nDATA DO EXTRATO ATUAL 01-01-0001\nCONTA 123456';
+    expect(lerMetadadosExtrato(texto)).toEqual({
+      metadados: { numeroConta: '123456' },
+      periodo: { inicio: dia(1, 1, 1) },
+    });
+  });
+
+  it('«anterior/atual» com o atual em 02/01/0001 tem o fim em 01/01/0001', () => {
+    const texto = 'DATA DO EXTRATO ANTERIOR 01-01-0001\nDATA DO EXTRATO ATUAL 02-01-0001';
+    expect(lerMetadadosExtrato(texto).periodo).toEqual({ inicio: dia(1, 1, 1), fim: dia(1, 1, 1) });
   });
 
   it('sem período no texto, fica vazio', () => {
