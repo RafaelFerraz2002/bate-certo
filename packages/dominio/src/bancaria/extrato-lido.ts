@@ -74,12 +74,12 @@ export interface PeriodoExtrato {
 
 /**
  * O saldo antes do primeiro movimento, com sinal (negativo é uma conta a descoberto), e de onde veio:
- * `lido` (está escrito no extrato) ou `deduzido` (calculado para trás a partir do primeiro
- * movimento com saldo).
+ * `lido` (está escrito no extrato), `deduzido` (calculado para trás a partir do primeiro
+ * movimento com saldo) ou `indicado` (uma pessoa indicou-o, porque o extrato não o tinha; #84).
  */
 export interface SaldoInicial {
   readonly valor: Cents;
-  readonly origem: 'lido' | 'deduzido';
+  readonly origem: 'lido' | 'deduzido' | 'indicado';
 }
 
 /**
@@ -105,9 +105,12 @@ export interface ExtratoLido {
   readonly avisos: readonly string[];
 }
 
-/** Os campos de um movimento lido que uma pessoa pode corrigir. */
+/**
+ * Os campos de um movimento lido que uma pessoa pode corrigir. Mudar o `estado` para `ok` é marcar a
+ * linha como verificada por uma pessoa (R2; #84).
+ */
 export type CampoCorrigivel =
-  'dataLancamento' | 'dataValor' | 'descritivo' | 'valor' | 'lado' | 'saldoLido';
+  'dataLancamento' | 'dataValor' | 'descritivo' | 'valor' | 'lado' | 'saldoLido' | 'estado';
 
 /**
  * Uma correção feita por uma pessoa a um campo de um movimento lido, com os valores do tipo desse
