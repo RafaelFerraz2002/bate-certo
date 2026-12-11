@@ -4,7 +4,11 @@
 // numa variável da página); dinheiro em `Cents`; tolerâncias e expressões com nome, num só objeto
 // congelado; saem o `g.noBalance` (nunca se lia), a condição sempre verdadeira do `near` e a do
 // descritivo sem datas (já garantida pelo início do descritivo); os rótulos das páginas sem tabela,
-// que a app guardava sem valor e depois deitava fora, não se guardam. A regra fica igual.
+// que a app guardava sem valor e depois deitava fora, não se guardam; a linha do meio de uma linha
+// partida entra no texto bruto (a app só a punha no descritivo; #143). Desvios (erros da app;
+// decisão do dono, 2026-12-11, PR #140): no empate do montante, fica a coluna mais à esquerda, e não
+// a primeira pela ordem das chaves de um objeto; um movimento sem data no topo de uma página só se
+// junta a um da página logo anterior, e não de qualquer outra. O resto da regra fica igual.
 //
 // O terceiro passo do leitor de extratos em PDF (#79): com a tabela de cada página conhecida (#78),
 // percorrem-se as linhas e montam-se os movimentos brutos (ainda com as datas por resolver e sem
@@ -78,7 +82,7 @@ export const LEITURA_MOVIMENTOS = Object.freeze({
   linhaPartida: 2.8,
   /** Movimento sem data: a menos de 3,5 × altura do anterior, na mesma página… */
   movimentoSemData: 3.5,
-  /** … ou, na página seguinte, até à linha 2 da tabela (as 3 primeiras, a contar do zero). */
+  /** … ou, na página logo a seguir, até à linha 2 da tabela (as 3 primeiras, a contar do zero). */
   linhasNoTopoDaPagina: 2,
   /** Continuação do descritivo: a menos de 1,3 × altura do fundo do movimento… */
   continuacao: 1.3,
@@ -122,7 +126,10 @@ export interface MovimentoBruto extends LinhaComDatas {
   /** O saldo depois do movimento, com sinal. */
   readonly saldo: ValorLido | null;
   readonly posicao: PosicaoNaPagina;
-  /** O texto das linhas do movimento, separadas por « / ». */
+  /**
+   * O texto das linhas do movimento, separadas por « / » (⚠️ como na app, sem as continuações que
+   * chegam depois de o movimento fechar).
+   */
   readonly textoBruto: string;
   /** Sem data legível: montado de uma linha perto do movimento anterior. */
   readonly semData: boolean;
@@ -255,6 +262,7 @@ function fechar(estado: Estado): void {
   const c = estado.emCurso;
   estado.emCurso = null;
   if (!c || (c.montantes.length === 0 && !c.saldo)) return;
+  // A ordenação é estável: no empate, fica o primeiro, o da coluna mais à esquerda (`porColuna`).
   const [montante] = c.montantes.toSorted(
     (a, b) => (b.valor > 0 ? 1 : 0) - (a.valor > 0 ? 1 : 0) || b.confianca - a.confianca,
   );
@@ -314,13 +322,11 @@ function lerRotulo(estado: Estado, linha: Linha, texto: string, largura: number)
   return true;
 }
 
-/** Um x é uma chave de índice num objeto de JavaScript (as que vêm primeiro, por ordem). */
-const eIndice = (x: number): boolean => Number.isInteger(x) && x >= 0 && x < 2 ** 32 - 1;
-
 /**
- * ⚠️ Cada número vai para a coluna mais próxima (`colunas` nunca vem vazia), até à tolerância, e em cada coluna fica o de maior
- * confiança. A ordem é a do objeto da app, com a chave no x da coluna: primeiro as colunas com o x
- * inteiro, por ordem, e depois as outras pela ordem em que receberam o primeiro número.
+ * ⚠️ Cada número vai para a coluna mais próxima (`colunas` nunca vem vazia), até à tolerância, e em
+ * cada coluna fica o de maior confiança. Saem pela ordem das colunas, da esquerda para a direita: no
+ * empate do montante, fica o da coluna mais à esquerda (desvio à app, que seguia a ordem das chaves
+ * de um objeto; decisão do dono no #140).
  */
 function porColuna(
   numeros: readonly NumeroDaLinha[],
@@ -341,11 +347,7 @@ function porColuna(
       colocados.set(maisProxima, { ...numero, tipo: maisProxima.tipo });
     }
   }
-  const entradas = [...colocados];
-  return [
-    ...entradas.filter(([c]) => eIndice(c.x)).sort(([a], [b]) => a.x - b.x),
-    ...entradas.filter(([c]) => !eIndice(c.x)),
-  ].map(([, numero]) => numero);
+  return [...colocados].sort(([a], [b]) => a.x - b.x).map(([, numero]) => numero);
 }
 
 /** As datas no início da linha, até ao fim da zona das datas, e o lixo do OCR nessa zona. */
@@ -505,10 +507,13 @@ function lerLinhaSoComNumeros(estado: Estado, emLeitura: PaginaEmLeitura, l: Lin
   const anterior = estado.movimentos.at(-1);
   if (!anterior || !l.saldo || l.montantes.length === 0 || !l.temLetras) return;
   const { pagina, fundo } = anterior.posicao;
+  // Noutra página, só a logo a seguir (desvio à app, que aceitava qualquer outra; decisão do dono
+  // no #140).
   const perto =
     pagina === emLeitura.pagina.numero
       ? linha.y0 - fundo < linha.altura * L.movimentoSemData
-      : l.indice - emLeitura.geometria.primeiraLinha <= L.linhasNoTopoDaPagina;
+      : pagina === emLeitura.pagina.numero - 1 &&
+        l.indice - emLeitura.geometria.primeiraLinha <= L.linhasNoTopoDaPagina;
   if (!perto) return;
   fechar(estado);
   estado.emCurso = novoMovimento(emLeitura, l, []);
@@ -550,6 +555,7 @@ function continuarDescritivo(estado: Estado, emLeitura: PaginaEmLeitura, l: Linh
   if (texto === null) return;
   if ('emCurso' in alvo) {
     alvo.emCurso.descritivo.push(texto);
+    alvo.emCurso.bruto.push(linha.texto);
     alvo.emCurso.ultimoY = linha.y1;
     return;
   }

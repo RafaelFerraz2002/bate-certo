@@ -255,7 +255,7 @@ describe('lerLinhasDoExtrato: movimentos', () => {
     expect(partida(214).movimentos).toEqual([]);
   });
 
-  it('linha partida em 3 linhas: o descritivo continua no meio e os valores vêm no fim', () => {
+  it('linha partida em 3 linhas: o descritivo continua no meio, os valores vêm no fim e o texto bruto tem as 3', () => {
     const lido = ler([
       [
         em('05-03-2026', 80, 100),
@@ -266,7 +266,13 @@ describe('lerLinhasDoExtrato: movimentos', () => {
         ate('1.050,00', S, 180),
       ],
     ]);
-    expect(descritivos(lido)).toEqual(['TRANSF PARA ANA REF 001']);
+    expect(lido.movimentos).toEqual([
+      expect.objectContaining({
+        descritivo: 'TRANSF PARA ANA REF 001',
+        textoBruto: '05-03-2026 TRANSF / PARA ANA / REF 001 50,00 1.050,00',
+        posicao: { pagina: 1, topo: 100, fundo: 210 },
+      }),
+    ]);
   });
 
   it('uma data só, DDMM sem separador e sem números na linha, não começa um movimento', () => {
@@ -393,13 +399,16 @@ describe('lerLinhasDoExtrato: movimentos', () => {
     expect(naLinha(3)).toHaveLength(1);
   });
 
-  it('⚠️ como na app, «a página seguinte» é qualquer outra página, mesmo com uma vazia no meio', () => {
-    const lido = ler([
-      movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]),
-      [],
-      [em('COMISSAO', 440, 100), ate('0,50', D, 100), ate('8,50', S, 100)],
-    ]);
-    expect(lido.movimentos[1]).toMatchObject({ semData: true, posicao: { pagina: 3 } });
+  it('só a página logo a seguir: com a página 2 vazia, o movimento sem data da 3 não se junta ao da 1 (desvio à app, decisão do dono no #140)', () => {
+    const semData = [em('COMISSAO', 440, 100), ate('0,50', D, 100), ate('8,50', S, 100)];
+    const lido = ler([movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]), [], semData]);
+    expect(descritivos(lido)).toEqual(['COMPRA']);
+    // Pelo número da página, e não pela posição na lista: a 3 também não segue a 1 sem a 2 no meio.
+    const saltada = lerLinhasDoExtrato(
+      [paginaCom(movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]), 1), paginaCom(semData, 3)],
+      [geometria(), geometria()],
+    );
+    expect(descritivos(saltada)).toEqual(['COMPRA']);
   });
 
   it('as linhas antes da tabela e as dos cabeçalhos não são movimentos', () => {
@@ -483,21 +492,24 @@ describe('lerLinhasDoExtrato: números nas colunas', () => {
     });
   });
 
-  it('⚠️ no empate, fica o da coluna que vem primeiro na ordem das chaves da app', () => {
-    // A app guarda os números num objeto com a chave no x da coluna: as chaves inteiras vêm primeiro,
-    // por ordem, e as outras pela ordem em que entraram.
-    const lado = (xDebito: number, xCredito: number): MovimentoBruto['lado'] | undefined =>
+  it('⚠️ no empate, fica o da coluna mais à esquerda (desvio à app, decisão do dono no #140)', () => {
+    // A app escolhia pela ordem das chaves de um objeto (primeiro as colunas com o x inteiro): era um
+    // erro. Agora conta só a posição da coluna, qualquer que seja o x e a ordem das colunas recebidas.
+    const lado = (
+      colunas: readonly Coluna[],
+      debito = '1,00',
+      credito = '2,00',
+    ): MovimentoBruto['lado'] | undefined =>
       ler(
-        [[...movimento(100, 'X'), ate('1,00', D, 100), ate('2,00', C, 100), ate('9,00', S, 100)]],
-        {
-          geometrias: [
-            geometria({ colunas: [coluna(xDebito, 'D'), coluna(xCredito, 'C'), coluna(S, 'S')] }),
-          ],
-        },
+        [[...movimento(100, 'X'), ate(debito, D, 100), ate(credito, C, 100), ate('9,00', S, 100)]],
+        { geometrias: [geometria({ colunas: [...colunas, coluna(S, 'S')] })] },
       ).movimentos[0]?.lado;
-    expect(lado(D, C)).toBe('D');
-    expect(lado(D + 0.5, C)).toBe('C');
-    expect(lado(D + 0.5, C + 0.5)).toBe('D');
+    expect(lado([coluna(D, 'D'), coluna(C, 'C')])).toBe('D');
+    expect(lado([coluna(D + 0.5, 'D'), coluna(C, 'C')])).toBe('D');
+    expect(lado([coluna(D + 0.5, 'D'), coluna(C + 0.5, 'C')])).toBe('D');
+    expect(lado([coluna(C, 'C'), coluna(D, 'D')])).toBe('D');
+    expect(lado([coluna(D, 'C'), coluna(C, 'D')])).toBe('C');
+    expect(lado([coluna(D + 0.5, 'D'), coluna(C, 'C')], '1,00', '1,00')).toBe('D');
   });
 
   it('lado pelo sinal numa coluna sem lado (V); sem sinal, fica sem lado', () => {
