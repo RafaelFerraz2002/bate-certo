@@ -188,7 +188,7 @@ export class ErroDatasExtrato extends Error {
 const chave = (data: DataCivil): number => data.ano * 10_000 + data.mes * 100 + data.dia;
 
 /** A data, se existir no calendário (as regras são as da `DataCivil`). */
-function dataCivilSeExistir(ano: number, mes: number, dia: number): DataCivil | null {
+export function dataCivilSeExistir(ano: number, mes: number, dia: number): DataCivil | null {
   try {
     return criarDataCivil(ano, mes, dia);
   } catch {
