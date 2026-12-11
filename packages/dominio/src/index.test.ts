@@ -42,4 +42,19 @@ describe('@bate-certo/dominio', () => {
     expect(typeof dominio.sequenciaContinua).toBe('function');
     expect(dominio.INTERVALO_MAXIMO_ENTRE_EXTRATOS).toBe(1);
   });
+
+  it('exporta os saldos a uma data e as linhas da conta 12 (#89)', () => {
+    expect(Object.keys(dominio)).toEqual(
+      expect.arrayContaining([
+        'JANELA_DE_PROCURA',
+        'LIMITES_AVISOS_CONTABILIDADE',
+        'avisosDaContabilidade',
+        'compararLinhasDeLancamento',
+        'janelaDeProcura',
+        'linhasDaConta',
+        'saldoBancoEm',
+        'saldoContabilidadeEm',
+      ]),
+    );
+  });
 });

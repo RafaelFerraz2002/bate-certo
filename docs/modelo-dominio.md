@@ -190,6 +190,10 @@ Todos os valores em euros guardam-se e calculam-se como números inteiros de cê
 
 **A janela** ✅ (decidido a 2026-11-16, com os valores que a app interna do gabinete já usa): um movimento e uma linha podem ser par com **até 45 dias** de diferença, ou **até 60 dias** quando a contabilidade vem antes do banco (cheques). Conta a **data do movimento**, não a data-valor. Os valores mudam-se nas definições do gabinete.
 
+**A janela de procura** ⚠️ (como a app interna do gabinete, 1.10.30, `app/recengine.js`, passo 1 de `reconcile`; #89, `packages/dominio/src/bancaria/conta-12.ts`): numa reconciliação a uma data de referência, as linhas da conta 12 que se podem emparelhar são as que têm data entre **90 dias antes do início** (o primeiro dia do primeiro extrato da sequência contínua) e **45 dias depois da data de referência**, inclusive. Os dias antes servem para os pendentes que vêm de trás (por exemplo, um cheque emitido antes do período); os dias depois, para o que só se lançou mais tarde. Não é a janela do par, acima: esta diz onde se procuram as linhas; aquela, a distância máxima entre um movimento e a sua linha. Entram as linhas da conta (pelo número exato), sem as de abertura e sem as de valor zero, com o sinal do R5 (débito menos crédito). Os valores mudam-se, mais tarde, nas definições do gabinete.
+
+**Avisos da contabilidade** ⚠️ (como a app interna, a mesma origem e o mesmo ticket): antes de emparelhar, avisa-se se a contabilidade da conta 12 não cobre o período: o último movimento é de **mais de 20 dias antes** da data de referência (a reconciliação fica incompleta); o primeiro é de **mais de 31 dias depois** do início; ou a conta não tem movimentos (as linhas de abertura não contam). Contam todos os movimentos da conta, também os de fora da janela de procura. Os limites mudam-se, mais tarde, nas definições do gabinete.
+
 O sistema tenta, por esta ordem:
 
 1. **Exato:** o mesmo valor e sentido, dentro da janela, e **um só candidato possível**. Junta-se sozinho (R2).
@@ -352,7 +356,7 @@ As propostas de lançamento de uma conta bancária juntam-se num documento **por
 As perguntas da sessão (#7) ficaram respondidas a 2026-11-17. Falta:
 
 1. **Importar lançamentos no Primavera:** se o Primavera do gabinete importa lançamentos, em que formato, se os lançamentos importados aparecem na reconciliação bancária para se conciliarem, e como se reconhecem no SAF-T. Testa-se na empresa de demonstração (#29) (R13, R14, R16).
-2. Confirmar com o gabinete a janela de 45 dias (60 nos cheques) (R6).
+2. Confirmar com o gabinete a janela de 45 dias (60 nos cheques), a janela de procura (90 dias antes do início e 45 depois da data de referência) e os limites dos avisos da contabilidade (20 e 31 dias) (R6).
 3. Que bancos dão o extrato de fecho de TPA, e como se encontram as comissões escondidas nos que não dão (R6).
 4. Se há empresas que não se conciliam todos os meses (R10).
 5. Os nomes que o gabinete dá às causas dos pendentes (R11).
