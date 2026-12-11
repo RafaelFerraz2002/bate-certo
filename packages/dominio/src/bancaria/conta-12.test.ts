@@ -326,6 +326,16 @@ describe('saldoBancoEm: o saldo do banco numa data', () => {
     expect(saldoBancoEm(juntos, dia(3, 1))).toBe(cents(120));
     expect(saldoBancoEm(juntos, dia(3, 10))).toBe(cents(905));
   });
+
+  it('⚠️ como a app: com um extrato contido noutro, conta o último movimento pela ordem da sequência, não pela data', () => {
+    // O extrato contido vem depois do que o contém (juntarExtratos): o seu movimento de 14/01 fica
+    // depois do de 18/01 do extrato grande, e é ele que dá o saldo a 20/01.
+    const juntos = juntarExtratos([
+      extrato('janeiro.pdf', dia(1, 1), dia(1, 31), 100, [[dia(1, 18), 30]]),
+      extrato('contido.pdf', dia(1, 10), dia(1, 15), 100, [[dia(1, 14), 7]]),
+    ]);
+    expect(saldoBancoEm(juntos, dia(1, 20))).toBe(cents(107));
+  });
 });
 
 describe('saldoContabilidadeEm: o saldo da conta 12 numa data', () => {
@@ -345,6 +355,13 @@ describe('saldoContabilidadeEm: o saldo da conta 12 numa data', () => {
   it('as linhas de abertura contam sempre, mesmo com uma data depois', () => {
     const lancamentos = [noBanco(dia(1, 1), 'D', 500, { abertura: true, periodo: 0 })];
     expect(saldoContabilidadeEm(conta, lancamentos, dia(1, 1, 2030))).toBe(cents(1500));
+  });
+
+  it('⚠️ como a app: o saldo de abertura da conta e as linhas de abertura somam-se os dois', () => {
+    // Se o SAF-T do Primavera trouxer a abertura nos dois sítios, conta duas vezes: por confirmar na
+    // empresa de demonstração (docs/modelo-dominio.md, Lançamentos do SAF-T).
+    const abertura = [noBanco(dia(1, 1), 'D', 1000, { abertura: true, periodo: 0 })];
+    expect(saldoContabilidadeEm(conta, abertura, dia(1, 1))).toBe(cents(2000));
   });
 
   it('só conta a própria conta, pelo número exato', () => {

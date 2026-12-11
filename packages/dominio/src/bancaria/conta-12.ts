@@ -160,8 +160,10 @@ export function linhasDaConta(
  * O saldo do banco ao fim do dia `data`, como na app: o saldo depois do último movimento com data
  * até `data`, pela ordem da sequência; sem nenhum, o saldo inicial do último extrato que começa até
  * `data`. ⚠️ Como na app, um movimento de um extrato anterior conta antes do saldo inicial de um
- * extrato seguinte sem movimentos até `data` (dá o mesmo quando os saldos continuam, R4). Antes do
- * primeiro extrato, não há saldo (`undefined`).
+ * extrato seguinte sem movimentos até `data` (dá o mesmo quando os saldos continuam, R4); e, com
+ * extratos sobrepostos ou um contido noutro, o último pela ordem da sequência pode não ser o de data
+ * mais tarde (juntarExtratos avisa da sobreposição). Antes do primeiro extrato, não há saldo
+ * (`undefined`).
  */
 export function saldoBancoEm(
   sequencia: Pick<ExtratosJuntos, 'extratos' | 'movimentos'>,
@@ -178,7 +180,9 @@ export function saldoBancoEm(
 /**
  * O saldo da `conta` na contabilidade ao fim do dia `data`, como na app: o saldo de abertura mais
  * todas as linhas da conta (pelo número exato) com data até `data`, e as de abertura sempre,
- * qualquer que seja a sua data.
+ * qualquer que seja a sua data. ⚠️ Se o SAF-T trouxer a abertura no saldo da conta e também em
+ * linhas de abertura, conta duas vezes, como na app (por confirmar no SAF-T da empresa de
+ * demonstração do Primavera, docs/modelo-dominio.md).
  */
 export function saldoContabilidadeEm(
   conta: ContaComAbertura,
