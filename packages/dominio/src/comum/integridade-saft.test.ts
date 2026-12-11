@@ -83,6 +83,19 @@ function lancamento(
   };
 }
 
+/** Um gasto pago em caixa: duas linhas equilibradas. */
+const par = (valor = 500) =>
+  [
+    ['6241', 'D', valor],
+    ['111', 'C', valor],
+  ] as const;
+
+/** Um lançamento equilibrado, com a data no ano seguinte ao do exercício. */
+const FORA_DO_EXERCICIO = lancamento('F1', par(), {
+  periodo: 1,
+  dia: criarDataCivil(ANO + 1, 1, 5),
+});
+
 /** Saldos de abertura das contas de movimento: somam zero. A 1201 e a 1202 são irmãs (agregadora 120). */
 const ABERTURAS: Readonly<Record<string, number>> = {
   '1201': 500000,
@@ -421,15 +434,7 @@ describe('verificarSaft: 5, contas agregadoras', () => {
 
 describe('verificarSaft: 6, datas e períodos', () => {
   it('R4: uma data fora do exercício falha só na verificação 6', async () => {
-    const fora = lancamento(
-      'F1',
-      [
-        ['6241', 'D', 500],
-        ['111', 'C', 500],
-      ],
-      { periodo: 1, dia: criarDataCivil(ANO + 1, 1, 5) },
-    );
-    const registos = construir({ lancamentos: [...lancamentosDoGerador(), fora] });
+    const registos = construir({ lancamentos: [...lancamentosDoGerador(), FORA_DO_EXERCICIO] });
     await soMuda(registos, 'datas-e-periodos', 'falhou');
     const v = await verificacao(registos, 'datas-e-periodos');
     expect(v.itens).toStrictEqual([`F1: data 05/01/${ANO + 1} fora do exercício`]);
@@ -438,14 +443,7 @@ describe('verificarSaft: 6, datas e períodos', () => {
   });
 
   it('R4: um mês da data diferente do período falha só na verificação 6', async () => {
-    const trocado = lancamento(
-      'P1',
-      [
-        ['6241', 'D', 500],
-        ['111', 'C', 500],
-      ],
-      { periodo: 4, dia: criarDataCivil(ANO, 3, 31) },
-    );
+    const trocado = lancamento('P1', par(), { periodo: 4, dia: criarDataCivil(ANO, 3, 31) });
     const registos = construir({ lancamentos: [...lancamentosDoGerador(), trocado] });
     await soMuda(registos, 'datas-e-periodos', 'falhou');
     const v = await verificacao(registos, 'datas-e-periodos');
@@ -454,10 +452,7 @@ describe('verificarSaft: 6, datas e períodos', () => {
   });
 
   it('⚠️ o mês só se confere nos períodos 1 a 12 (a abertura e o apuramento ficam de fora)', async () => {
-    const linhas = [
-      ['6241', 'D', 500],
-      ['111', 'C', 500],
-    ] as const;
+    const linhas = par();
     const especiais = [
       lancamento('A0', linhas, { periodo: 0, dia: criarDataCivil(ANO, 1, 1) }),
       lancamento('A13', linhas, { periodo: 13, dia: criarDataCivil(ANO, 12, 31) }),
@@ -484,15 +479,7 @@ describe('verificarSaft: 6, datas e períodos', () => {
   ])(
     'com as datas do exercício %s, não se confere se a data está dentro (como a app)',
     async (_, inicio, fim) => {
-      const fora = lancamento(
-        'F1',
-        [
-          ['6241', 'D', 500],
-          ['111', 'C', 500],
-        ],
-        { periodo: 1, dia: criarDataCivil(ANO + 1, 1, 5) },
-      );
-      const registos = construir({ lancamentos: [...lancamentosDoGerador(), fora] });
+      const registos = construir({ lancamentos: [...lancamentosDoGerador(), FORA_DO_EXERCICIO] });
       expect(
         (await resultados({ ...registos, cabecalho: { inicio, fim } }))['datas-e-periodos'],
       ).toBe('passou');
@@ -560,22 +547,8 @@ describe('verificarSaft: 8, lançamentos repetidos', () => {
   });
 
   it('⚠️ conta o mesmo conjunto de linhas por qualquer ordem e a descrição sem acentos nem maiúsculas', async () => {
-    const um = lancamento(
-      'U1',
-      [
-        ['6241', 'D', 500],
-        ['111', 'C', 500],
-      ],
-      { descricao: 'Portagem' },
-    );
-    const outro = lancamento(
-      'U2',
-      [
-        ['111', 'C', 500],
-        ['6241', 'D', 500],
-      ],
-      { descricao: 'PORTAGEM' },
-    );
+    const um = lancamento('U1', par(), { descricao: 'Portagem' });
+    const outro = lancamento('U2', [...par()].reverse(), { descricao: 'PORTAGEM' });
     const v = await verificacao(construir({ lancamentos: [um, outro] }), 'lancamentos-repetidos');
     expect(v.resultado).toBe('a_confirmar');
     expect(v.itens).toStrictEqual([`${formatar(cents(500))} — Portagem — U1, U2`]);
@@ -597,13 +570,8 @@ describe('verificarSaft: 8, lançamentos repetidos', () => {
   });
 
   it('os grupos vão do maior valor para o menor', async () => {
-    const linhas = (valor: number) =>
-      [
-        ['6241', 'D', valor],
-        ['111', 'C', valor],
-      ] as const;
     const lancamentos = ['P1', 'G1', 'P2', 'G2'].map((id) =>
-      lancamento(id, linhas(id.startsWith('G') ? 900 : 100), { descricao: 'Portagem' }),
+      lancamento(id, par(id.startsWith('G') ? 900 : 100), { descricao: 'Portagem' }),
     );
     const v = await verificacao(construir({ lancamentos }), 'lancamentos-repetidos');
     expect(v.itens.map((i) => i.split(' — ')[2])).toStrictEqual(['G1, G2', 'P1, P2']);

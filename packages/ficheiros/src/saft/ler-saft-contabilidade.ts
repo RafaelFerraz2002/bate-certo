@@ -200,11 +200,8 @@ class Leitor extends LeitorPorCaminhos {
   private fecharConta(campos: Campos, linha: number): void {
     this.conta = null;
     const id = campos.get('AccountID') ?? '';
-    const montante = (nome: string): Cents => {
-      const valor = lerMontante(campos.get(nome) ?? '');
-      if (valor !== null) return valor;
-      throw erroValorInvalido(nome, `conta ${id}, linha ${linha}`);
-    };
+    const montante = (nome: string): Cents =>
+      montanteOuErro(campos, nome, `conta ${id}, linha ${linha}`);
     const aberturaDebito = montante('OpeningDebitBalance');
     const aberturaCredito = montante('OpeningCreditBalance');
     const fechoDebito = montante('ClosingDebitBalance');
@@ -248,20 +245,23 @@ function lerCabecalho(campos: Campos, morada: Campos): CabecalhoSaft {
   };
 }
 
+/** Um valor em cêntimos; vazio ou em falta é zero (montante.ts) e um que não se lê dá erro. */
+function montanteOuErro(campos: Campos, nome: string, onde: string): Cents {
+  const valor = lerMontante(campos.get(nome) ?? '');
+  if (valor !== null) return valor;
+  throw erroValorInvalido(nome, onde);
+}
+
 /** Os totais de controlo; um valor que não se lê dá erro, como nos saldos das contas. */
 function lerTotais(campos: Campos): TotaisSaft {
   const onde = 'GeneralLedgerEntries';
-  const montante = (nome: string): Cents => {
-    const valor = lerMontante(campos.get(nome) ?? '');
-    if (valor !== null) return valor;
-    throw erroValorInvalido(nome, onde);
-  };
+  // ⚠️ Como a app, um número de lançamentos em falta ou vazio é zero (e não se confere, #72).
   const numero = (campos.get('NumberOfEntries') ?? '') || '0';
   if (!/^\d+$/.test(numero)) throw erroValorInvalido('NumberOfEntries', onde);
   return {
     lancamentos: Number.parseInt(numero, 10),
-    debito: montante('TotalDebit'),
-    credito: montante('TotalCredit'),
+    debito: montanteOuErro(campos, 'TotalDebit', onde),
+    credito: montanteOuErro(campos, 'TotalCredit', onde),
   };
 }
 

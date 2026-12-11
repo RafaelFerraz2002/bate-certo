@@ -10,9 +10,9 @@
 // R4 (importações): antes de se usar um SAF-T, confirma-se que é coerente. As 11 verificações e as
 // suas exceções são provisórias ⚠️, como na app, até o gabinete as validar (docs/modelo-dominio.md).
 
-import { cents, formatar, type Cents } from '@bate-certo/dinheiro';
+import { cents, formatar, somar, type Cents } from '@bate-certo/dinheiro';
 
-import type { Lado } from './contas-snc.ts';
+import { tipoDeConta, type Lado } from './contas-snc.ts';
 import { compararDatas, formatarData, type DataCivil } from './data-civil.ts';
 import { lerDataPrimavera } from './data-primavera.ts';
 import { NIF_CONSUMIDOR_FINAL, nifValido } from './nif.ts';
@@ -27,8 +27,8 @@ export const VERIFICACOES_SAFT = Object.freeze({
   ultimoPeriodoNormal: 12,
   /** A conta das fichas sem conta própria no Primavera: o NIF não se confere. */
   contaDesconhecida: 'Desconhecido',
-  /** As contas de clientes (21) e de fornecedores (22), que devem ter uma ficha com NIF. */
-  prefixosDeTerceiros: Object.freeze(['21', '22']),
+  /** Só se confere o dígito de controlo de um NIF com 9 algarismos (um estrangeiro, ou com PT, não). */
+  nifConferido: /^\d{9}$/,
 });
 
 /** Uma conta do plano (de qualquer categoria), como o leitor do SAF-T a dá. */
@@ -146,8 +146,6 @@ export async function verificarSaft(registos: RegistosSaft): Promise<readonly Ve
 
 const passouOuFalhou = (ok: boolean): ResultadoVerificacao => (ok ? 'passou' : 'falhou');
 
-const somar2 = (a: Cents, b: Cents): Cents => cents(a + b);
-
 type Exercicio = { readonly inicio: DataCivil; readonly fim: DataCivil } | null;
 
 /** O início e o fim do exercício; `null` se algum não for uma data (e aí não se conferem as datas). */
@@ -166,7 +164,13 @@ function lerData(texto: string): DataCivil | null {
   }
 }
 
-type Repetidos = { readonly ids: string[]; readonly valor: Cents; readonly descricao: string };
+/** O primeiro lançamento de cada assinatura; os outros ids só se guardam quando ela se repete. */
+type Assinatura = {
+  readonly id: string;
+  readonly valor: Cents;
+  readonly descricao: string;
+  repetidos: string[] | null;
+};
 
 /** O que se junta numa só passagem pelos lançamentos. */
 type Lidos = {
@@ -179,7 +183,7 @@ type Lidos = {
   readonly desconhecidas: Set<string>;
   /** Débito menos crédito das linhas de cada conta do plano. */
   readonly movimentos: Map<string, Cents>;
-  readonly assinaturas: Map<string, Repetidos>;
+  readonly assinaturas: Map<string, Assinatura>;
 };
 
 async function percorrerLancamentos(
@@ -201,8 +205,8 @@ async function percorrerLancamentos(
   for await (const lancamento of lancamentos) {
     lidos.lancamentos += 1;
     const { debito, credito } = somarLinhas(lancamento, contas, lidos);
-    lidos.debito = somar2(lidos.debito, debito);
-    lidos.credito = somar2(lidos.credito, credito);
+    lidos.debito = somar([lidos.debito, debito]);
+    lidos.credito = somar([lidos.credito, credito]);
     if (debito !== credito) {
       lidos.desequilibrados.push(
         `${lancamento.id}: débito ${formatar(debito)} ≠ crédito ${formatar(credito)}`,
@@ -223,11 +227,11 @@ function somarLinhas(
   let debito = cents(0);
   let credito = cents(0);
   for (const { conta, lado, valor } of linhas) {
-    if (lado === 'D') debito = somar2(debito, valor);
-    else credito = somar2(credito, valor);
+    if (lado === 'D') debito = somar([debito, valor]);
+    else credito = somar([credito, valor]);
     if (contas.has(conta)) {
       const movimento = lado === 'D' ? valor : cents(0 - valor);
-      lidos.movimentos.set(conta, somar2(lidos.movimentos.get(conta) ?? cents(0), movimento));
+      lidos.movimentos.set(conta, somar([lidos.movimentos.get(conta) ?? cents(0), movimento]));
     } else lidos.desconhecidas.add(conta);
   }
   return { debito, credito };
@@ -238,13 +242,12 @@ function conferirDatas(
   datas: Exercicio,
   lidos: Lidos,
 ): void {
-  const escrita = formatarData(data);
   if (datas && (compararDatas(data, datas.inicio) < 0 || compararDatas(data, datas.fim) > 0)) {
-    lidos.foraDoExercicio.push(`${id}: data ${escrita} fora do exercício`);
+    lidos.foraDoExercicio.push(`${id}: data ${formatarData(data)} fora do exercício`);
   }
   const { primeiroPeriodoNormal, ultimoPeriodoNormal } = VERIFICACOES_SAFT;
   if (periodo >= primeiroPeriodoNormal && periodo <= ultimoPeriodoNormal && data.mes !== periodo) {
-    lidos.foraDoPeriodo.push(`${id}: período ${periodo} com data ${escrita}`);
+    lidos.foraDoPeriodo.push(`${id}: período ${periodo} com data ${formatarData(data)}`);
   }
 }
 
@@ -255,13 +258,14 @@ function conferirDatas(
 function registarAssinatura(
   { id, data, descricao, linhas }: LancamentoParaVerificar,
   debito: Cents,
-  assinaturas: Map<string, Repetidos>,
+  assinaturas: Map<string, Assinatura>,
 ): void {
   const partes = linhas.map((l) => `${l.conta}${l.lado}${l.valor}`).sort();
-  const chave = JSON.stringify([formatarData(data), partes, normalizarTexto(descricao)]);
-  const grupo = assinaturas.get(chave);
-  if (grupo) grupo.ids.push(id);
-  else assinaturas.set(chave, { ids: [id], valor: debito, descricao });
+  const dia = data.ano * 10_000 + data.mes * 100 + data.dia;
+  const chave = JSON.stringify([dia, partes, normalizarTexto(descricao)]);
+  const primeira = assinaturas.get(chave);
+  if (primeira) (primeira.repetidos ??= []).push(id);
+  else assinaturas.set(chave, { id, valor: debito, descricao, repetidos: null });
 }
 
 function lancamentosEquilibrados(lidos: Lidos): VerificacaoSaft {
@@ -284,13 +288,13 @@ function totaisDoCabecalho(totais: RegistosSaft['totais'], lidos: Lidos): Verifi
     bate(totais.lancamentos, lidos.lancamentos) &&
     bate(totais.debito, lidos.debito) &&
     bate(totais.credito, lidos.credito);
-  const cabecalho = `${totais.lancamentos} lanç., D ${formatar(totais.debito)}, C ${formatar(totais.credito)}`;
-  const calculado = `${lidos.lancamentos} lanç., D ${formatar(lidos.debito)}, C ${formatar(lidos.credito)}`;
+  const resumo = (t: RegistosSaft['totais']) =>
+    `${t.lancamentos} lanç., D ${formatar(t.debito)}, C ${formatar(t.credito)}`;
   return {
     codigo: 'totais-do-cabecalho',
     resultado: passouOuFalhou(ok),
     etiqueta: 'Totais do cabeçalho do SAF-T = soma dos lançamentos',
-    detalhe: `cabeçalho: ${cabecalho} · calculado: ${calculado}`,
+    detalhe: `cabeçalho: ${resumo(totais)} · calculado: ${resumo(lidos)}`,
     itens: [],
     valores: {
       lancamentosNoCabecalho: totais.lancamentos,
@@ -304,7 +308,7 @@ function totaisDoCabecalho(totais: RegistosSaft['totais'], lidos: Lidos): Verifi
 }
 
 const somaDe = (contas: readonly ContaDoPlano[], saldo: (c: ContaDoPlano) => Cents): Cents =>
-  contas.reduce((soma, c) => somar2(soma, saldo(c)), cents(0));
+  somar(contas.map(saldo));
 
 function balanceteEquilibrado(deMovimento: readonly ContaDoPlano[]): VerificacaoSaft {
   const aberturas = somaDe(deMovimento, (c) => c.saldoAbertura);
@@ -326,7 +330,7 @@ function aberturaMovimentosFecho(
   const itens: string[] = [];
   for (const c of deMovimento) {
     const movimento = movimentos.get(c.id) ?? cents(0);
-    if (somar2(c.saldoAbertura, movimento) !== c.saldoFecho) {
+    if (somar([c.saldoAbertura, movimento]) !== c.saldoFecho) {
       itens.push(
         `${c.id} ${c.descricao}: abertura ${formatar(c.saldoAbertura)} + movimentos ${formatar(movimento)} ≠ fecho ${formatar(c.saldoFecho)}`,
       );
@@ -342,19 +346,22 @@ function aberturaMovimentosFecho(
   };
 }
 
-/** As filhas de cada agregadora do plano: as contas, de qualquer categoria, com o seu `GroupingCode`. */
+/**
+ * Cada agregadora do plano, com a soma das filhas: as contas, de qualquer categoria, com o seu
+ * `GroupingCode`. Pela ordem da primeira filha, como na app.
+ */
 function contasAgregadoras(contas: ReadonlyMap<string, ContaDoPlano>): VerificacaoSaft {
-  const filhas = new Map<string, ContaDoPlano[]>();
+  const somas = new Map<ContaDoPlano, { abertura: Cents; fecho: Cents }>();
   for (const c of contas.values()) {
-    const mae = c.codigoAgrupamento;
-    if (mae && contas.has(mae)) filhas.set(mae, [...(filhas.get(mae) ?? []), c]);
+    const mae = c.codigoAgrupamento ? contas.get(c.codigoAgrupamento) : undefined;
+    if (!mae) continue;
+    const soma = somas.get(mae) ?? { abertura: cents(0), fecho: cents(0) };
+    soma.abertura = somar([soma.abertura, c.saldoAbertura]);
+    soma.fecho = somar([soma.fecho, c.saldoFecho]);
+    somas.set(mae, soma);
   }
   const itens: string[] = [];
-  for (const [id, delas] of filhas) {
-    const mae = contas.get(id);
-    if (!mae) continue;
-    const abertura = somaDe(delas, (c) => c.saldoAbertura);
-    const fecho = somaDe(delas, (c) => c.saldoFecho);
+  for (const [mae, { abertura, fecho }] of somas) {
     if (abertura !== mae.saldoAbertura || fecho !== mae.saldoFecho) {
       itens.push(
         `${mae.id} ${mae.descricao}: abertura ${formatar(mae.saldoAbertura)} vs filhas ${formatar(abertura)} · fecho ${formatar(mae.saldoFecho)} vs filhas ${formatar(fecho)}`,
@@ -365,9 +372,9 @@ function contasAgregadoras(contas: ReadonlyMap<string, ContaDoPlano>): Verificac
     codigo: 'contas-agregadoras',
     resultado: passouOuFalhou(itens.length === 0),
     etiqueta: 'Contas agregadoras = soma das contas filhas',
-    detalhe: `${filhas.size} contas agregadoras`,
+    detalhe: `${somas.size} contas agregadoras`,
     itens,
-    valores: { contasAgregadoras: filhas.size, agregadorasComDiferenca: itens.length },
+    valores: { contasAgregadoras: somas.size, agregadorasComDiferenca: itens.length },
   };
 }
 
@@ -404,9 +411,11 @@ function contasNoPlano(lidos: Lidos): VerificacaoSaft[] {
 
 /** ⚠️ Os repetidos ficam a confirmar: muitas vezes são despesas iguais e legítimas. */
 function lancamentosRepetidos(lidos: Lidos): VerificacaoSaft {
-  const grupos = [...lidos.assinaturas.values()]
-    .filter((g) => g.ids.length > 1)
-    .sort((a, b) => b.valor - a.valor);
+  const grupos: { ids: readonly string[]; valor: Cents; descricao: string }[] = [];
+  for (const { id, valor, descricao, repetidos } of lidos.assinaturas.values()) {
+    if (repetidos) grupos.push({ ids: [id, ...repetidos], valor, descricao });
+  }
+  grupos.sort((a, b) => b.valor - a.valor);
   const n = grupos.length;
   return {
     codigo: 'lancamentos-repetidos',
@@ -432,17 +441,18 @@ type Fichas = {
 function agruparFichas(fichas: readonly FichaDeTerceiro[]): Fichas {
   const invalidos: string[] = [];
   const contasPorNif = new Map<string, Set<string>>();
+  const comNif = new Set<string>();
   for (const { conta, nif } of fichas) {
     if (!conta || conta === VERIFICACOES_SAFT.contaDesconhecida || nif === NIF_CONSUMIDOR_FINAL) {
       continue;
     }
-    // ⚠️ Só se confere um NIF com 9 algarismos: um estrangeiro, ou com o prefixo PT, não.
-    if (/^\d{9}$/.test(nif) && !nifValido(nif)) {
+    if (VERIFICACOES_SAFT.nifConferido.test(nif) && !nifValido(nif)) {
       invalidos.push(`${conta}: NIF ${nif} com dígito de controlo inválido`);
     }
-    if (nif) contasPorNif.set(nif, (contasPorNif.get(nif) ?? new Set()).add(conta));
+    if (!nif) continue;
+    contasPorNif.set(nif, (contasPorNif.get(nif) ?? new Set()).add(conta));
+    comNif.add(conta);
   }
-  const comNif = new Set([...contasPorNif.values()].flatMap((contas) => [...contas]));
   return { invalidos, contasPorNif, comNif };
 }
 
@@ -476,7 +486,10 @@ function nifEmVariasContas({ contasPorNif }: Fichas): VerificacaoSaft {
   };
 }
 
-/** ⚠️ Só aparece com casos: contas 21 e 22 com saldo ou movimento (líquido) sem ficha com NIF. */
+/**
+ * ⚠️ Só aparece com casos: contas de clientes e fornecedores (21 e 22, pela tabela do SNC em
+ * contas-snc.ts) com saldo ou movimento (líquido) sem ficha com NIF.
+ */
 function contasSemFicha(
   deMovimento: readonly ContaDoPlano[],
   movimentos: ReadonlyMap<string, Cents>,
@@ -485,7 +498,7 @@ function contasSemFicha(
   const itens = deMovimento
     .filter(
       (c) =>
-        VERIFICACOES_SAFT.prefixosDeTerceiros.some((p) => c.id.startsWith(p)) &&
+        ['cliente', 'fornecedor'].includes(tipoDeConta(c.id)) &&
         (movimentos.get(c.id) || c.saldoAbertura || c.saldoFecho) &&
         !comNif.has(c.id),
     )
