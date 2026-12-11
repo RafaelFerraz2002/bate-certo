@@ -1,7 +1,7 @@
 // Portado da app Gabinete 1.10.30: app/ccengine.js (fromSaft: a ordem das linhas). Mudanças: a
 // comparação passou do pacote `ficheiros` (#71) para aqui, para o domínio ordenar as linhas de uma
 // conta sem importar o leitor (o `ficheiros` importa o domínio, e não o contrário; #89); o
-// `ficheiros` continua a exportá-la, igual.
+// `ficheiros` continua a exportá-la, igual, e usa daqui o `lerInteiro` (para o `Period`).
 
 import type { Cents } from '@bate-certo/dinheiro';
 
@@ -67,7 +67,10 @@ function compararTexto(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
-/** Um número inteiro sem sinal, escrito só com algarismos, ou `null`. */
-function lerInteiro(texto: string): number | null {
+/**
+ * Um número inteiro sem sinal, escrito só com algarismos, ou `null`: como se leem o `RecordID` (na
+ * ordem das linhas) e o `Period` de um lançamento do SAF-T.
+ */
+export function lerInteiro(texto: string): number | null {
   return /^\d+$/.test(texto) ? Number.parseInt(texto, 10) : null;
 }

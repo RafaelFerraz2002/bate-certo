@@ -14,6 +14,7 @@
 import type { Cents } from '@bate-certo/dinheiro';
 import {
   lerDataPrimavera,
+  lerInteiro,
   type DataCivil,
   type DataPrimavera,
   type Lado,
@@ -99,11 +100,6 @@ export async function* lerLancamentos(
  * usar; continuam a sair daqui, iguais.
  */
 export { compararLinhasDeLancamento, type LinhaComLancamento } from '@bate-certo/dominio';
-
-/** Um número inteiro sem sinal, escrito só com algarismos, ou `null`. */
-function lerInteiro(texto: string): number | null {
-  return /^\d+$/.test(texto) ? Number.parseInt(texto, 10) : null;
-}
 
 const DIARIO = `${LANCAMENTOS}/Journal`;
 const TRANSACAO = `${DIARIO}/Transaction`;

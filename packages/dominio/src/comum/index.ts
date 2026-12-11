@@ -31,6 +31,7 @@ export {
 } from './descritivos.ts';
 export {
   compararLinhasDeLancamento,
+  lerInteiro,
   type LancamentoContabilistico,
   type LinhaComLancamento,
   type LinhaDeLancamento,

@@ -108,15 +108,6 @@ export type AvisoContabilidade =
 const valorNaConta = ({ lado, valor }: LinhaDeLancamento): Cents =>
   lado === 'D' ? valor : cents(0 - valor);
 
-/** As linhas da conta (pelo número exato), com o seu lançamento, pela ordem da app. */
-function linhasComLancamento(lancamentos: readonly LancamentoContabilistico[], conta: string) {
-  return lancamentos
-    .flatMap((lancamento) =>
-      lancamento.linhas.filter((l) => l.conta === conta).map((linha) => ({ lancamento, linha })),
-    )
-    .sort(compararLinhasDeLancamento);
-}
-
 const dentro = (data: DataCivil, { inicio, fim }: JanelaDeProcura): boolean =>
   compararDatas(data, inicio) >= 0 && compararDatas(data, fim) <= 0;
 
@@ -141,21 +132,27 @@ export function linhasDaConta(
   conta: string,
   intervalo: JanelaDeProcura,
 ): readonly LinhaDaConta[] {
-  const linhas = linhasComLancamento(lancamentos, conta).flatMap(({ lancamento, linha }) => {
-    const valor = valorNaConta(linha);
-    if (linha.abertura || valor === 0 || !dentro(lancamento.data, intervalo)) return [];
-    return [
+  // Filtra-se antes de ordenar: a ordem das linhas que ficam é a mesma (a ordenação é estável).
+  const linhas = lancamentos
+    .flatMap((lancamento) =>
+      dentro(lancamento.data, intervalo)
+        ? lancamento.linhas
+            .filter((l) => l.conta === conta && !l.abertura && l.valor !== 0)
+            .map((linha) => ({ lancamento, linha }))
+        : [],
+    )
+    .sort(compararLinhasDeLancamento)
+    .map(({ lancamento, linha }) =>
       Object.freeze({
         data: lancamento.data,
-        valor,
+        valor: valorNaConta(linha),
         descricao: linha.descricao,
         diario: lancamento.diario,
         lancamento: lancamento.id,
         numeroDocumento: lancamento.numeroDocumento,
         recordId: linha.recordId,
       }),
-    ];
-  });
+    );
   return Object.freeze(linhas);
 }
 
@@ -202,13 +199,14 @@ function datasDosMovimentos(
   lancamentos: readonly LancamentoContabilistico[],
   conta: string,
 ): { readonly primeiro: DataCivil; readonly ultimo: DataCivil } | undefined {
-  const datas = lancamentos
-    .filter(({ linhas }) => linhas.some((l) => l.conta === conta && !l.abertura))
-    .map(({ data }) => data)
-    .sort(compararDatas);
-  const primeiro = datas[0];
-  const ultimo = datas.at(-1);
-  return primeiro === undefined || ultimo === undefined ? undefined : { primeiro, ultimo };
+  let datas: { primeiro: DataCivil; ultimo: DataCivil } | undefined;
+  for (const { data, linhas } of lancamentos) {
+    if (!linhas.some((l) => l.conta === conta && !l.abertura)) continue;
+    if (datas === undefined) datas = { primeiro: data, ultimo: data };
+    else if (compararDatas(data, datas.primeiro) < 0) datas.primeiro = data;
+    else if (compararDatas(data, datas.ultimo) > 0) datas.ultimo = data;
+  }
+  return datas;
 }
 
 /**

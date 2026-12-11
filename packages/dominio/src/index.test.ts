@@ -51,6 +51,7 @@ describe('@bate-certo/dominio', () => {
         'avisosDaContabilidade',
         'compararLinhasDeLancamento',
         'janelaDeProcura',
+        'lerInteiro',
         'linhasDaConta',
         'saldoBancoEm',
         'saldoContabilidadeEm',
