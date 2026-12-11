@@ -9,7 +9,7 @@
 
 import { cents, formatar, somar, type Cents } from '@bate-certo/dinheiro';
 
-import { compararDatas, type DataCivil } from '../comum/index.ts';
+import { compararDatas } from '../comum/index.ts';
 import {
   paraMovimento,
   type CorrecaoMovimento,
@@ -93,22 +93,23 @@ export interface VerificacaoExtrato {
   readonly avisos: readonly AvisoExtrato[];
 }
 
-/** O montante com o sinal do R5; também confirma que o movimento é válido. */
-const comSinal = (movimento: MovimentoLido): Cents => paraMovimento(movimento).valor;
-
 /** R4: a cadeia de saldos do extrato, linha a linha. */
 function cadeiaDeSaldos(extrato: ExtratoLido): {
   readonly linhasComErro: readonly LinhaComErro[];
   readonly saldoFinalCalculado: Cents;
 } {
   const inicial = extrato.saldoInicial?.valor ?? cents(0);
+  // Os montantes com o sinal do R5; o paraMovimento também confirma que cada movimento é válido.
+  const linhas = extrato.movimentos.map((movimento) => ({
+    montante: paraMovimento(movimento).valor,
+    doExtrato: movimento.saldoLido,
+  }));
   const linhasComErro: LinhaComErro[] = [];
   // O saldo de cada linha continua do saldo que o extrato mostra na linha anterior; se ela não o
   // mostra, do esperado.
   let anterior = inicial;
-  extrato.movimentos.forEach((movimento, i) => {
-    const esperado = somar([anterior, comSinal(movimento)]);
-    const doExtrato = movimento.saldoLido;
+  linhas.forEach(({ montante, doExtrato }, i) => {
+    const esperado = somar([anterior, montante]);
     if (doExtrato !== undefined && doExtrato !== esperado) {
       linhasComErro.push({ movimento: i, saldoEsperado: esperado, saldoDoExtrato: doExtrato });
     }
@@ -117,7 +118,7 @@ function cadeiaDeSaldos(extrato: ExtratoLido): {
   return {
     linhasComErro,
     // Uma só soma exata, para a ordem das parcelas não mudar o resultado.
-    saldoFinalCalculado: somar([inicial, ...extrato.movimentos.map(comSinal)]),
+    saldoFinalCalculado: somar([inicial, ...linhas.map((linha) => linha.montante)]),
   };
 }
 
@@ -160,34 +161,35 @@ function avisosDoCabecalho(extrato: ExtratoLido, saldoFinalCalculado: Cents): Av
 function avisosDoExtrato(extrato: ExtratoLido, saldoFinalCalculado: Cents): AvisoExtrato[] {
   const avisos = avisosDoCabecalho(extrato, saldoFinalCalculado);
 
-  const repetidos = movimentosRepetidos(extrato.movimentos);
-  if (repetidos.length > 0) {
-    const n = repetidos.length;
-    avisos.push({
-      tipo: 'movimentosRepetidos',
-      movimentos: repetidos,
-      texto: plural(
-        n,
-        '1 movimento tem a mesma data, lado, valor e descritivo de outro: confirme que não é uma linha repetida.',
+  return [
+    ...avisos,
+    ...avisoDeLinhas(
+      'movimentosRepetidos',
+      movimentosRepetidos(extrato.movimentos),
+      '1 movimento tem a mesma data, lado, valor e descritivo de outro: confirme que não é uma linha repetida.',
+      (n) =>
         `${n} movimentos têm a mesma data, lado, valor e descritivo de outro: confirme que não são linhas repetidas.`,
-      ),
-    });
-  }
-
-  const preenchidas = extrato.movimentos.flatMap((m, i) => (m.dataPreenchida ? [i] : []));
-  if (preenchidas.length > 0) {
-    const n = preenchidas.length;
-    avisos.push({
-      tipo: 'datasPreenchidas',
-      movimentos: preenchidas,
-      texto: plural(
-        n,
-        '1 data não se leu e foi preenchida pelo leitor (por exemplo, com a do movimento anterior): confirme-a.',
+    ),
+    ...avisoDeLinhas(
+      'datasPreenchidas',
+      extrato.movimentos.flatMap((m, i) => (m.dataPreenchida ? [i] : [])),
+      '1 data não se leu e foi preenchida pelo leitor (por exemplo, com a do movimento anterior): confirme-a.',
+      (n) =>
         `${n} datas não se leram e foram preenchidas pelo leitor (por exemplo, com a do movimento anterior): confirme-as.`,
-      ),
-    });
-  }
-  return avisos;
+    ),
+  ];
+}
+
+/** Um aviso sobre algumas linhas, com o texto no singular ou no plural; nenhum, se não há linhas. */
+function avisoDeLinhas(
+  tipo: 'movimentosRepetidos' | 'datasPreenchidas',
+  movimentos: readonly number[],
+  umaLinha: string,
+  variasLinhas: (n: number) => string,
+): AvisoExtrato[] {
+  if (movimentos.length === 0) return [];
+  const texto = movimentos.length === 1 ? umaLinha : variasLinhas(movimentos.length);
+  return [{ tipo, movimentos, texto }];
 }
 
 /** ⚠️ Provisório (como a app): as posições dos movimentos iguais a um anterior. */
@@ -197,11 +199,21 @@ function movimentosRepetidos(movimentos: readonly MovimentoLido[]): number[] {
   movimentos.forEach((m, i) => {
     const { ano, mes, dia } = m.dataLancamento;
     // Os campos separados, para duas datas nunca darem a mesma chave.
+    // Só em maiúsculas, como a app (os acentos contam).
     const chave = JSON.stringify([ano, mes, dia, m.lado, m.valor, m.descritivo.toUpperCase()]);
     if (vistos.has(chave)) repetidos.push(i);
     else vistos.add(chave);
   });
   return repetidos;
+}
+
+/** As posições das linhas sem erro que nem o leitor deu como `ok` nem uma pessoa verificou. */
+function linhasPorVerificar(
+  extrato: ExtratoLido,
+  linhasComErro: readonly LinhaComErro[],
+): number[] {
+  const comErro = new Set(linhasComErro.map((linha) => linha.movimento));
+  return extrato.movimentos.flatMap((m, i) => (!comErro.has(i) && m.estado !== 'ok' ? [i] : []));
 }
 
 /**
@@ -211,16 +223,12 @@ function movimentosRepetidos(movimentos: readonly MovimentoLido[]): number[] {
  */
 export function verificarExtrato(extrato: ExtratoLido): VerificacaoExtrato {
   const { linhasComErro, saldoFinalCalculado } = cadeiaDeSaldos(extrato);
-  const comErro = new Set(linhasComErro.map((linha) => linha.movimento));
-  const porVerificar = extrato.movimentos.flatMap((m, i) =>
-    !comErro.has(i) && m.estado !== 'ok' ? [i] : [],
-  );
+  const porVerificar = linhasPorVerificar(extrato, linhasComErro);
   const saldoFinalBate =
     extrato.saldoFinal === undefined ? null : extrato.saldoFinal.valor === saldoFinalCalculado;
-  const temErros = linhasComErro.length > 0;
 
   let estado: EstadoExtrato;
-  if (temErros || saldoFinalBate === false) estado = 'nao_confere';
+  if (linhasComErro.length > 0 || saldoFinalBate === false) estado = 'nao_confere';
   else if (saldoFinalBate === null) estado = 'sem_saldo_final';
   else estado = porVerificar.length > 0 ? 'avisos' : 'confere';
 
@@ -229,7 +237,7 @@ export function verificarExtrato(extrato: ExtratoLido): VerificacaoExtrato {
     porVerificar,
     saldoFinalCalculado,
     saldoFinalBate,
-    exportavel: !temErros && saldoFinalBate !== false,
+    exportavel: estado !== 'nao_confere',
     estado,
     avisos: avisosDoExtrato(extrato, saldoFinalCalculado),
   };
@@ -245,11 +253,15 @@ export function motivoParaNaoExportar(verificacao: VerificacaoExtrato): string |
   return `Não se pode exportar: o saldo final calculado (${formatar(verificacao.saldoFinalCalculado)}) não é o saldo final do extrato.`;
 }
 
-function mesmoValor(a: MovimentoLido[CorrecaoMovimento['campo']], b: typeof a): boolean {
-  if (typeof a === 'object' && typeof b === 'object') {
-    return compararDatas(a satisfies DataCivil, b satisfies DataCivil) === 0;
+/** Se a correção traz o valor que o leitor leu neste campo (as datas comparam-se pelo dia). */
+function valorLidoConfere(lido: MovimentoLido, correcao: CorrecaoMovimento): boolean {
+  switch (correcao.campo) {
+    case 'dataLancamento':
+    case 'dataValor':
+      return compararDatas(lido[correcao.campo], correcao.valorLido) === 0;
+    default:
+      return lido[correcao.campo] === correcao.valorLido;
   }
-  return a === b;
 }
 
 function corrigir(movimento: MovimentoLido, correcao: CorrecaoMovimento): MovimentoLido {
@@ -284,14 +296,14 @@ export function aplicarCorrecoes(
   const movimentos = [...extrato.movimentos];
   for (const correcao of correcoes) {
     const posicao = correcao.movimento;
-    const lido = Number.isInteger(posicao) ? extrato.movimentos[posicao] : undefined;
-    const atual = Number.isInteger(posicao) ? movimentos[posicao] : undefined;
+    const lido = extrato.movimentos[posicao];
+    const atual = movimentos[posicao];
     if (lido === undefined || atual === undefined) {
       throw new RangeError(
         `A correção refere o movimento ${posicao}, que não existe no extrato (tem ${extrato.movimentos.length} movimentos).`,
       );
     }
-    if (!mesmoValor(lido[correcao.campo], correcao.valorLido)) {
+    if (!valorLidoConfere(lido, correcao)) {
       throw new RangeError(
         `O valor lido da correção ao campo «${correcao.campo}» do movimento ${posicao} não é o do extrato.`,
       );
@@ -300,6 +312,9 @@ export function aplicarCorrecoes(
   }
   return { ...extrato, movimentos };
 }
+
+/** Uma correção ao estado de uma linha: marcá-la como verificada, ou desfazê-lo. */
+export type CorrecaoEstado = Extract<CorrecaoMovimento, { readonly campo: 'estado' }>;
 
 /**
  * "Marcar todas como verificadas" (como a app): uma correção do estado para `ok` por cada linha que,
@@ -310,12 +325,14 @@ export function aplicarCorrecoes(
 export function marcarTodasVerificadas(
   extrato: ExtratoLido,
   correcoes: readonly CorrecaoMovimento[],
-): CorrecaoMovimento[] {
-  const { porVerificar } = verificarExtrato(aplicarCorrecoes(extrato, correcoes));
-  return porVerificar.map((movimento) => ({
-    movimento,
-    campo: 'estado',
-    valorLido: extrato.movimentos[movimento]?.estado ?? 'rever',
-    valorNovo: 'ok',
-  }));
+): CorrecaoEstado[] {
+  const corrigido = aplicarCorrecoes(extrato, correcoes);
+  const porVerificar = new Set(
+    linhasPorVerificar(corrigido, cadeiaDeSaldos(corrigido).linhasComErro),
+  );
+  return extrato.movimentos.flatMap((lido, movimento): CorrecaoEstado[] =>
+    porVerificar.has(movimento)
+      ? [{ movimento, campo: 'estado', valorLido: lido.estado, valorNovo: 'ok' }]
+      : [],
+  );
 }

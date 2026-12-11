@@ -33,6 +33,7 @@ export {
   motivoParaNaoExportar,
   verificarExtrato,
   type AvisoExtrato,
+  type CorrecaoEstado,
   type EstadoExtrato,
   type LinhaComErro,
   type VerificacaoExtrato,
