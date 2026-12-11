@@ -9,7 +9,17 @@
 # cujo segundo pai está no main e cuja árvore é exatamente a que o git faz sozinho ao juntar os dois
 # pais (decisão do dono, #119). Um merge com conflitos resolvidos à mão, ou qualquer outro commit,
 # precisa de review novo.
+#
+# Conta também uma correção pequena revista pela CLI do CodeRabbit (decisão do dono, #131): o PR tem
+# um review do GitHub sobre um commit anterior; depois dele, os commits que não são merges do main
+# sem conflitos somam no máximo LIMITE_CLI linhas (acrescentadas mais retiradas); e o último desses
+# commits tem a marca `<!-- revisto-cli: SHA -->` num comentário do dono, publicada depois de a CLI
+# rever a correção sem achados por tratar. Depois da marca, só podem entrar merges do main sem
+# conflitos. O PR tem assim sempre pelo menos um review completo no GitHub.
+#   REVISTO_ENSAIO_MARCAS_CLI (opcional, para testar): SHAs separados por espaços, em vez das marcas
+#   dos comentários do PR.
 set -uo pipefail
+LIMITE_CLI=100
 R=RafaelFerraz2002/bate-certo
 NN=${1:?uso: revisto.sh NUMERO_DO_PR [COMMIT]}
 
@@ -40,18 +50,47 @@ for C in $REVISTOS; do
   fi
 done
 
-# Desde o commit revisto $1, o PR só recebeu merges do main sem conflitos?
-so_entrou_o_main() {
-  local C=$1 M ARVORE
+# O commit $1 é um merge do main sem conflitos?
+merge_do_main_limpo() {
+  local M=$1 ARVORE
+  set -- $(git rev-list --parents -n 1 "$M") # o commit e os pais
+  [ $# -eq 3 ] || return 1
+  git merge-base --is-ancestor "$3" origin/main || return 1
+  ARVORE=$(git merge-tree --write-tree "$2" "$3" 2>/dev/null) || return 1 # sai com 1 se houver conflitos
+  [ "$(echo "$ARVORE" | head -1)" = "$(git rev-parse "$M^{tree}")" ]
+}
+
+# O commit $1 está no caminho do PR (pelo primeiro pai) até $2?
+no_caminho() {
   # Sem `grep -q`: com o pipefail, o git podia morrer por SIGPIPE antes do fim e dar falso "não".
-  git rev-list --first-parent "$HEAD_PR" | grep -x "$C" >/dev/null || return 1
-  for M in $(git rev-list --first-parent "$C..$HEAD_PR"); do
-    set -- $(git rev-list --parents -n 1 "$M") # o commit e os pais
-    [ $# -eq 3 ] || return 1
-    git merge-base --is-ancestor "$3" origin/main || return 1
-    ARVORE=$(git merge-tree --write-tree "$2" "$3" 2>/dev/null) || return 1 # sai com 1 se houver conflitos
-    [ "$(echo "$ARVORE" | head -1)" = "$(git rev-parse "$M^{tree}")" ] || return 1
+  git rev-list --first-parent "$2" | grep -x "$1" >/dev/null
+}
+
+# Desde o commit revisto $1, o PR só recebeu merges do main sem conflitos? ($2: até onde; por omissão
+# o commit atual do PR)
+so_entrou_o_main() {
+  local C=$1 ATE=${2:-$HEAD_PR} M
+  no_caminho "$C" "$ATE" || return 1
+  for M in $(git rev-list --first-parent "$C..$ATE"); do
+    merge_do_main_limpo "$M" || return 1
   done
+}
+
+# Linhas mudadas (acrescentadas mais retiradas) de $1 a $2, sem contar os merges do main sem
+# conflitos. Escreve o número; falha se houver outro merge pelo meio. Um ficheiro binário conta como
+# LIMITE_CLI+1 linhas (não se mede, por isso precisa de review no GitHub).
+linhas_da_correcao() {
+  local C=$1 X=$2 M N=0 A D
+  for M in $(git rev-list --first-parent "$C..$X"); do
+    if [ "$(git rev-list --parents -n 1 "$M" | wc -w)" -gt 2 ]; then
+      merge_do_main_limpo "$M" || return 1
+      continue
+    fi
+    while read -r A D _; do
+      if [ "$A" = "-" ] || [ "$D" = "-" ]; then N=$((N + LIMITE_CLI + 1)); else N=$((N + A + D)); fi
+    done < <(git diff --numstat "$M^" "$M")
+  done
+  echo "$N"
 }
 
 ULTIMO=""
@@ -67,6 +106,31 @@ if [ -z "$ULTIMO" ]; then
   echo "#$NN sem review: o CodeRabbit ainda não reviu nenhum commit deste PR."
   exit 1
 fi
+
+# Uma correção pequena revista pela CLI, depois do review do GitHub sobre $ULTIMO? (#131)
+if [ -n "${REVISTO_ENSAIO_MARCAS_CLI+x}" ]; then
+  MARCAS_CLI=$REVISTO_ENSAIO_MARCAS_CLI
+else
+  MARCAS_CLI=$(gh api "repos/$R/issues/$NN/comments" --paginate \
+    --jq '.[]|select(.user.login=="RafaelFerraz2002")|.body|capture("<!-- revisto-cli: (?<s>[0-9a-f]{40}) -->")?|.s' |
+    sort -u) || exit 2
+fi
+for X in $MARCAS_CLI; do
+  git rev-parse --verify -q "$X^{commit}" >/dev/null || continue
+  [ "$X" = "$ULTIMO" ] && continue
+  # Depois da marca só entraram merges do main sem conflitos, e o review do GitHub vem antes dela.
+  so_entrou_o_main "$X" || continue
+  no_caminho "$ULTIMO" "$X" || continue
+  if ! LINHAS=$(linhas_da_correcao "$ULTIMO" "$X"); then
+    echo "#$NN: a marca da CLI em ${X:0:7} não conta: entre ${ULTIMO:0:7} e ela há um merge que não é do main sem conflitos."
+    continue
+  fi
+  if [ "$LINHAS" -le "$LIMITE_CLI" ]; then
+    echo "#$NN revisto: review do GitHub sobre ${ULTIMO:0:7} e a correção seguinte ($LINHAS linhas) revista pela CLI em ${X:0:7}."
+    exit 0
+  fi
+  echo "#$NN: a correção revista pela CLI em ${X:0:7} tem $LINHAS linhas (máximo $LIMITE_CLI): precisa de review no GitHub."
+done
 echo "#$NN sem review: depois do último commit revisto (${ULTIMO:0:7}) há commits que não são só o main a entrar:"
 git log --first-parent --format='  %h %s' "$ULTIMO..$HEAD_PR" | head -20
 exit 1
