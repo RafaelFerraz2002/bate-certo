@@ -41,3 +41,15 @@ export {
   type MovimentoJunto,
   type SequenciaContinua,
 } from './juntar-extratos.ts';
+export {
+  aplicarCorrecoes,
+  desfazerMarcacao,
+  marcarTodasVerificadas,
+  motivoParaNaoExportar,
+  verificarExtrato,
+  type AvisoExtrato,
+  type CorrecaoEstado,
+  type EstadoExtrato,
+  type LinhaComErro,
+  type VerificacaoExtrato,
+} from './verificar-extrato.ts';
