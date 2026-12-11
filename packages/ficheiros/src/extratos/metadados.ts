@@ -73,8 +73,14 @@ export const BANCOS_POR_PALAVRAS: readonly PalavrasDoBanco[] = Object.freeze(
   ).map(([palavras, banco]) => Object.freeze({ palavras, banco })),
 );
 
-/** Uma data completa, AAAA-MM-DD ou DD-MM-AAAA, com `-`, `/` ou `.`, como no `meta` da app. */
-const DATA = String.raw`(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})`;
+/** Uma data completa DD-MM-AAAA, com `-`, `/` ou `.`, como no `meta` da app. */
+const DATA_DIA_PRIMEIRO = String.raw`\d{1,2}[-/.]\d{1,2}[-/.]\d{4}`;
+/** Uma data completa, AAAA-MM-DD ou DD-MM-AAAA, como no `meta` da app (um grupo). */
+const DATA = String.raw`(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|${DATA_DIA_PRIMEIRO})`;
+
+/** «DATA (DO) EXTRATO ANTERIOR» ou «… ATUAL» e a data, DD-MM-AAAA, até 20 caracteres depois. */
+const dataDoExtrato = (qual: 'ANTERIOR' | 'ATUAL'): RegExp =>
+  new RegExp(String.raw`DATA\s+(?:DO\s+)?EXTRATO\s+${qual}\D{0,20}(${DATA_DIA_PRIMEIRO})`);
 
 /**
  * ⚠️ Provisório (as expressões do `meta` da app Gabinete 1.10.30): como se leem os metadados no
@@ -107,9 +113,8 @@ export const METADADOS_EXTRATO = Object.freeze({
    * A outra forma do período, só se faltar a primeira e com as duas datas: início = a data do
    * extrato anterior; fim = a data do extrato atual menos 1 dia.
    */
-  dataDoExtratoAnterior:
-    /DATA\s+(?:DO\s+)?EXTRATO\s+ANTERIOR\D{0,20}(\d{1,2}[-/.]\d{1,2}[-/.]\d{4})/,
-  dataDoExtratoAtual: /DATA\s+(?:DO\s+)?EXTRATO\s+ATUAL\D{0,20}(\d{1,2}[-/.]\d{1,2}[-/.]\d{4})/,
+  dataDoExtratoAnterior: dataDoExtrato('ANTERIOR'),
+  dataDoExtratoAtual: dataDoExtrato('ATUAL'),
   /** O n.º do extrato: «EXTRATO» ou «NR EXT» e `n/AAAA` ou `AAAA/n`; senão, «EXTRATO N.º n». */
   numeroExtrato: Object.freeze([
     /(?:EXTRA[C]?TO|NR\.?\s*EXT\.?)[^\n\d]{0,14}(\d{1,4}\s*\/\s*\d{4}|\d{4}\s*\/\s*\d{1,4})/,
