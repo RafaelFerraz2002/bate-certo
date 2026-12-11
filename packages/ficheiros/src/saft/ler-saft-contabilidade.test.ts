@@ -329,6 +329,22 @@ describe('lerSaftContabilidade: o que as verificações de integridade usam (#72
     expect(contas.every((c) => planoDeContas.includes(c))).toBe(true);
   });
 
+  it('uma conta repetida no plano fica uma vez, com os dados da última, no lugar da primeira', async () => {
+    const { planoDeContas } = await ler(
+      saft({
+        contas: [
+          conta('11', 'GM', '<OpeningDebitBalance>1.00</OpeningDebitBalance>'),
+          conta('12', 'GM'),
+          conta('11', 'GM', '<OpeningDebitBalance>2.00</OpeningDebitBalance>'),
+        ].join(''),
+      }),
+    );
+    expect(planoDeContas.map((c) => [c.id, c.saldoAbertura])).toEqual([
+      ['11', 200],
+      ['12', 0],
+    ]);
+  });
+
   it('as fichas são todas, pela ordem do ficheiro, mesmo as da mesma conta e as sem NIF', async () => {
     const { fichas, terceiros } = await ler(
       saft({

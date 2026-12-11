@@ -103,7 +103,10 @@ export type SaftContabilidade = {
   readonly cabecalho: CabecalhoSaft;
   /** As contas que entram (⚠️ as GM e as sem categoria). */
   readonly contas: readonly ContaSaft[];
-  /** Todas as contas do plano, de todas as categorias, pela ordem do ficheiro. */
+  /**
+   * Todas as contas do plano, de todas as categorias, pela ordem do ficheiro. Uma por `AccountID`:
+   * uma conta repetida fica com os dados da última, no lugar da primeira (como na app).
+   */
   readonly planoDeContas: readonly ContaSaft[];
   /** Um NIF e uma morada por conta (regras-provisorias.ts). */
   readonly terceiros: readonly TerceiroSaft[];
