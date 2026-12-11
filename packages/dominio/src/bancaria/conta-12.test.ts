@@ -327,14 +327,51 @@ describe('saldoBancoEm: o saldo do banco numa data', () => {
     expect(saldoBancoEm(juntos, dia(3, 10))).toBe(cents(905));
   });
 
-  it('⚠️ como a app: com um extrato contido noutro, conta o último movimento pela ordem da sequência, não pela data', () => {
+  it('R4 (não como a app): com um extrato contido noutro, conta o movimento de data mais recente, não o último pela ordem da sequência', () => {
     // O extrato contido vem depois do que o contém (juntarExtratos): o seu movimento de 14/01 fica
-    // depois do de 18/01 do extrato grande, e é ele que dá o saldo a 20/01.
+    // depois do de 18/01 do extrato grande. A app tomava esse e dava 107 a 20/01 (erro da app;
+    // decisão do dono, 2026-12-11, no #89).
     const juntos = juntarExtratos([
-      extrato('janeiro.pdf', dia(1, 1), dia(1, 31), 100, [[dia(1, 18), 30]]),
+      extrato('janeiro.pdf', dia(1, 1), dia(1, 31), 100, [
+        [dia(1, 14), 7],
+        [dia(1, 18), 30],
+      ]),
       extrato('contido.pdf', dia(1, 10), dia(1, 15), 100, [[dia(1, 14), 7]]),
     ]);
-    expect(saldoBancoEm(juntos, dia(1, 20))).toBe(cents(107));
+    expect(saldoBancoEm(juntos, dia(1, 13))).toBe(cents(100));
+    expect(saldoBancoEm(juntos, dia(1, 14))).toBe(cents(107));
+    expect(saldoBancoEm(juntos, dia(1, 18))).toBe(cents(137));
+    expect(saldoBancoEm(juntos, dia(1, 20))).toBe(cents(137));
+  });
+
+  it('R4: com extratos sobrepostos, no mesmo dia conta o último movimento pela ordem da sequência', () => {
+    // Os dois extratos têm movimentos a 14/01; o de fevereiro vem depois na sequência (começa mais
+    // tarde), por isso é o seu movimento desse dia que dá o saldo.
+    const juntos = juntarExtratos([
+      extrato('janeiro.pdf', dia(1, 1), dia(1, 31), 100, [
+        [dia(1, 14), 7],
+        [dia(1, 20), 1],
+      ]),
+      extrato('sobreposto.pdf', dia(1, 10), dia(2, 10), 200, [
+        [dia(1, 12), 3],
+        [dia(1, 14), 4],
+      ]),
+    ]);
+    expect(saldoBancoEm(juntos, dia(1, 12))).toBe(cents(203));
+    expect(saldoBancoEm(juntos, dia(1, 14))).toBe(cents(207));
+    expect(saldoBancoEm(juntos, dia(1, 19))).toBe(cents(207));
+    expect(saldoBancoEm(juntos, dia(1, 20))).toBe(cents(108));
+  });
+
+  it('R4: com extratos sobrepostos, antes de qualquer movimento é o saldo inicial do último extrato que já começou', () => {
+    const juntos = juntarExtratos([
+      extrato('janeiro.pdf', dia(1, 1), dia(1, 31), 100, [[dia(1, 18), 30]]),
+      extrato('sobreposto.pdf', dia(1, 10), dia(2, 10), 250, [[dia(1, 16), 5]]),
+    ]);
+    expect(saldoBancoEm(juntos, dia(1, 9))).toBe(cents(100));
+    expect(saldoBancoEm(juntos, dia(1, 10))).toBe(cents(250));
+    expect(saldoBancoEm(juntos, dia(1, 16))).toBe(cents(255));
+    expect(saldoBancoEm(juntos, dia(1, 18))).toBe(cents(130));
   });
 });
 

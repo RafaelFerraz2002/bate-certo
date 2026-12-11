@@ -3,7 +3,11 @@
 // Mudanças: funções puras e tipadas; Cents; datas civis de comum em vez de Date.UTC; as linhas da
 // conta recebem os lançamentos (lidos do SAF-T, #71) e o número da conta, em vez da conta já
 // montada; as linhas sem data não existem aqui (o leitor do SAF-T recusa um lançamento sem data);
-// os avisos levam o tipo e as datas, além do texto. As regras ficam iguais.
+// os avisos levam o tipo e as datas, além do texto. As regras ficam iguais, menos uma.
+// Desvio à app (erro da app; decisão do dono, 2026-12-11, no #89, coerente com o #87): o saldo do
+// banco a uma data é o do movimento de data mais recente até essa data (no mesmo dia, o último pela
+// ordem da sequência), e não o do último movimento pela ordem da sequência, que com um extrato
+// contido noutro podia recuar.
 
 import { cents, somar, type Cents } from '@bate-certo/dinheiro';
 
@@ -17,7 +21,7 @@ import {
   type LancamentoContabilistico,
   type LinhaDeLancamento,
 } from '../comum/index.ts';
-import type { ExtratosJuntos } from './juntar-extratos.ts';
+import type { ExtratosJuntos, MovimentoJunto } from './juntar-extratos.ts';
 
 /**
  * ⚠️ Provisório (como a app; mais tarde, nas definições do gabinete): os dias à volta do período
@@ -157,22 +161,28 @@ export function linhasDaConta(
 }
 
 /**
- * O saldo do banco ao fim do dia `data`, como na app: o saldo depois do último movimento com data
- * até `data`, pela ordem da sequência; sem nenhum, o saldo inicial do último extrato que começa até
- * `data`. ⚠️ Como na app, um movimento de um extrato anterior conta antes do saldo inicial de um
- * extrato seguinte sem movimentos até `data` (dá o mesmo quando os saldos continuam, R4); e, com
- * extratos sobrepostos ou um contido noutro, o último pela ordem da sequência pode não ser o de data
- * mais tarde (juntarExtratos avisa da sobreposição). Antes do primeiro extrato, não há saldo
- * (`undefined`).
+ * O saldo do banco ao fim do dia `data`: o saldo depois do movimento de data mais recente até
+ * `data`; no mesmo dia, o último pela ordem da sequência. Não é como na app, que tomava o último pela
+ * ordem da sequência: com um extrato contido noutro, o saldo podia recuar (erro da app; decisão do
+ * dono, 2026-12-11, no #89). Sem nenhum movimento até `data`, o saldo inicial do último extrato que
+ * começa até `data`. ⚠️ Como na app, um movimento de um extrato anterior conta antes do saldo
+ * inicial de um extrato seguinte sem movimentos até `data` (dá o mesmo quando os saldos continuam,
+ * R4). Antes do primeiro extrato, não há saldo (`undefined`).
  */
 export function saldoBancoEm(
   sequencia: Pick<ExtratosJuntos, 'extratos' | 'movimentos'>,
   data: DataCivil,
 ): Cents | undefined {
-  const ultimoMovimento = sequencia.movimentos.findLast(
-    ({ movimento }) => compararDatas(movimento.data, data) <= 0,
-  );
-  if (ultimoMovimento !== undefined) return ultimoMovimento.saldo;
+  let maisRecente: MovimentoJunto | undefined;
+  for (const junto of sequencia.movimentos) {
+    if (compararDatas(junto.movimento.data, data) > 0) continue;
+    if (
+      maisRecente === undefined ||
+      compararDatas(junto.movimento.data, maisRecente.movimento.data) >= 0
+    )
+      maisRecente = junto;
+  }
+  if (maisRecente !== undefined) return maisRecente.saldo;
   return sequencia.extratos.findLast(({ periodo }) => compararDatas(periodo.inicio, data) <= 0)
     ?.saldoInicial;
 }
