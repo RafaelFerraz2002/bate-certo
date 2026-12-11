@@ -206,6 +206,13 @@ describe('numerosDaLinha', () => {
     expect(comLixo).toMatchObject({ valor: 1234, confianca: 0.8, x1: 550 });
   });
 
+  it('⚠️ o fim de um número com separador de milhares fica um carácter antes (como na app)', () => {
+    // Em «1.234,56» (8 caracteres, 10 px cada), a app conta o algarismo depois de «1.23» como lixo dos
+    // decimais no cálculo do fim (o valor lê-se bem). A geometria das colunas (#78) usa este fim.
+    const [numero] = numerosDaLinha([p('1.234,56', 500, 580)], 0);
+    expect(numero).toMatchObject({ valor: 123456, confianca: 1, x1: 570 });
+  });
+
   it('o modo conta corrente chega à leitura de cada número', () => {
     const [numero] = numerosDaLinha([p('12,34', 500, 550), p('D', 555, 565)], 0, {
       modo: 'contaCorrente',
