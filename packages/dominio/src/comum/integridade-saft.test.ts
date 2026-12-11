@@ -451,6 +451,19 @@ describe('verificarSaft: 6, datas e períodos', () => {
     expect(v.valores).toStrictEqual({ foraDoExercicio: 0, foraDoPeriodo: 1 });
   });
 
+  it('R4: um lançamento fora do exercício e com o mês errado dá os dois itens, mas conta 1 lançamento', async () => {
+    const duplo = lancamento('X1', par(), { periodo: 4, dia: criarDataCivil(ANO + 1, 3, 10) });
+    const registos = construir({ lancamentos: [...lancamentosDoGerador(), duplo] });
+    await soMuda(registos, 'datas-e-periodos', 'falhou');
+    const v = await verificacao(registos, 'datas-e-periodos');
+    expect(v.itens).toStrictEqual([
+      `X1: data 10/03/${ANO + 1} fora do exercício`,
+      `X1: período 4 com data 10/03/${ANO + 1}`,
+    ]);
+    expect(v.valores).toStrictEqual({ foraDoExercicio: 1, foraDoPeriodo: 1 });
+    expect(v.detalhe).toBe('1 lançamento(s) a ver');
+  });
+
   it('⚠️ o mês só se confere nos períodos 1 a 12 (a abertura e o apuramento ficam de fora)', async () => {
     const linhas = par();
     const especiais = [

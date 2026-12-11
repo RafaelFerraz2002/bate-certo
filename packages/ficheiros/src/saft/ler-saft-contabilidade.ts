@@ -260,9 +260,11 @@ function lerTotais(campos: Campos): TotaisSaft {
   const onde = 'GeneralLedgerEntries';
   // ⚠️ Como a app, um número de lançamentos em falta ou vazio é zero (e não se confere, #72).
   const numero = (campos.get('NumberOfEntries') ?? '') || '0';
-  if (!/^\d+$/.test(numero)) throw erroValorInvalido('NumberOfEntries', onde);
+  // Um número que não cabe nos inteiros exatos (Number.MAX_SAFE_INTEGER) seria lido arredondado.
+  const lancamentos = /^\d+$/.test(numero) ? Number.parseInt(numero, 10) : Number.NaN;
+  if (!Number.isSafeInteger(lancamentos)) throw erroValorInvalido('NumberOfEntries', onde);
   return {
-    lancamentos: Number.parseInt(numero, 10),
+    lancamentos,
     debito: montanteOuErro(campos, 'TotalDebit', onde),
     credito: montanteOuErro(campos, 'TotalCredit', onde),
   };

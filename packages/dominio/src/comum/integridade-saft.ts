@@ -3,8 +3,10 @@
 // com expressões regulares, e aceita os lançamentos aos poucos, como o leitor os dá; o resultado tem
 // um código, três estados (passou, falhou, a confirmar; a app usa true, false e null) e os números
 // como valores, além do texto; dinheiro em Cents; a chave dos lançamentos repetidos não tem
-// ambiguidades; os itens não levam o nome do cliente ou fornecedor
-// (o leitor não o guarda): levam a conta e o NIF.
+// ambiguidades; os itens não levam, por agora, o nome do cliente ou fornecedor (o leitor não o
+// guarda): levam a conta e o NIF (decisão do dono, 2026-12-11, #72; o nome fica para o #139); uma
+// data do exercício impossível conta como sem data (decisão do dono, 2026-12-11, #72); o detalhe da
+// verificação 6 conta os lançamentos a ver, e não os problemas (a app contava um duas vezes).
 //
 // R4 (importações): antes de se usar um SAF-T, confirma-se que é coerente. As 11 verificações e as
 // suas exceções são provisórias ⚠️, como na app, até o gabinete as validar (docs/modelo-dominio.md).
@@ -183,6 +185,8 @@ type Lidos = {
   readonly desequilibrados: string[];
   readonly foraDoExercicio: string[];
   readonly foraDoPeriodo: string[];
+  /** Os lançamentos com algum problema de data: um lançamento pode estar nas duas listas acima. */
+  comDatasAVer: number;
   readonly desconhecidas: Set<string>;
   /** Débito menos crédito das linhas de cada conta do plano. */
   readonly movimentos: Map<string, Cents>;
@@ -201,6 +205,7 @@ async function percorrerLancamentos(
     desequilibrados: [],
     foraDoExercicio: [],
     foraDoPeriodo: [],
+    comDatasAVer: 0,
     desconhecidas: new Set(),
     movimentos: new Map(),
     assinaturas: new Map(),
@@ -245,13 +250,16 @@ function conferirDatas(
   datas: Exercicio,
   lidos: Lidos,
 ): void {
-  if (datas && (compararDatas(data, datas.inicio) < 0 || compararDatas(data, datas.fim) > 0)) {
-    lidos.foraDoExercicio.push(`${id}: data ${formatarData(data)} fora do exercício`);
-  }
+  const fora =
+    datas !== null && (compararDatas(data, datas.inicio) < 0 || compararDatas(data, datas.fim) > 0);
+  if (fora) lidos.foraDoExercicio.push(`${id}: data ${formatarData(data)} fora do exercício`);
   const { primeiroPeriodoNormal, ultimoPeriodoNormal } = VERIFICACOES_SAFT;
-  if (periodo >= primeiroPeriodoNormal && periodo <= ultimoPeriodoNormal && data.mes !== periodo) {
+  const mesErrado =
+    periodo >= primeiroPeriodoNormal && periodo <= ultimoPeriodoNormal && data.mes !== periodo;
+  if (mesErrado) {
     lidos.foraDoPeriodo.push(`${id}: período ${periodo} com data ${formatarData(data)}`);
   }
+  if (fora || mesErrado) lidos.comDatasAVer += 1;
 }
 
 /**
@@ -387,7 +395,7 @@ function datasEPeriodos(lidos: Lidos): VerificacaoSaft {
     codigo: 'datas-e-periodos',
     resultado: passouOuFalhou(itens.length === 0),
     etiqueta: 'Datas dentro do exercício e de acordo com o período',
-    detalhe: itens.length ? `${itens.length} lançamento(s) a ver` : '',
+    detalhe: lidos.comDatasAVer ? `${lidos.comDatasAVer} lançamento(s) a ver` : '',
     itens,
     valores: {
       foraDoExercicio: lidos.foraDoExercicio.length,

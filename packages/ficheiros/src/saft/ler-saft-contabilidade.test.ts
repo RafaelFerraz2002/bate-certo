@@ -273,6 +273,15 @@ describe('lerSaftContabilidade: o que as verificações de integridade usam (#72
     expect(totais).toStrictEqual({ lancamentos: 12, debito: 123450, credito: 7 });
   });
 
+  it('o maior número de lançamentos exato (Number.MAX_SAFE_INTEGER) lê-se tal como está', async () => {
+    const { totais } = await ler(
+      saft({
+        lancamentos: `<GeneralLedgerEntries><NumberOfEntries>${Number.MAX_SAFE_INTEGER}</NumberOfEntries></GeneralLedgerEntries>`,
+      }),
+    );
+    expect(totais.lancamentos).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
   it('⚠️ um total em falta ou vazio conta como zero, como na app', async () => {
     const { totais } = await ler(
       saft({
@@ -293,6 +302,8 @@ describe('lerSaftContabilidade: o que as verificações de integridade usam (#72
   it.each([
     ['NumberOfEntries', '1.5'],
     ['NumberOfEntries', '-3'],
+    ['NumberOfEntries', '9007199254740992'],
+    ['NumberOfEntries', '9'.repeat(400)],
     ['TotalDebit', '12,34'],
     ['TotalCredit', 'abc'],
   ])('um %s que não se lê (%s) dá erro, sem o valor', async (campo, valor) => {
