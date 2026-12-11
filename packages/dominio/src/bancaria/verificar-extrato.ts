@@ -1,5 +1,6 @@
 // Portado da app Gabinete 1.10.30: app/template.html (recalc, checkOf, blockMsg, os avisos de summary
-// e o "marcar todas como verificadas") e app/dash_ui.js (estadoExtrato). Mudanças: funções puras,
+// e da mensagem do estado, o "marcar todas como verificadas" e a verificação de uma linha depois
+// de corrigida) e app/dash_ui.js (estadoExtrato). Mudanças: funções puras,
 // fora da interface; as linhas do leitor não mudam (a app acrescentava-lhes ref, expect, err, status,
 // checked e prevStatus): as correções da pessoa são um registo à parte (CorrecaoMovimento), e marcar
 // uma linha como verificada é uma correção ao estado; dinheiro em Cents, sem parseFloat; os avisos
@@ -53,6 +54,7 @@ interface AvisoDeLinhas extends AvisoComTexto {
  * ⚠️ Provisório (como a app): o que a pessoa deve confirmar no extrato. Não muda o estado.
  * - `saldoInicialDeduzido`: o saldo inicial não vem no extrato e foi calculado a partir do primeiro
  *   movimento;
+ * - `saldoFinalEmFalta`: o extrato não tem saldo final, por isso a cadeia não se confirma (R4);
  * - `saldoFinalDiferente`: o saldo final calculado não é o saldo final do extrato;
  * - `ibanInvalido`: o dígito de controlo do IBAN lido não bate;
  * - `ibanEmFalta`: o extrato não tem IBAN (o número da conta não chega);
@@ -63,6 +65,7 @@ interface AvisoDeLinhas extends AvisoComTexto {
  */
 export type AvisoExtrato =
   | (AvisoComTexto & { readonly tipo: 'saldoInicialDeduzido' })
+  | (AvisoComTexto & { readonly tipo: 'saldoFinalEmFalta'; readonly saldoFinalCalculado: Cents })
   | (AvisoComTexto & {
       readonly tipo: 'saldoFinalDiferente';
       readonly saldoFinal: Cents;
@@ -125,6 +128,31 @@ function cadeiaDeSaldos(extrato: ExtratoLido): {
 /** A forma do plural de uma frase com um número. */
 const plural = (n: number, um: string, varios: string): string => (n === 1 ? um : varios);
 
+/** R4: o saldo final que falta ou que não bate com o calculado. */
+function avisosDoSaldoFinal(extrato: ExtratoLido, saldoFinalCalculado: Cents): AvisoExtrato[] {
+  const saldoFinal = extrato.saldoFinal?.valor;
+  if (saldoFinal === undefined) {
+    return [
+      {
+        tipo: 'saldoFinalEmFalta',
+        saldoFinalCalculado,
+        texto: `O extrato não tem saldo final, por isso a cadeia de saldos não se confirma (o saldo final calculado é ${formatar(saldoFinalCalculado)}). Se o souber, indique-o.`,
+      },
+    ];
+  }
+  if (saldoFinal === saldoFinalCalculado) return [];
+  const diferenca = somar([saldoFinalCalculado, cents(0 - saldoFinal)]);
+  return [
+    {
+      tipo: 'saldoFinalDiferente',
+      saldoFinal,
+      saldoFinalCalculado,
+      diferenca,
+      texto: `O saldo final calculado (${formatar(saldoFinalCalculado)}) não é o saldo final do extrato (${formatar(saldoFinal)}): a diferença é de ${formatar(diferenca)}.`,
+    },
+  ];
+}
+
 /** Os avisos sobre os saldos e o IBAN do extrato. */
 function avisosDoCabecalho(extrato: ExtratoLido, saldoFinalCalculado: Cents): AvisoExtrato[] {
   const avisos: AvisoExtrato[] = [];
@@ -135,17 +163,7 @@ function avisosDoCabecalho(extrato: ExtratoLido, saldoFinalCalculado: Cents): Av
         'O saldo inicial não vem no extrato e foi calculado a partir do primeiro movimento: confirme-o.',
     });
   }
-  const saldoFinal = extrato.saldoFinal?.valor;
-  if (saldoFinal !== undefined && saldoFinal !== saldoFinalCalculado) {
-    const diferenca = somar([saldoFinalCalculado, cents(0 - saldoFinal)]);
-    avisos.push({
-      tipo: 'saldoFinalDiferente',
-      saldoFinal,
-      saldoFinalCalculado,
-      diferenca,
-      texto: `O saldo final calculado (${formatar(saldoFinalCalculado)}) não é o saldo final do extrato (${formatar(saldoFinal)}): a diferença é de ${formatar(diferenca)}.`,
-    });
-  }
+  avisos.push(...avisosDoSaldoFinal(extrato, saldoFinalCalculado));
   const { iban, ibanValido } = extrato.metadados;
   if (iban === undefined || iban === '') {
     avisos.push({ tipo: 'ibanEmFalta', texto: 'O extrato não tem IBAN: indique-o.' });
@@ -284,10 +302,20 @@ function corrigir(movimento: MovimentoLido, correcao: CorrecaoMovimento): Movime
   }
 }
 
+/** ⚠️ Provisório (como a app): os campos que, corrigidos, verificam a linha se a cadeia bater. */
+const CAMPOS_QUE_VERIFICAM: ReadonlySet<CorrecaoMovimento['campo']> = new Set([
+  'valor',
+  'lado',
+  'saldoLido',
+]);
+
 /**
  * Aplica as correções de uma pessoa a um extrato lido, pela ordem: num mesmo campo, conta a última.
  * Devolve um extrato novo e não altera o que recebe. Cada correção tem de trazer o valor lido do
- * extrato (o do leitor, antes de qualquer correção); se não traz, é de outro extrato e dá erro.
+ * extrato (o do leitor, antes de qualquer correção); se não traz, é de outro extrato e dá erro. Um
+ * montante que não é positivo ou um lado que não é D nem C também dão erro. Como a app, uma correção
+ * ao montante, ao lado ou ao saldo deixa a linha verificada (estado `ok`) se, depois dela, a cadeia
+ * bater nessa linha; uma correção ao estado, mais à frente, desfaz-o.
  */
 export function aplicarCorrecoes(
   extrato: ExtratoLido,
@@ -308,7 +336,18 @@ export function aplicarCorrecoes(
         `O valor lido da correção ao campo «${correcao.campo}» do movimento ${posicao} não é o do extrato.`,
       );
     }
-    movimentos[posicao] = corrigir(atual, correcao);
+    const novo = corrigir(atual, correcao);
+    // Um montante ou um lado inválido recusa-se já, e não só quando se verifica o extrato.
+    paraMovimento(novo);
+    movimentos[posicao] = novo;
+    // Como a app: depois de uma pessoa corrigir o montante, o lado ou o saldo, a linha fica
+    // verificada se a cadeia bater nela.
+    if (CAMPOS_QUE_VERIFICAM.has(correcao.campo) && novo.estado !== 'ok') {
+      const { linhasComErro } = cadeiaDeSaldos({ ...extrato, movimentos });
+      if (!linhasComErro.some((linha) => linha.movimento === posicao)) {
+        movimentos[posicao] = { ...novo, estado: 'ok' };
+      }
+    }
   }
   return { ...extrato, movimentos };
 }

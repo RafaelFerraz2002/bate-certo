@@ -252,6 +252,14 @@ describe('verificarExtrato', () => {
     expect(verificacao.estado).toBe('sem_saldo_final');
     expect(verificacao.exportavel).toBe(true);
     expect(motivoParaNaoExportar(verificacao)).toBeNull();
+    // R4: quando falta o saldo final, avisa-se.
+    expect(verificacao.avisos).toEqual([
+      {
+        tipo: 'saldoFinalEmFalta',
+        saldoFinalCalculado: 11250,
+        texto: `O extrato não tem saldo final, por isso a cadeia de saldos não se confirma (o saldo final calculado é ${formatar(cents(11250))}). Se o souber, indique-o.`,
+      },
+    ]);
   });
 
   it('sem saldo final e com linhas com erro → nao_confere e não exportável', () => {
@@ -375,7 +383,9 @@ describe('verificarExtrato: avisos', () => {
         ],
       }),
     );
-    expect(verificarExtrato(extrato).avisos).toEqual([
+    expect(
+      verificarExtrato(extrato).avisos.filter((aviso) => aviso.tipo === 'movimentosRepetidos'),
+    ).toEqual([
       {
         tipo: 'movimentosRepetidos',
         movimentos: [5, 6],
@@ -517,6 +527,77 @@ describe('aplicarCorrecoes', () => {
     expect(verificacao.linhasComErro).toEqual([]);
     expect(verificacao.saldoFinalCalculado).toBe(11750);
     expect(verificacao.estado).toBe('nao_confere');
+  });
+
+  it('R2: depois de corrigir o montante, o lado ou o saldo, a linha fica verificada se a cadeia bater (como a app)', () => {
+    const extrato = comEstados(extratoPequeno(), ['ok', 'rever', 'auto']);
+    const verificacao = (correcoes: readonly CorrecaoMovimento[]) =>
+      verificarExtrato(aplicarCorrecoes(extrato, correcoes));
+
+    // Corrigir o saldo da linha 1 para o mesmo valor bate: fica verificada.
+    expect(
+      verificacao([
+        { movimento: 1, campo: 'saldoLido', valorLido: cents(10750), valorNovo: cents(10750) },
+      ]).porVerificar,
+    ).toEqual([2]);
+    // Corrigir o montante da linha 2 para um que não bate: fica com erro e não verificada; e,
+    // corrigido depois para o certo, fica verificada.
+    const errada: CorrecaoMovimento = {
+      movimento: 2,
+      campo: 'valor',
+      valorLido: cents(500),
+      valorNovo: cents(501),
+    };
+    expect(verificacao([errada]).linhasComErro.map((linha) => linha.movimento)).toEqual([2]);
+    const deVolta = verificacao([errada, { ...errada, valorNovo: cents(500) }]);
+    expect(deVolta.linhasComErro).toEqual([]);
+    expect(deVolta.porVerificar).toEqual([1]);
+    // Mudar o lado da linha 2 parte a cadeia: não fica verificada.
+    const lado = verificacao([{ movimento: 2, campo: 'lado', valorLido: 'C', valorNovo: 'D' }]);
+    expect(lado.porVerificar).toEqual([1]);
+    expect(lado.linhasComErro.map((linha) => linha.movimento)).toEqual([2]);
+  });
+
+  it('R2: corrigir o descritivo ou as datas não verifica a linha (como a app)', () => {
+    const extrato = comEstados(extratoPequeno(), ['rever', 'rever', 'ok']);
+    const outroDia = criarDataCivil(2031, 3, 5);
+    const verificacao = verificarExtrato(
+      aplicarCorrecoes(extrato, [
+        { movimento: 0, campo: 'descritivo', valorLido: 'RENDA A', valorNovo: 'RENDA' },
+        { movimento: 1, campo: 'dataLancamento', valorLido: DIA, valorNovo: outroDia },
+        { movimento: 1, campo: 'dataValor', valorLido: DIA, valorNovo: outroDia },
+      ]),
+    );
+    expect(verificacao.porVerificar).toEqual([0, 1]);
+  });
+
+  it('R2: uma verificação feita ao corrigir desfaz-se com uma correção do estado', () => {
+    const extrato = comEstados(extratoPequeno(), ['ok', 'rever', 'ok']);
+    const corrigido = aplicarCorrecoes(extrato, [
+      { movimento: 1, campo: 'saldoLido', valorLido: cents(10750), valorNovo: cents(10750) },
+      { movimento: 1, campo: 'estado', valorLido: 'rever', valorNovo: 'rever' },
+    ]);
+    expect(verificarExtrato(corrigido).porVerificar).toEqual([1]);
+  });
+
+  it('recusa logo um montante que não é positivo ou um lado que não é D nem C', () => {
+    const extrato = extratoPequeno();
+    expect(() =>
+      aplicarCorrecoes(extrato, [
+        { movimento: 0, campo: 'valor', valorLido: cents(1000), valorNovo: cents(0) },
+      ]),
+    ).toThrow(RangeError);
+    expect(() =>
+      aplicarCorrecoes(extrato, [
+        { movimento: 0, campo: 'valor', valorLido: cents(1000), valorNovo: cents(-1000) },
+      ]),
+    ).toThrow(RangeError);
+    expect(() =>
+      aplicarCorrecoes(extrato, [
+        // Um lado que só chega de fora (JSON, base de dados), fora do tipo.
+        { movimento: 0, campo: 'lado', valorLido: 'C', valorNovo: 'X' as LadoMovimento },
+      ]),
+    ).toThrow(RangeError);
   });
 
   it('sem correções, devolve um extrato igual', () => {
