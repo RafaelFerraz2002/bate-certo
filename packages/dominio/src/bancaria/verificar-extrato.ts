@@ -4,7 +4,8 @@
 // fora da interface; as linhas do leitor não mudam (a app acrescentava-lhes ref, expect, err, status,
 // checked e prevStatus): as correções da pessoa são um registo à parte (CorrecaoMovimento), e marcar
 // uma linha como verificada é uma correção ao estado, que desfazerMarcacao desfaz; sem saldo
-// inicial, a cadeia parte do zero, como a app, mas avisa-se; dinheiro em Cents, sem parseFloat; os
+// inicial, a cadeia parte do zero, como a app, mas o extrato fica sem_saldo_inicial e não se
+// exporta até uma pessoa o indicar (decisão do dono, #84); dinheiro em Cents, sem parseFloat; os
 // avisos levam o tipo e as linhas a que se referem, além do texto; os movimentos repetidos comparam a data
 // inteira, como o ticket define ("mesma data"); a contagem dos montantes corrigidos de summary, que
 // era sempre zero, não se porta (código morto, #84).
@@ -20,13 +21,18 @@ import {
 } from './extrato-lido.ts';
 
 /**
- * ⚠️ Provisório (como a app): o estado do extrato depois da revisão, por esta ordem.
+ * ⚠️ Provisório (como a app, menos `sem_saldo_inicial`): o estado do extrato depois da revisão, por
+ * esta ordem.
  * - `nao_confere`: há linhas com erro ou o saldo final calculado não é o do extrato;
+ * - `sem_saldo_inicial` («a confirmar»): o extrato não tem saldo inicial, por isso a cadeia partiu
+ *   do zero e não se confirma; não se exporta até uma pessoa indicar o saldo inicial (R4; decisão do
+ *   dono, #84);
  * - `sem_saldo_final`: o extrato não tem saldo final, por isso a cadeia não se confirma (R4);
  * - `avisos`: a cadeia bate, mas há linhas por verificar;
  * - `confere`: tudo bate e todas as linhas estão verificadas.
  */
-export type EstadoExtrato = 'confere' | 'avisos' | 'sem_saldo_final' | 'nao_confere';
+export type EstadoExtrato =
+  'confere' | 'avisos' | 'sem_saldo_final' | 'sem_saldo_inicial' | 'nao_confere';
 
 /** Uma linha onde o saldo anterior mais ou menos o montante não dá o saldo que o extrato mostra. */
 export interface LinhaComErro {
@@ -54,7 +60,8 @@ interface AvisoDeLinhas extends AvisoComTexto {
 /**
  * ⚠️ Provisório (como a app): o que a pessoa deve confirmar no extrato. Não muda o estado.
  * - `saldoInicialEmFalta`: o extrato não tem saldo inicial e a cadeia partiu do zero, por isso o
- *   saldo final calculado só bate com o do extrato se a conta começou a zero (R4; não vem da app, #84);
+ *   saldo final calculado só bate com o do extrato se a conta começou a zero; o estado é
+ *   `sem_saldo_inicial` (R4; não vem da app, #84);
  * - `saldoInicialDeduzido`: o saldo inicial não vem no extrato e foi calculado a partir do primeiro
  *   movimento;
  * - `saldoFinalEmFalta`: o extrato não tem saldo final, por isso a cadeia não se confirma (R4);
@@ -93,7 +100,8 @@ export interface VerificacaoExtrato {
   readonly saldoFinalBate: boolean | null;
   /**
    * ⚠️ Provisório (como a app): sem linhas com erro e com um saldo final que bate ou que não existe
-   * (sem saldo final, exporta-se, mas o estado fica `sem_saldo_final`).
+   * (sem saldo final, exporta-se, mas o estado fica `sem_saldo_final`). Sem saldo inicial não se
+   * exporta (decisão do dono, #84).
    */
   readonly exportavel: boolean;
   readonly estado: EstadoExtrato;
@@ -164,7 +172,7 @@ function avisosDoCabecalho(extrato: ExtratoLido, saldoFinalCalculado: Cents): Av
     avisos.push({
       tipo: 'saldoInicialEmFalta',
       texto:
-        'O extrato não tem saldo inicial, por isso a cadeia de saldos partiu do zero: confirme o saldo inicial e, se o souber, indique-o.',
+        'O extrato não tem saldo inicial, por isso a cadeia de saldos partiu do zero e não se confirma: indique o saldo inicial para a verificar e poder exportar.',
     });
   } else if (extrato.saldoInicial.origem === 'deduzido') {
     avisos.push({
@@ -257,6 +265,7 @@ export function verificarExtrato(extrato: ExtratoLido): VerificacaoExtrato {
 
   let estado: EstadoExtrato;
   if (linhasComErro.length > 0 || saldoFinalBate === false) estado = 'nao_confere';
+  else if (extrato.saldoInicial === undefined) estado = 'sem_saldo_inicial';
   else if (saldoFinalBate === null) estado = 'sem_saldo_final';
   else estado = porVerificar.length > 0 ? 'avisos' : 'confere';
 
@@ -265,7 +274,7 @@ export function verificarExtrato(extrato: ExtratoLido): VerificacaoExtrato {
     porVerificar,
     saldoFinalCalculado,
     saldoFinalBate,
-    exportavel: estado !== 'nao_confere',
+    exportavel: estado !== 'nao_confere' && estado !== 'sem_saldo_inicial',
     estado,
     avisos: avisosDoExtrato(extrato, saldoFinalCalculado),
   };
@@ -277,6 +286,9 @@ export function motivoParaNaoExportar(verificacao: VerificacaoExtrato): string |
   const n = verificacao.linhasComErro.length;
   if (n > 0) {
     return `Não se pode exportar: ${plural(n, '1 linha', `${n} linhas`)} onde o saldo anterior mais ou menos o montante não dá o saldo do extrato. Corrija o montante, o lado ou o saldo.`;
+  }
+  if (verificacao.estado === 'sem_saldo_inicial') {
+    return 'Não se pode exportar: o extrato não tem saldo inicial. Indique-o para confirmar a cadeia de saldos.';
   }
   return `Não se pode exportar: o saldo final calculado (${formatar(verificacao.saldoFinalCalculado)}) não é o saldo final do extrato.`;
 }

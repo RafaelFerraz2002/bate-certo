@@ -74,12 +74,12 @@ export interface PeriodoExtrato {
 
 /**
  * O saldo antes do primeiro movimento, com sinal (negativo é uma conta a descoberto), e de onde veio:
- * `lido` (está escrito no extrato) ou `deduzido` (calculado para trás a partir do primeiro
- * movimento com saldo).
+ * `lido` (está escrito no extrato), `deduzido` (calculado para trás a partir do primeiro
+ * movimento com saldo) ou `indicado` (uma pessoa indicou-o, porque o extrato não o tinha; #84).
  */
 export interface SaldoInicial {
   readonly valor: Cents;
-  readonly origem: 'lido' | 'deduzido';
+  readonly origem: 'lido' | 'deduzido' | 'indicado';
 }
 
 /**

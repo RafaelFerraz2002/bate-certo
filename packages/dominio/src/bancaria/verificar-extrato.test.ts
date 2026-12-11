@@ -263,6 +263,65 @@ describe('verificarExtrato', () => {
     ]);
   });
 
+  it('R4: sem saldo inicial → sem_saldo_inicial («a confirmar») e não se exporta, mesmo que o saldo final bata (decisão do dono, #84)', () => {
+    // +10,00 € sem saldo na linha e saldo final de 10,00 €: a conta bate, mas a partir de um zero
+    // presumido.
+    const verificacao = verificarExtrato(
+      semSaldoInicial(
+        extratoPequeno({
+          saldoFinal: { valor: cents(1000), origem: 'lido' },
+          movimentos: [movimento({ valor: cents(1000), lado: 'C' })],
+        }),
+      ),
+    );
+    expect(verificacao.linhasComErro).toEqual([]);
+    expect(verificacao.saldoFinalBate).toBe(true);
+    expect(verificacao.estado).toBe('sem_saldo_inicial');
+    expect(verificacao.exportavel).toBe(false);
+    expect(motivoParaNaoExportar(verificacao)).toBe(
+      'Não se pode exportar: o extrato não tem saldo inicial. Indique-o para confirmar a cadeia de saldos.',
+    );
+  });
+
+  it('R4: com o saldo inicial indicado, a verificação volta a correr e pode dar confere (decisão do dono, #84)', () => {
+    const semInicial = semSaldoInicial(
+      extratoPequeno({
+        saldoFinal: { valor: cents(1000), origem: 'lido' },
+        movimentos: [movimento({ valor: cents(1000), lado: 'C' })],
+      }),
+    );
+    // Um saldo inicial de zero indicado por uma pessoa conta como saldo inicial.
+    const comZero = verificarExtrato({
+      ...semInicial,
+      saldoInicial: { valor: cents(0), origem: 'indicado' },
+    });
+    expect(comZero.estado).toBe('confere');
+    expect(comZero.exportavel).toBe(true);
+    expect(comZero.avisos).toEqual([]);
+    expect(motivoParaNaoExportar(comZero)).toBeNull();
+    // O extrato pequeno sem saldo inicial tem um erro na primeira linha; com os 100,00 € indicados,
+    // a cadeia bate.
+    const comCem = verificarExtrato({
+      ...semSaldoInicial(extratoPequeno()),
+      saldoInicial: { valor: cents(10000), origem: 'indicado' },
+    });
+    expect(comCem.linhasComErro).toEqual([]);
+    expect(comCem.estado).toBe('confere');
+  });
+
+  it('R4: sem saldo inicial, o estado sem_saldo_inicial vem antes de sem_saldo_final e de avisos (#84)', () => {
+    const semNenhum = verificarExtrato(
+      semSaldoFinal(
+        semSaldoInicial(comEstados(extratoPequeno({ movimentos: [movimento()] }), ['rever'])),
+      ),
+    );
+    expect(semNenhum.porVerificar).toEqual([0]);
+    expect(semNenhum.saldoFinalBate).toBeNull();
+    expect(semNenhum.estado).toBe('sem_saldo_inicial');
+    expect(semNenhum.exportavel).toBe(false);
+    expect(tipos(semNenhum.avisos)).toEqual(['saldoInicialEmFalta', 'saldoFinalEmFalta']);
+  });
+
   it('sem saldo final e com linhas com erro → nao_confere e não exportável', () => {
     const semFinal = semSaldoFinal(extratoPequeno());
     const verificacao = verificarExtrato({
@@ -338,7 +397,7 @@ describe('verificarExtrato: avisos', () => {
       {
         tipo: 'saldoInicialEmFalta',
         texto:
-          'O extrato não tem saldo inicial, por isso a cadeia de saldos partiu do zero: confirme o saldo inicial e, se o souber, indique-o.',
+          'O extrato não tem saldo inicial, por isso a cadeia de saldos partiu do zero e não se confirma: indique o saldo inicial para a verificar e poder exportar.',
       },
     ]);
   });
