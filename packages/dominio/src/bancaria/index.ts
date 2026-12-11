@@ -29,6 +29,7 @@ export {
 } from './juntar-extratos.ts';
 export {
   aplicarCorrecoes,
+  desfazerMarcacao,
   marcarTodasVerificadas,
   motivoParaNaoExportar,
   verificarExtrato,

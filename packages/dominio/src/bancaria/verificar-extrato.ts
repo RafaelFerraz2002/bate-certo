@@ -3,8 +3,9 @@
 // de corrigida) e app/dash_ui.js (estadoExtrato). Mudanças: funções puras,
 // fora da interface; as linhas do leitor não mudam (a app acrescentava-lhes ref, expect, err, status,
 // checked e prevStatus): as correções da pessoa são um registo à parte (CorrecaoMovimento), e marcar
-// uma linha como verificada é uma correção ao estado; dinheiro em Cents, sem parseFloat; os avisos
-// levam o tipo e as linhas a que se referem, além do texto; os movimentos repetidos comparam a data
+// uma linha como verificada é uma correção ao estado, que desfazerMarcacao desfaz; sem saldo
+// inicial, a cadeia parte do zero, como a app, mas avisa-se; dinheiro em Cents, sem parseFloat; os
+// avisos levam o tipo e as linhas a que se referem, além do texto; os movimentos repetidos comparam a data
 // inteira, como o ticket define ("mesma data"); a contagem dos montantes corrigidos de summary, que
 // era sempre zero, não se porta (código morto, #84).
 
@@ -52,6 +53,8 @@ interface AvisoDeLinhas extends AvisoComTexto {
 
 /**
  * ⚠️ Provisório (como a app): o que a pessoa deve confirmar no extrato. Não muda o estado.
+ * - `saldoInicialEmFalta`: o extrato não tem saldo inicial e a cadeia partiu do zero, por isso o
+ *   saldo final calculado só bate com o do extrato se a conta começou a zero (R4; não vem da app, #84);
  * - `saldoInicialDeduzido`: o saldo inicial não vem no extrato e foi calculado a partir do primeiro
  *   movimento;
  * - `saldoFinalEmFalta`: o extrato não tem saldo final, por isso a cadeia não se confirma (R4);
@@ -64,6 +67,7 @@ interface AvisoDeLinhas extends AvisoComTexto {
  * - `datasPreenchidas`: datas de lançamento que não se leram e o leitor preencheu.
  */
 export type AvisoExtrato =
+  | (AvisoComTexto & { readonly tipo: 'saldoInicialEmFalta' })
   | (AvisoComTexto & { readonly tipo: 'saldoInicialDeduzido' })
   | (AvisoComTexto & { readonly tipo: 'saldoFinalEmFalta'; readonly saldoFinalCalculado: Cents })
   | (AvisoComTexto & {
@@ -156,7 +160,13 @@ function avisosDoSaldoFinal(extrato: ExtratoLido, saldoFinalCalculado: Cents): A
 /** Os avisos sobre os saldos e o IBAN do extrato. */
 function avisosDoCabecalho(extrato: ExtratoLido, saldoFinalCalculado: Cents): AvisoExtrato[] {
   const avisos: AvisoExtrato[] = [];
-  if (extrato.saldoInicial?.origem === 'deduzido') {
+  if (extrato.saldoInicial === undefined) {
+    avisos.push({
+      tipo: 'saldoInicialEmFalta',
+      texto:
+        'O extrato não tem saldo inicial, por isso a cadeia de saldos partiu do zero: confirme o saldo inicial e, se o souber, indique-o.',
+    });
+  } else if (extrato.saldoInicial.origem === 'deduzido') {
     avisos.push({
       tipo: 'saldoInicialDeduzido',
       texto:
@@ -358,8 +368,8 @@ export type CorrecaoEstado = Extract<CorrecaoMovimento, { readonly campo: 'estad
 /**
  * "Marcar todas como verificadas" (como a app): uma correção do estado para `ok` por cada linha que,
  * com as correções feitas até aqui, não tem erro e está por verificar. Quem chama acrescenta-as ao
- * registo; desfazem-se com outra correção de volta ao valor lido, ou tirando-as do registo. É uma
- * pessoa que o faz, em lote (R2).
+ * registo; desfazem-se tirando-as do registo ou com as correções de `desfazerMarcacao`. É uma pessoa
+ * que o faz, em lote (R2).
  */
 export function marcarTodasVerificadas(
   extrato: ExtratoLido,
@@ -374,4 +384,32 @@ export function marcarTodasVerificadas(
       ? [{ movimento, campo: 'estado', valorLido: lido.estado, valorNovo: 'ok' }]
       : [],
   );
+}
+
+/**
+ * Desfaz "marcar todas como verificadas": por cada correção de `marcadas`, uma correção do estado de
+ * volta ao que a linha tinha antes de marcada, com as `anteriores` (as correções que já estavam no
+ * registo quando se marcou). Esse estado pode não ser o lido: uma pessoa pode ter posto a rever uma
+ * linha que o leitor deu como `ok`. Quem chama acrescenta-as ao registo.
+ */
+export function desfazerMarcacao(
+  extrato: ExtratoLido,
+  anteriores: readonly CorrecaoMovimento[],
+  marcadas: readonly CorrecaoEstado[],
+): CorrecaoEstado[] {
+  const antes = aplicarCorrecoes(extrato, anteriores);
+  return marcadas.map((marcada) => {
+    const linha = antes.movimentos[marcada.movimento];
+    if (linha === undefined) {
+      throw new RangeError(
+        `A correção refere o movimento ${marcada.movimento}, que não existe no extrato (tem ${extrato.movimentos.length} movimentos).`,
+      );
+    }
+    if (marcada.valorNovo !== 'ok') {
+      throw new RangeError(
+        `A correção ao movimento ${marcada.movimento} não marca a linha como verificada (o estado novo não é ok).`,
+      );
+    }
+    return { ...marcada, valorNovo: linha.estado };
+  });
 }

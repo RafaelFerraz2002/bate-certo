@@ -18,6 +18,7 @@ import type {
 } from './extrato-lido.ts';
 import {
   aplicarCorrecoes,
+  desfazerMarcacao,
   marcarTodasVerificadas,
   motivoParaNaoExportar,
   verificarExtrato,
@@ -320,6 +321,26 @@ describe('verificarExtrato: avisos', () => {
       },
     ]);
     expect(verificacao.estado).toBe('confere');
+  });
+
+  it('R4: saldo inicial em falta (a cadeia parte do zero e só pode bater por acaso)', () => {
+    // +10,00 € sem saldo na linha e saldo final de 10,00 €: a conta bate, mas a partir de um zero
+    // presumido.
+    const extrato = semSaldoInicial(
+      extratoPequeno({
+        saldoFinal: { valor: cents(1000), origem: 'lido' },
+        movimentos: [movimento({ valor: cents(1000), lado: 'C' })],
+      }),
+    );
+    const verificacao = verificarExtrato(extrato);
+    expect(verificacao.saldoFinalBate).toBe(true);
+    expect(verificacao.avisos).toEqual([
+      {
+        tipo: 'saldoInicialEmFalta',
+        texto:
+          'O extrato não tem saldo inicial, por isso a cadeia de saldos partiu do zero: confirme o saldo inicial e, se o souber, indique-o.',
+      },
+    ]);
   });
 
   it('IBAN inválido ou em falta (o número da conta não chega)', () => {
@@ -688,16 +709,57 @@ describe('marcarTodasVerificadas', () => {
     expect(verificarExtrato(aplicarCorrecoes(extrato, marcadas)).estado).toBe('confere');
   });
 
-  it('R2: desfaz-se com outra correção de volta ao valor lido, ou tirando-a do registo', () => {
+  it('R2: desfaz-se com as correções de desfazerMarcacao, ou tirando-a do registo', () => {
     const extrato = comEstados(extratoPequeno(), ['ok', 'auto', 'rever']);
     const marcadas = marcarTodasVerificadas(extrato, []);
-    const desfeitas = marcadas.map((c) => ({ ...c, valorNovo: c.valorLido }));
+    const desfeitas = desfazerMarcacao(extrato, [], marcadas);
     const deVolta = verificarExtrato(aplicarCorrecoes(extrato, [...marcadas, ...desfeitas]));
     expect(deVolta.porVerificar).toEqual([1, 2]);
     expect(deVolta.estado).toBe('avisos');
     expect(verificarExtrato(aplicarCorrecoes(extrato, marcadas.slice(1))).porVerificar).toEqual([
       1,
     ]);
+  });
+
+  it('R2: desfazer volta ao estado que a linha tinha antes de marcada, mesmo com correções anteriores', () => {
+    const extrato = comEstados(extratoPequeno(), ['ok', 'ok', 'rever']);
+    // Uma pessoa pôs a linha 1, que o leitor deu como ok, a rever.
+    const anteriores: readonly CorrecaoMovimento[] = [
+      { movimento: 1, campo: 'estado', valorLido: 'ok', valorNovo: 'rever' },
+    ];
+    const marcadas = marcarTodasVerificadas(extrato, anteriores);
+    expect(marcadas).toEqual([
+      { movimento: 1, campo: 'estado', valorLido: 'ok', valorNovo: 'ok' },
+      { movimento: 2, campo: 'estado', valorLido: 'rever', valorNovo: 'ok' },
+    ]);
+    const desfeitas = desfazerMarcacao(extrato, anteriores, marcadas);
+    expect(desfeitas).toEqual([
+      { movimento: 1, campo: 'estado', valorLido: 'ok', valorNovo: 'rever' },
+      { movimento: 2, campo: 'estado', valorLido: 'rever', valorNovo: 'rever' },
+    ]);
+    const deVolta = aplicarCorrecoes(extrato, [...anteriores, ...marcadas, ...desfeitas]);
+    expect(deVolta).toEqual(aplicarCorrecoes(extrato, anteriores));
+    expect(verificarExtrato(deVolta).porVerificar).toEqual([1, 2]);
+  });
+
+  it('desfazerMarcacao recusa uma correção que não é do estado para ok ou de um movimento que não existe', () => {
+    const extrato = comEstados(extratoPequeno(), ['ok', 'auto', 'rever']);
+    expect(() =>
+      desfazerMarcacao(
+        extrato,
+        [],
+        [{ movimento: 3, campo: 'estado', valorLido: 'ok', valorNovo: 'ok' }],
+      ),
+    ).toThrow('A correção refere o movimento 3, que não existe no extrato (tem 3 movimentos).');
+    expect(() =>
+      desfazerMarcacao(
+        extrato,
+        [],
+        [{ movimento: 1, campo: 'estado', valorLido: 'auto', valorNovo: 'rever' }],
+      ),
+    ).toThrow(
+      'A correção ao movimento 1 não marca a linha como verificada (o estado novo não é ok).',
+    );
   });
 
   it('não marca as linhas com erro nem as já verificadas, e conta as correções anteriores', () => {
