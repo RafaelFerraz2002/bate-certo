@@ -42,4 +42,9 @@ describe('@bate-certo/dominio', () => {
     expect(typeof dominio.sequenciaContinua).toBe('function');
     expect(dominio.INTERVALO_MAXIMO_ENTRE_EXTRATOS).toBe(1);
   });
+
+  it('exporta a validação do IBAN (#77)', () => {
+    expect(typeof dominio.validarIban).toBe('function');
+    expect(dominio.COMPRIMENTO_IBAN_POR_PAIS.PT).toBe(25);
+  });
 });
