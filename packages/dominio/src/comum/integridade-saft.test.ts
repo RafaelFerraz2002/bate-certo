@@ -37,7 +37,7 @@ function doGerador(lancamento: LancamentoFicticio, i: number): LancamentoParaVer
   return {
     id: `L${i + 1}`,
     periodo: mes,
-    data: criarDataCivil(ano, mes, dia),
+    dataEscrita: criarDataCivil(ano, mes, dia),
     descricao: lancamento.descricao,
     linhas: lancamento.linhas.map(({ conta, lado, valor }) => ({ conta, lado, valor })),
   };
@@ -77,7 +77,7 @@ function lancamento(
   return {
     id,
     periodo,
-    data: dia,
+    dataEscrita: dia,
     descricao,
     linhas: linhas.map(([conta, lado, valor]) => ({ conta, lado, valor: cents(valor) })),
   };

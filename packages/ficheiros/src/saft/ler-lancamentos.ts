@@ -9,6 +9,8 @@
 // se tirarem; o filtro é só pelo prefixo da conta; um valor, um período ou uma data que não se
 // conseguem ler dão erro em português (a app dava NaN, 0 ou falhava). Recusa o SAF-T de faturação,
 // como o lerSaftContabilidade. As regras provisórias ⚠️ estão em regras-provisorias.ts.
+// A TransactionDate escrita fica também à parte, para as verificações de integridade (#72;
+// app/ccengine.js, saftIntegrity, que confere as datas escritas).
 
 import type { Cents } from '@bate-certo/dinheiro';
 import {
@@ -58,6 +60,11 @@ export type Lancamento = {
   readonly periodo: number;
   /** A data efetiva: a `TransactionDate`, ou 31/12 nos períodos de apuramento ⚠️. */
   readonly data: DataCivil;
+  /**
+   * A `TransactionDate` como vem no ficheiro, mesmo nos períodos de apuramento (lida como o
+   * Primavera a escreve, #64). As verificações de integridade usam-na, como a app (#72).
+   */
+  readonly dataEscrita: DataCivil;
   /** `DocArchivalNumber`. */
   readonly numeroDocumento: string;
   /** `Description`. */
@@ -251,6 +258,7 @@ class Leitor extends LeitorPorCaminhos {
       id: campo(campos, 'TransactionID'),
       periodo,
       data: dataDoLancamento(lida.data, periodo),
+      dataEscrita: lida.data,
       numeroDocumento: campo(campos, 'DocArchivalNumber'),
       descricao,
       apuramento: lancamentoDeApuramento(linhas.map((l) => l.conta)),

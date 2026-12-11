@@ -46,4 +46,37 @@ describe('verificarSaft sobre os leitores do SAF-T', () => {
       nifsInvalidos: 4,
     });
   });
+
+  it('R4: as datas conferem-se com a data escrita, como a app: o apuramento de um exercício de julho a junho está dentro', async () => {
+    // O leitor passa a data do período 13 a 31/12 (#71); a verificação usa a TransactionDate.
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<AuditFile xmlns="urn:OECD:StandardAuditFile-Tax:PT_1.04_01">
+  <Header><TaxAccountingBasis>C</TaxAccountingBasis>
+    <StartDate>2025-07-01</StartDate><EndDate>2026-06-30</EndDate></Header>
+  <MasterFiles><GeneralLedgerAccounts>
+    <Account><AccountID>6241</AccountID><GroupingCategory>GM</GroupingCategory>
+      <ClosingDebitBalance>5.00</ClosingDebitBalance></Account>
+    <Account><AccountID>111</AccountID><GroupingCategory>GM</GroupingCategory>
+      <ClosingCreditBalance>5.00</ClosingCreditBalance></Account>
+  </GeneralLedgerAccounts></MasterFiles>
+  <GeneralLedgerEntries><Journal><JournalID>APU</JournalID><Transaction>
+    <TransactionID>A1</TransactionID><Period>13</Period><TransactionDate>2026-06-30</TransactionDate>
+    <Description>Regularização fictícia</Description>
+    <Lines>
+      <DebitLine><RecordID>1</RecordID><AccountID>6241</AccountID><DebitAmount>5.00</DebitAmount></DebitLine>
+      <CreditLine><RecordID>2</RecordID><AccountID>111</AccountID><CreditAmount>5.00</CreditAmount></CreditLine>
+    </Lines>
+  </Transaction></Journal></GeneralLedgerEntries>
+</AuditFile>`;
+    async function* bytes(): AsyncGenerator<Uint8Array> {
+      await Promise.resolve();
+      yield new TextEncoder().encode(xml);
+    }
+    const saft = await lerSaftContabilidade(bytes());
+    const verificacoes = await verificarSaft({ ...saft, lancamentos: lerLancamentos(bytes()) });
+    expect(verificacoes.find((v) => v.codigo === 'datas-e-periodos')).toMatchObject({
+      resultado: 'passou',
+      itens: [],
+    });
+  });
 });

@@ -2,9 +2,8 @@
 // o nifOk, #65). Mudanças: corre sobre os registos do leitor do SAF-T (#70, #71), e não sobre o XML
 // com expressões regulares, e aceita os lançamentos aos poucos, como o leitor os dá; o resultado tem
 // um código, três estados (passou, falhou, a confirmar; a app usa true, false e null) e os números
-// como valores, além do texto; dinheiro em Cents; as datas são as do leitor (a data efetiva do
-// lançamento, 31/12 nos períodos de apuramento; a app usava a TransactionDate escrita); a chave dos
-// lançamentos repetidos não tem ambiguidades; os itens não levam o nome do cliente ou fornecedor
+// como valores, além do texto; dinheiro em Cents; a chave dos lançamentos repetidos não tem
+// ambiguidades; os itens não levam o nome do cliente ou fornecedor
 // (o leitor não o guarda): levam a conta e o NIF.
 //
 // R4 (importações): antes de se usar um SAF-T, confirma-se que é coerente. As 11 verificações e as
@@ -57,7 +56,11 @@ export type LancamentoParaVerificar = {
   readonly id: string;
   /** `Period`. */
   readonly periodo: number;
-  readonly data: DataCivil;
+  /**
+   * A `TransactionDate` como vem no ficheiro, e não a data efetiva (que, nos períodos de
+   * apuramento, passa a 31/12): como na app.
+   */
+  readonly dataEscrita: DataCivil;
   readonly descricao: string;
   readonly linhas: readonly LinhaParaVerificar[];
 };
@@ -238,7 +241,7 @@ function somarLinhas(
 }
 
 function conferirDatas(
-  { id, periodo, data }: LancamentoParaVerificar,
+  { id, periodo, dataEscrita: data }: LancamentoParaVerificar,
   datas: Exercicio,
   lidos: Lidos,
 ): void {
@@ -256,7 +259,7 @@ function conferirDatas(
  * por qualquer ordem) e a mesma descrição, sem contar acentos nem maiúsculas.
  */
 function registarAssinatura(
-  { id, data, descricao, linhas }: LancamentoParaVerificar,
+  { id, dataEscrita: data, descricao, linhas }: LancamentoParaVerificar,
   debito: Cents,
   assinaturas: Map<string, Assinatura>,
 ): void {

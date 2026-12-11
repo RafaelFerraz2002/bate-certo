@@ -159,6 +159,7 @@ describe('lerLancamentos: cada lançamento', () => {
       id: '2025-03-10 BAN 7',
       periodo: 3,
       data: criarDataCivil(2025, 3, 10),
+      dataEscrita: criarDataCivil(2025, 3, 10),
       numeroDocumento: 'BAN 7',
       descricao: 'Pagamento fictício',
       apuramento: false,
@@ -298,6 +299,14 @@ describe('⚠️ lerLancamentos: períodos de apuramento (13 a 16)', () => {
       expect(lancamento?.periodo).toBe(Number.parseInt(periodo, 10));
     },
   );
+
+  it('a data escrita fica à parte, como vem no ficheiro (as verificações de integridade usam-na, #72)', async () => {
+    const [lancamento] = await ler(
+      saft(diario('X', simples({ periodo: '13', data: '2026-06-30' }))),
+    );
+    expect(lancamento?.data).toStrictEqual(criarDataCivil(2026, 12, 31));
+    expect(lancamento?.dataEscrita).toStrictEqual(criarDataCivil(2026, 6, 30));
+  });
 
   it('período 12 → a data fica como está', async () => {
     const [lancamento] = await ler(
