@@ -3,8 +3,9 @@
 // lançamentos). Mudanças: por streaming (saxes, ADR-001 §5), um lançamento de cada vez por um
 // iterador assíncrono, em vez de expressões regulares sobre o XML inteiro em memória; os lançamentos
 // saem pela ordem do ficheiro, e a ordem da app (data, período, TransactionID, RecordID) fica numa
-// função de comparação para quem junta linhas (decisão do dono, 2026-12-09, no #71); os valores
-// passam do texto para Cents com o pacote `dinheiro` (a app usava números com casas decimais); a
+// função de comparação para quem junta linhas (decisão do dono, 2026-12-09, no #71; desde o #89,
+// está no domínio e este ficheiro volta a exportá-la); os valores passam do texto para Cents com o
+// pacote `dinheiro` (a app usava números com casas decimais); a
 // data lê-se com a leitura das datas do Primavera (#64); as linhas de abertura ficam marcadas, sem
 // se tirarem; o filtro é só pelo prefixo da conta; um valor, um período ou uma data que não se
 // conseguem ler dão erro em português (a app dava NaN, 0 ou falhava). Recusa o SAF-T de faturação,
@@ -14,8 +15,8 @@
 
 import type { Cents } from '@bate-certo/dinheiro';
 import {
-  compararDatas,
   lerDataPrimavera,
+  lerInteiro,
   type DataCivil,
   type DataPrimavera,
   type Lado,
@@ -101,37 +102,11 @@ export async function* lerLancamentos(
   leitor.confirmarContabilidade();
 }
 
-/** Uma linha com o lançamento a que pertence: o que se ordena ao juntar linhas de vários lançamentos. */
-export type LinhaComLancamento = {
-  readonly lancamento: Pick<Lancamento, 'data' | 'periodo' | 'id'>;
-  readonly linha: Pick<LinhaLancamento, 'recordId'>;
-};
-
 /**
- * A ordem das linhas da app: a data efetiva, depois o período, o `TransactionID` (como texto) e o
- * `RecordID` (como número; se não for um número inteiro, conta como 0). Serve para
- * `Array.prototype.sort`, a quem junta as linhas de vários lançamentos (por exemplo, para calcular
- * o saldo linha a linha de uma conta).
+ * A ordem das linhas da app e o tipo que ela ordena estão no domínio (#89), para o domínio também os
+ * usar; continuam a sair daqui, iguais.
  */
-export function compararLinhasDeLancamento(a: LinhaComLancamento, b: LinhaComLancamento): number {
-  return (
-    compararDatas(a.lancamento.data, b.lancamento.data) ||
-    a.lancamento.periodo - b.lancamento.periodo ||
-    compararTexto(a.lancamento.id, b.lancamento.id) ||
-    (lerInteiro(a.linha.recordId) ?? 0) - (lerInteiro(b.linha.recordId) ?? 0)
-  );
-}
-
-/** Como a app: pelos códigos dos caracteres, sem regras da língua. */
-function compararTexto(a: string, b: string): number {
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
-}
-
-/** Um número inteiro sem sinal, escrito só com algarismos, ou `null`. */
-function lerInteiro(texto: string): number | null {
-  return /^\d+$/.test(texto) ? Number.parseInt(texto, 10) : null;
-}
+export { compararLinhasDeLancamento, type LinhaComLancamento } from '@bate-certo/dominio';
 
 const DIARIO = `${LANCAMENTOS}/Journal`;
 const TRANSACAO = `${DIARIO}/Transaction`;

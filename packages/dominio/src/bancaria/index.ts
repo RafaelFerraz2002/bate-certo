@@ -1,4 +1,18 @@
 export {
+  avisosDaContabilidade,
+  JANELA_DE_PROCURA,
+  janelaDeProcura,
+  LIMITES_AVISOS_CONTABILIDADE,
+  linhasDaConta,
+  saldoBancoEm,
+  saldoContabilidadeEm,
+  type AvisoContabilidade,
+  type ContaComAbertura,
+  type JanelaDeProcura,
+  type LinhaDaConta,
+  type PeriodoAReconciliar,
+} from './conta-12.ts';
+export {
   paraMovimento,
   type CampoCorrigivel,
   type CorrecaoMovimento,

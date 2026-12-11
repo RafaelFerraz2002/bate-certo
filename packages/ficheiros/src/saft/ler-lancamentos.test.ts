@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import { cents } from '@bate-certo/dinheiro';
-import { criarDataCivil } from '@bate-certo/dominio';
+import { criarDataCivil, linhasDaConta, saldoContabilidadeEm } from '@bate-certo/dominio';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -746,4 +746,41 @@ describe('lerLancamentos: ficheiros grandes', () => {
     const soma = ((99_999 * 100_000) / 2) * 100 + 100_000;
     expect(JSON.parse(stdout)).toStrictEqual({ lancamentos: 100_000, soma, guardados: 2000 });
   }, 60_000);
+});
+
+describe('os lançamentos lidos servem ao domínio (#89)', () => {
+  it('as linhas e o saldo da conta 12 calculam-se a partir do que o leitor devolve', async () => {
+    const lidos = await ler(
+      saft(
+        diario(
+          'BCO',
+          transacao(
+            { id: 'T0', data: '2025-01-01', periodo: '0', descricao: 'Abertura' },
+            debito('1211', '50.00', { record: '1' }),
+            credito('2111', '50.00', { record: '2' }),
+          ),
+          transacao(
+            { id: 'T2', data: '2025-01-09', periodo: '1', documento: 'DOC 2' },
+            credito('1211', '3.00', { record: '1' }),
+            debito('2211', '3.00', { record: '2' }),
+          ),
+          transacao(
+            { id: 'T1', data: '2025-01-05', periodo: '1', documento: 'DOC 1' },
+            debito('1211', '12.50', { record: '1' }),
+            credito('2111', '12.50', { record: '2' }),
+          ),
+        ),
+      ),
+      { prefixos: ['12'] },
+    );
+    const ano = { inicio: criarDataCivil(2025, 1, 1), fim: criarDataCivil(2025, 12, 31) };
+    expect(
+      linhasDaConta(lidos, '1211', ano).map((l) => [l.lancamento, l.numeroDocumento, l.valor]),
+    ).toStrictEqual([
+      ['T1', 'DOC 1', 1250],
+      ['T2', 'DOC 2', -300],
+    ]);
+    const conta = { id: '1211', saldoAbertura: cents(100) };
+    expect(saldoContabilidadeEm(conta, lidos, criarDataCivil(2025, 1, 5))).toBe(cents(6350));
+  });
 });

@@ -38,6 +38,14 @@ export {
   type Palavra,
 } from './extratos/linhas.ts';
 export {
+  BANCOS_POR_CODIGO,
+  BANCOS_POR_PALAVRAS,
+  lerMetadadosExtrato,
+  METADADOS_EXTRATO,
+  type MetadadosLidos,
+  type PalavrasDoBanco,
+} from './extratos/metadados.ts';
+export {
   LEITURA_MONTANTES,
   lerMontanteExtrato,
   numerosDaLinha,
