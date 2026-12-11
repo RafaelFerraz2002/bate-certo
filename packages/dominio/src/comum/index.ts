@@ -29,7 +29,7 @@ export {
   PESOS_AFINIDADE,
   termosDoDescritivo,
 } from './descritivos.ts';
-export { COMPRIMENTO_IBAN_POR_PAIS, validarIban } from './iban.ts';
+export { FORMATO_BBAN_POR_PAIS, validarIban } from './iban.ts';
 export { eConsumidorFinal, NIF_CONSUMIDOR_FINAL, nifValido, PREFIXOS_NIF } from './nif.ts';
 export {
   numeroCompletoDoDocumento,

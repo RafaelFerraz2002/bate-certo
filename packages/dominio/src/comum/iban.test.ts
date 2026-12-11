@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { COMPRIMENTO_IBAN_POR_PAIS, validarIban } from './index.ts';
+import { FORMATO_BBAN_POR_PAIS, validarIban } from './index.ts';
 
 // Validação do IBAN (#77). Os IBAN válidos só existem durante o teste: geram-se aqui, com os dígitos
 // de controlo calculados por este oráculo (com BigInt, independente do código), e nunca ficam escritos
@@ -73,7 +73,7 @@ describe('validarIban', () => {
   });
 
   it('um IBAN português tem 25 caracteres: com outro comprimento não é válido, mesmo com o controlo certo', () => {
-    expect(COMPRIMENTO_IBAN_POR_PAIS.PT).toBe(25);
+    expect(FORMATO_BBAN_POR_PAIS.PT?.source).toBe(String.raw`^\d{21}$`);
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 30 }).filter((n) => n !== 21),
@@ -83,6 +83,15 @@ describe('validarIban', () => {
           expect(validarIban(iban)).toBe(false);
         },
       ),
+    );
+  });
+
+  it('o NIB de um IBAN português só tem algarismos: com uma letra não é válido, mesmo com o controlo certo', () => {
+    fc.assert(
+      fc.property(algarismos(20), fc.integer({ min: 0, max: 20 }), letra, (vinte, posicao, l) => {
+        const bban = `${vinte.slice(0, posicao)}${l}${vinte.slice(posicao)}`;
+        expect(validarIban(comControlo('PT', bban))).toBe(false);
+      }),
     );
   });
 
@@ -130,6 +139,6 @@ describe('validarIban', () => {
   });
 
   it('a tabela dos comprimentos está congelada', () => {
-    expect(Object.isFrozen(COMPRIMENTO_IBAN_POR_PAIS)).toBe(true);
+    expect(Object.isFrozen(FORMATO_BBAN_POR_PAIS)).toBe(true);
   });
 });

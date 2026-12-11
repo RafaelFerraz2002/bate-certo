@@ -45,6 +45,6 @@ describe('@bate-certo/dominio', () => {
 
   it('exporta a validação do IBAN (#77)', () => {
     expect(typeof dominio.validarIban).toBe('function');
-    expect(dominio.COMPRIMENTO_IBAN_POR_PAIS).toBeDefined();
+    expect(dominio.FORMATO_BBAN_POR_PAIS).toBeDefined();
   });
 });
