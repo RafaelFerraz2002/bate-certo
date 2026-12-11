@@ -124,7 +124,11 @@ for X in $MARCAS_CLI; do
   git rev-parse --verify -q "$X^{commit}" >/dev/null || continue
   [ "$X" = "$ULTIMO" ] && continue
   # Depois da marca só entraram merges do main sem conflitos, e o review do GitHub vem antes dela.
-  so_entrou_o_main "$X" || continue
+  no_caminho "$X" "$HEAD_PR" || continue
+  if ! so_entrou_o_main "$X"; then
+    echo "#$NN: a marca da CLI em ${X:0:7} não conta: depois dela há commits que não são merges do main sem conflitos."
+    continue
+  fi
   no_caminho "$ULTIMO" "$X" || continue
   LINHAS=$(linhas_da_correcao "$ULTIMO" "$X")
   case $? in
