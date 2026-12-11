@@ -63,16 +63,22 @@ Antes de filtrar, tira a etiqueta `sem-review` aos PRs que já têm review sobre
 - **Depois de cada push**, o PR volta à fila do CodeRabbit (acima) e atualiza-se o comentário "Relatório para o dono" (passo 4, ponto 5).
 
 ### 3. Escolher tickets novos
-Só se houver uma base verificada (passo 1), menos de `teto` PRs do loop abertos (com ou sem `dono`) **e nenhum PR do loop por acabar**. Um PR está por acabar se não tem `dono` e tem o CI que não está verde, ou não tem review do `coderabbitai[bot]` sobre o commit atual, ou tem conversas por resolver (regra do dono, 2026-12-07: o CodeRabbit só revê 1 PR por hora, e fazer mais PRs do que ele revê só cria fila, conflitos e erros repetidos; o ticket seguinte aproveita o que o review do anterior ensinou). Um PR revisto e limpo fica à espera do dono e não trava. Escolhe até `paralelo − agentes já lançados nesta volta` tickets, e nunca mais do que `teto − PRs do loop abertos`, que cumpram tudo:
+Só se houver uma base verificada (passo 1), menos de `teto` PRs do loop abertos (com ou sem `dono`) **e nenhum PR do loop por acabar**. Um PR está por acabar se não tem `dono` e tem o CI que não está verde, ou não tem review do `coderabbitai[bot]` sobre o commit atual, ou tem conversas por resolver (regra do dono, 2026-12-07: o CodeRabbit só revê 1 PR por hora, e fazer mais PRs do que ele revê só cria fila, conflitos e erros repetidos; o ticket seguinte aproveita o que o review do anterior ensinou). Um PR revisto e limpo fica à espera do dono e não trava. Escolhe até `paralelo − agentes já lançados nesta volta` tickets (ou lotes, abaixo), e nunca mais do que `teto − PRs do loop abertos`, que cumpram tudo:
 - abertos, com a etiqueta `loop`, sem `dono`, e com a etiqueta `feature`, `bug` ou `chore` (os `spike` e os `docs` sem código não têm branch nem PR: são do dono, `CLAUDE.md` regra 6);
 - não estão `Em curso`, não têm PR aberto nem branch (`git ls-remote --heads origin '*#NN-*'`);
-- todas as dependências (`Depende de #NN` nas Notas) fechadas;
+- todas as dependências (`Depende de #NN` nas Notas) fechadas, ou no mesmo lote e feitas antes dele (abaixo);
 - sem ❓ nas Decisões. O ❓ marca o que trava o código; ⚠️ marca o que é provisório ou fica por validar com o gabinete, e não trava.
 
 Ordem: milestone mais baixo, depois `a-seguir`, depois o que desbloqueia mais tickets (o caminho crítico), depois o número mais baixo. Para cada um, **antes** de lançar o agente: publica no ticket (ou atualiza, se já existir de uma tentativa anterior) o comentário `<!-- loop-sinal -->` com "loop: lançado às HH:MM", e só depois passa o ticket para `Em curso`. Assim o ticket tem sempre uma hora de referência, mesmo que o agente falhe antes de começar.
 
-### 4. Um agente por ticket
-Lança um agente por ticket, em paralelo, com `isolation: "worktree"` e o `model` do campo `modelo` do `.claude/projeto.md`, com este encargo (preenche o número e o SHA da base verificada):
+**Lotes (campo `lote` do `.claude/projeto.md`; #129).** Cada ticket escolhido pela ordem acima pode levar consigo até `lote − 1` tickets da **mesma área**, num só agente, num só branch e num só PR (o CodeRabbit no GitHub só revê 1 PR por hora, e um lote gasta um review só). Com `lote: 1`, não há lotes.
+- **Mesma área:** a mesma etiqueta `mod:` **e** a mesma pasta onde o código fica (por exemplo, `packages/ficheiros/src/extratos`), pelos caminhos que o ticket dá nas Decisões ou nos Critérios. Um ticket que não diga onde fica o código vai sozinho. Áreas sem relação não se misturam: o PR fica grande, o review piora e um problema num ticket trava os outros.
+- **Quais:** os seguintes pela mesma ordem que cumprem as regras acima. Um ticket cujas dependências por fechar estão todas no lote, antes dele, também entra (nunca à cabeça do lote); a ordem dentro do lote é a das dependências.
+- **Conta como um:** um lote é um agente para o `paralelo` e um PR para o `teto`.
+- O sinal `<!-- loop-sinal -->` e o `Em curso` fazem-se para **cada** ticket do lote, antes de lançar o agente.
+
+### 4. Um agente por ticket (ou por lote)
+Lança um agente por ticket ou por lote, em paralelo, com `isolation: "worktree"` e o `model` do campo `modelo` do `.claude/projeto.md`, com este encargo (preenche o número e o SHA da base verificada):
 
 > Fazes o ticket #NN do Bate Certo até ao PR, sozinho. Já estás numa worktree: não cries outra, não uses brainstorming nem finishing-a-development-branch — o ticket com a etiqueta `loop` é o desenho aprovado.
 > 1. **Ambiente e sinal:** `git fetch origin && git switch -c tipo/#NN-descricao <SHA da base verificada>`, depois `pnpm install --frozen-lockfile`. Atualiza o comentário `<!-- loop-sinal -->` do ticket ("loop: a trabalhar, último sinal às HH:MM", com `gh api -X PATCH` ao comentário) e faz push do branch a cada passo grande: é assim que as outras voltas sabem que continuas a trabalhar.
@@ -88,6 +94,16 @@ Lança um agente por ticket, em paralelo, com `isolation: "worktree"` e o `model
 >    - caminhos sensíveis tocados (`.github/`, `vitest.config.ts`, `eslint.config.mjs`, `lefthook.yml`, `.claude/`, `docs/adr/`) e porquê.
 > 6. **Se precisares de uma decisão** que o ticket, os ADRs e o modelo não dão, de um número válido nas listas de fictícios, ou se o ticket afinal não mudar nada no repositório: não inventes — comenta a pergunta no ticket, com o nome do teu branch remoto se já o publicaste (**não o apagues**: o trabalho fica para o dono decidir), põe a etiqueta `dono`, passa-o para `Backlog`, e para.
 > Nunca faças merge. Se um comando for recusado por um guarda, não procures outro caminho: para e diz porquê.
+
+**Encargo de um lote:** o mesmo, com esta parte a mais no início (preenche os números, pela ordem do lote):
+
+> Fazes os tickets #A, #B e #C do Bate Certo, por esta ordem, num só branch e num só PR (um lote, #129). O encargo abaixo vale para o lote, com estas diferenças:
+> - **Branch** `tipo/#A-#B-#C-descricao` (o tipo do primeiro ticket). O sinal `<!-- loop-sinal -->` atualiza-se em **cada** ticket do lote.
+> - **Um ticket de cada vez, um commit por ticket:** testes, código e origem do ticket feitos por inteiro, com o `verificar:` verde, e o commit `tipo(área): … (#NN)`, antes de começar o seguinte. Lê cada ticket antes de o começar (passo 2).
+> - **Tamanho:** depois do commit de cada ticket, se o diff do lote já passar de 800 linhas (acrescentadas mais retiradas, com os testes), fecha o lote aí: um PR maior é mal revisto. Os tickets que faltam saem sem `dono`: comenta neles «loop: fica para um lote seguinte (o lote já ia em N linhas)» e passa-os para `Pronto` (ou `Backlog`, se dependem de um ticket do lote, que ainda não fechou). Um ticket que diga nas Notas que é grande (por exemplo, «Tamanho: …») vai sozinho.
+> - **A verificação do passo 4** (cobertura, `/simplify`, `/code-review`, CLI do CodeRabbit) faz-se uma vez, no fim, sobre o diff do lote todo.
+> - **O PR:** o título resume o lote; a descrição tem «O que muda» com um ponto por ticket e um `Closes #NN` por ticket, um por linha. Cada ticket passa a `Em revisão`. O «Relatório para o dono» tem uma parte por ticket (o que faz, regras portadas, desvios, regras ⚠️) e, uma vez para o lote, os reviews e os caminhos sensíveis.
+> - **Se um ticket precisar de uma decisão** (passo 6): esse ticket **sai do lote**. Deita fora só as mudanças dele que ainda não têm commit, comenta a pergunta no ticket (e onde paraste), põe `dono` e passa-o para `Backlog`; não entra nos `Closes`. Os tickets do lote que dependem dele também saem: comenta neles porquê e passa-os para `Backlog`, porque a dependência continua por fechar. Os outros seguem. Se não sobrar nenhum, não há PR.
 
 ### 5. Fechar a volta
 Responde com uma tabela curta: tickets e PRs lidos, PRs tratados (o que se fez), tickets começados e **porquê esses**, tickets parados com `dono` (e a pergunta), PRs com `sem-review`, o estado do CI do `main`, e **a hora da próxima volta**. Escreve o mesmo no comentário `<!-- painel-loop -->` da issue `painel-do-loop`, com a hora, a sessão, o SHA verificado, os agentes a correr e os contadores. Com `/loop` sem intervalo:

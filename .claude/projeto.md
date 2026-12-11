@@ -6,6 +6,7 @@ Lida pelo painel do progresso e pelos loops. Uma linha por campo; muda-a o dono.
 - loop: `/loop /ticket-em-loop` numa sessão aberta na cópia `bate-certo-loop`; só tickets com a etiqueta `loop`; o merge é sempre do dono (`.claude/skills/ticket-em-loop/SKILL.md`)
 - teto: 6
 - paralelo: 1
+- lote: 3 (o máximo de tickets da mesma área que um agente faz num só PR, com um review do CodeRabbit para todos; com `lote: 1`, um ticket por PR; regras no passo 3 da skill `ticket-em-loop`)
 - modelo: opus
 - verificar: pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm verificar:dados-reais
 - project: 4
