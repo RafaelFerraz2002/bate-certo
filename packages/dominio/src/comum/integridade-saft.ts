@@ -400,6 +400,7 @@ function datasEPeriodos(lidos: Lidos): VerificacaoSaft {
     valores: {
       foraDoExercicio: lidos.foraDoExercicio.length,
       foraDoPeriodo: lidos.foraDoPeriodo.length,
+      lancamentosAVer: lidos.comDatasAVer,
     },
   };
 }

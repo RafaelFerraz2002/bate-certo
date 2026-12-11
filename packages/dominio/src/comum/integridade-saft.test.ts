@@ -438,7 +438,7 @@ describe('verificarSaft: 6, datas e períodos', () => {
     await soMuda(registos, 'datas-e-periodos', 'falhou');
     const v = await verificacao(registos, 'datas-e-periodos');
     expect(v.itens).toStrictEqual([`F1: data 05/01/${ANO + 1} fora do exercício`]);
-    expect(v.valores).toStrictEqual({ foraDoExercicio: 1, foraDoPeriodo: 0 });
+    expect(v.valores).toStrictEqual({ foraDoExercicio: 1, foraDoPeriodo: 0, lancamentosAVer: 1 });
     expect(v.detalhe).toBe('1 lançamento(s) a ver');
   });
 
@@ -448,7 +448,7 @@ describe('verificarSaft: 6, datas e períodos', () => {
     await soMuda(registos, 'datas-e-periodos', 'falhou');
     const v = await verificacao(registos, 'datas-e-periodos');
     expect(v.itens).toStrictEqual([`P1: período 4 com data 31/03/${ANO}`]);
-    expect(v.valores).toStrictEqual({ foraDoExercicio: 0, foraDoPeriodo: 1 });
+    expect(v.valores).toStrictEqual({ foraDoExercicio: 0, foraDoPeriodo: 1, lancamentosAVer: 1 });
   });
 
   it('R4: um lançamento fora do exercício e com o mês errado dá os dois itens, mas conta 1 lançamento', async () => {
@@ -460,7 +460,7 @@ describe('verificarSaft: 6, datas e períodos', () => {
       `X1: data 10/03/${ANO + 1} fora do exercício`,
       `X1: período 4 com data 10/03/${ANO + 1}`,
     ]);
-    expect(v.valores).toStrictEqual({ foraDoExercicio: 1, foraDoPeriodo: 1 });
+    expect(v.valores).toStrictEqual({ foraDoExercicio: 1, foraDoPeriodo: 1, lancamentosAVer: 1 });
     expect(v.detalhe).toBe('1 lançamento(s) a ver');
   });
 
