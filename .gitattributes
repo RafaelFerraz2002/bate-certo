@@ -1,3 +1,6 @@
 # Fim de linha LF em todos os sistemas: no checkout em Windows (CI e servidor), o Prettier e o
 # ESLint veriam CRLF e falhariam.
 * text=auto eol=lf
+
+# Os MT940 de referência comparam-se byte a byte e têm CRLF de propósito (#85): sem conversão.
+packages/ficheiros/src/mt940/referencia/*.txt -text
