@@ -13,6 +13,17 @@ export {
   type PeriodoAReconciliar,
 } from './conta-12.ts';
 export {
+  CUSTO_DO_PAR,
+  emparelharUmParaUm,
+  JANELA_DO_PAR,
+  type EmparelhamentoUmParaUm,
+  type JanelaDoPar,
+  type LinhaAEmparelhar,
+  type MovimentoAEmparelhar,
+  type ParUmParaUm,
+  type SemPar,
+} from './emparelhar-um-para-um.ts';
+export {
   paraMovimento,
   type CampoCorrigivel,
   type CorrecaoMovimento,
