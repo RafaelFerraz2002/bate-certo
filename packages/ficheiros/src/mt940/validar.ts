@@ -1,8 +1,9 @@
 // Portado da app Gabinete 1.10.30: app/parser.js (validateMT940). Mudanças: dinheiro em Cents, com a
 // soma exata (uma soma fora do limite dá um erro, em vez de um número errado); um montante mal formado
 // dá um erro próprio, em vez de NaN; as mensagens dizem o n.º da linha e não citam o conteúdo
-// (ADR-004); a regra fica igual, incluindo o sinal de RC e RD, o dia e o mês só por intervalo e as
-// linhas a mais do :86: depois do último movimento.
+// (ADR-004); RC (estorno de crédito) subtrai e RD (estorno de débito) soma, pela norma SWIFT (a app
+// fazia ao contrário: erro da app, decisão do dono no PR #148, 2026-12-12); a regra fica igual no resto,
+// incluindo o dia e o mês só por intervalo e as linhas a mais do :86: depois do último movimento.
 
 import { cents, formatar, lerValor, somar, type Cents } from '@bate-certo/dinheiro';
 
@@ -21,6 +22,8 @@ const SALDO = /^:(60F|62F):([CD])\d{6}EUR([\d,]+)$/;
 const MOVIMENTO = /^:61:\d{2}(\d{2})(\d{2})(?:\d{4})?(C|D|RC|RD)([\d,]+)N[A-Z0-9]{3}/;
 const MONTANTE = /^\d+,\d{2}$/;
 const OUTROS_CAMPOS = /^:(20|25|28C|64):/;
+/** Pela norma SWIFT: D e RC (o estorno de um crédito) tiram ao saldo; C e RD (o de um débito) somam. */
+const DEBITOS: ReadonlySet<string> = new Set(['D', 'RC']);
 
 function montante(texto: string | undefined): Cents | undefined {
   if (texto === undefined || !MONTANTE.test(texto)) return undefined;
@@ -57,7 +60,7 @@ function conferirMovimento(linha: string, n: number, leitura: Leitura): void {
   if (valor === undefined || valor <= 0) {
     leitura.erros.push(`Linha ${n}: o montante do movimento tem de ser maior do que zero.`);
   } else {
-    leitura.montantes.push(lado?.endsWith('D') ? cents(0 - valor) : valor);
+    leitura.montantes.push(DEBITOS.has(lado ?? '') ? cents(0 - valor) : valor);
   }
   if (!dataValida(mes, dia)) leitura.erros.push(`Linha ${n}: data inválida no :61:.`);
 }
@@ -137,8 +140,9 @@ function conferirSaldos({ erros, saldos, montantes }: Leitura): void {
 /**
  * ⚠️ Provisório (como a app): relê um MT940 escrito pelo Bate Certo e confirma a forma de cada campo,
  * o conjunto SWIFT, o comprimento das linhas, os `:61:` com montante maior do que zero e datas
- * válidas, e que o saldo inicial mais os `:61:` dá o saldo final (R4). Como a app, RC soma e RD
- * subtrai (no padrão SWIFT é ao contrário: o escritor nunca os usa).
+ * válidas, e que o saldo inicial mais os `:61:` dá o saldo final (R4). Pela norma SWIFT, RC (estorno
+ * de crédito) subtrai e RD (estorno de débito) soma; a app fazia ao contrário (decisão do dono no PR
+ * #148). O escritor nunca os usa.
  */
 export function validarMt940(texto: string): ValidacaoMt940 {
   const { fimDeLinha, fimDoExtrato } = MT940;

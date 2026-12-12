@@ -170,7 +170,7 @@ describe('escreverMt940: os campos', () => {
   it('o corte do :86: dá um aviso; sem corte, nenhum', () => {
     expect(escreverMt940(NORMAL).avisos).toEqual([]);
     expect(escreverMt940(DESCRITIVO_LONGO).avisos).toEqual([
-      'O descritivo do movimento 1 tem mais de 390 caracteres e foi cortado no MT940.',
+      'O descritivo do movimento 1 não cabe em 6 linhas de 65 caracteres e foi cortado no MT940.',
     ]);
   });
 });
@@ -237,6 +237,12 @@ describe('escreverMt940: o que se recusa', () => {
     );
   });
 
+  it('um MT940 que não passa a releitura (a conta fora do conjunto SWIFT)', () => {
+    expect(recusa({ ...NORMAL, metadados: { numeroConta: 'CONTA_1' } })).toBe(
+      'O MT940 gerado não passou a validação: linha 2: caracteres fora do conjunto SWIFT.',
+    );
+  });
+
   it('sem datas (sem período nem movimentos), ou a começar em 01/01/0001', () => {
     expect(
       recusa({ ...extrato(dia(2031, 1, 1), dia(2031, 1, 2), 0, []), periodo: undefined }),
@@ -245,12 +251,59 @@ describe('escreverMt940: o que se recusa', () => {
       'O extrato começa a 01/01/0001: não há dia anterior para o saldo inicial (:60F:).',
     );
   });
+});
 
-  it('como a app, um :86: cortado num sítio que parece outro campo não passa a validação', () => {
+describe('escreverMt940: as linhas de continuação do :86: (erro da app, decisão do dono no PR #148)', () => {
+  /** O :86: do único movimento, linha a linha (sem o prefixo `:86:`). */
+  const descritivoEscrito = (
+    descritivo: string,
+  ): { linhas: string[]; avisos: readonly string[] } => {
     const lido = extrato(dia(2031, 1, 1), dia(2031, 1, 31), 0, [
-      movimento(dia(2031, 1, 2), 'C', 100, `${'A'.repeat(65)}:61:3101020102C1,00NMSC`),
+      movimento(dia(2031, 1, 2), 'C', 100, descritivo),
     ]);
-    expect(recusa(lido)).toMatch(/^O MT940 gerado não passou a validação/);
+    const { texto, avisos } = escreverMt940(lido);
+    expect(validarMt940(texto)).toEqual({ ok: true, erros: [], movimentos: 1 });
+    const todas = texto.split('\r\n');
+    const inicio = todas.findIndex((l) => l.startsWith(':86:'));
+    // O fim é «:62F:», «:64:», «-» e a linha vazia depois do último CRLF.
+    return { linhas: [todas[inicio]?.slice(4) ?? '', ...todas.slice(inicio + 1, -4)], avisos };
+  };
+  const INICIO_PROIBIDO = /^(?:-|:\d{2}[A-Z]?:)/;
+
+  it.each(['-', ':20:', ':61:3101020102C1,00NMSC', ':62F:C310131EUR1,00', ':28C:'])(
+    'uma continuação nunca começa por «%s»: exporta e a releitura dá o mesmo descritivo',
+    (prefixo) => {
+      const descritivo = `${'A'.repeat(65)}${prefixo}FIM`;
+      const { linhas, avisos } = descritivoEscrito(descritivo);
+      expect(linhas.length).toBeGreaterThan(1);
+      for (const linha of linhas) expect(linha.length).toBeLessThanOrEqual(65);
+      for (const linha of linhas.slice(1)) expect(linha).not.toMatch(INICIO_PROIBIDO);
+      expect(linhas.join('')).toBe(descritivo);
+      expect(avisos).toEqual([]);
+    },
+  );
+
+  it('o corte recua para o último sítio seguro, mesmo com vários seguidos', () => {
+    const descritivo = `${'A'.repeat(62)}---:61:FIM`;
+    expect(descritivoEscrito(descritivo).linhas).toEqual(['A'.repeat(61), 'A---:61:FIM']);
+  });
+
+  it('uma linha inteira de «-» sem sítio seguro: a continuação leva um espaço à frente', () => {
+    const descritivo = `A${'-'.repeat(140)}`;
+    const { linhas } = descritivoEscrito(descritivo);
+    expect(linhas).toEqual(['A' + '-'.repeat(64), ` ${'-'.repeat(64)}`, ` ${'-'.repeat(12)}`]);
+    expect(linhas.join('').replace(/ /g, '')).toBe(descritivo);
+  });
+
+  it('se o recuo do corte deixa o descritivo sem caber em 6 × 65, corta-se e avisa', () => {
+    const descritivo = `${'A'.repeat(65)}-${'B'.repeat(324)}`;
+    expect(descritivo).toHaveLength(390);
+    const { linhas, avisos } = descritivoEscrito(descritivo);
+    expect(linhas).toHaveLength(6);
+    for (const linha of linhas.slice(1)) expect(linha).not.toMatch(INICIO_PROIBIDO);
+    expect(avisos).toEqual([
+      'O descritivo do movimento 1 não cabe em 6 linhas de 65 caracteres e foi cortado no MT940.',
+    ]);
   });
 });
 

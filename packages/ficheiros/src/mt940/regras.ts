@@ -8,7 +8,7 @@ import type { DataCivil } from '@bate-certo/dominio';
 /**
  * ⚠️ Provisório (como a app): a forma do MT940 que o Bate Certo escreve. Linhas com CRLF, sem os
  * blocos SWIFT `{1:}{2:}{4:}`, a acabar em `-`; moeda sempre `EUR`; `NONREF` como referência; o
- * descritivo (`:86:`) em pedaços de 65 caracteres, no máximo 6, e `MOVIMENTO` se ficar vazio.
+ * descritivo (`:86:`) em pedaços de até 65 caracteres, no máximo 6, e `MOVIMENTO` se ficar vazio.
  */
 export const MT940 = Object.freeze({
   fimDeLinha: '\r\n',

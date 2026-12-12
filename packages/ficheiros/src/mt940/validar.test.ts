@@ -49,13 +49,16 @@ describe('validarMt940', () => {
     ]);
   });
 
-  it('como a app, RC soma e RD subtrai ⚠️', () => {
+  it('pela norma SWIFT, RC (estorno de crédito) subtrai e RD (estorno de débito) soma (erro da app, decisão do dono no PR #148)', () => {
+    expect(
+      erros(mt940([':61:3103020302RC5,00NTRFNONREF//0001'], { final: 'C310331EUR5,00' })),
+    ).toEqual([]);
+    expect(
+      erros(mt940([':61:3103020302RD5,00NTRFNONREF//0001'], { final: 'C310331EUR15,00' })),
+    ).toEqual([]);
     expect(
       erros(mt940([':61:3103020302RC5,00NTRFNONREF//0001'], { final: 'C310331EUR15,00' })),
-    ).toEqual([]);
-    expect(
-      erros(mt940([':61:3103020302RD5,00NTRFNONREF//0001'], { final: 'C310331EUR5,00' })),
-    ).toEqual([]);
+    ).toEqual(['O saldo inicial mais os movimentos (5,00 €) não dá o saldo final (15,00 €).']);
   });
 
   it('uma linha a zero, ou com o montante mal formado, bloqueia', () => {

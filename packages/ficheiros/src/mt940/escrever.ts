@@ -5,7 +5,9 @@
 // o saldo calculado da verificação; o corte do :86: dá um aviso (a app cortava sem avisar); sem
 // new Date(): sem datas, dá erro; o ano do :20: e do nome tem sempre 4 algarismos (AAAAMMDD); o nome
 // não tem o nome do PDF para último recurso: sem IBAN nem conta, dá erro (o MT940 também não se
-// escreve), e sem período usa a data do último movimento, como o :20:.
+// escreve), e sem período usa a data do último movimento, como o :20:; nenhuma linha de continuação
+// do :86: começa por `-` nem por um campo (`:20:`, `:61:`, `:62F:`…): o corte recua (erro da app,
+// decisão do dono no PR #148, 2026-12-12).
 
 import type { Cents } from '@bate-certo/dinheiro';
 import {
@@ -114,11 +116,33 @@ function diaDoSaldoInicial(inicio: DataCivil): DataCivil {
   }
 }
 
-const PEDACOS_DO_DESCRITIVO = new RegExp(`.{1,${MT940.larguraDaLinha}}`, 'g');
+/** O que não pode abrir uma linha de continuação do :86:: o `-` do fim do extrato ou um campo. */
+const INICIO_PROIBIDO = /^(?:-|:\d{2}[A-Z]?:)/;
 
-/** O descritivo em pedaços de uma linha, todos (o :86: só leva os primeiros). */
-const pedacosDoDescritivo = (descritivo: string): string[] =>
-  (textoSwift(descritivo) || MT940.descritivoVazio).match(PEDACOS_DO_DESCRITIVO) ?? [];
+/**
+ * O descritivo em pedaços de uma linha, todos (o :86: só leva os primeiros). Corta-se a cada 65
+ * caracteres, como a app, menos quando o pedaço seguinte começaria por `-` ou por um campo (`:20:`,
+ * `:61:`, `:62F:`…): aí o corte recua até ao último sítio seguro, e a junção dos pedaços dá o mesmo
+ * texto. Se não houver nenhum na linha (uma linha inteira de `-`), o pedaço seguinte leva um espaço
+ * à frente (erro da app, decisão do dono no PR #148).
+ */
+function pedacosDoDescritivo(descritivo: string): string[] {
+  const { larguraDaLinha } = MT940;
+  const pedacos: string[] = [];
+  let resto = textoSwift(descritivo) || MT940.descritivoVazio;
+  while (resto.length > larguraDaLinha) {
+    let corte = larguraDaLinha;
+    while (corte > 1 && INICIO_PROIBIDO.test(resto.slice(corte))) corte--;
+    if (INICIO_PROIBIDO.test(resto.slice(corte))) {
+      pedacos.push(resto.slice(0, larguraDaLinha));
+      resto = ` ${resto.slice(larguraDaLinha)}`;
+    } else {
+      pedacos.push(resto.slice(0, corte));
+      resto = resto.slice(corte);
+    }
+  }
+  return [...pedacos, resto];
+}
 
 /** As linhas `:61:` e `:86:` de um movimento. */
 function linhasDoMovimento(m: MovimentoLido, i: number): string[] {
@@ -136,7 +160,7 @@ function avisosDeCorte(movimentos: readonly MovimentoLido[]): string[] {
   return movimentos.flatMap((m, i) =>
     pedacosDoDescritivo(m.descritivo).length > linhasDoDescritivo
       ? [
-          `O descritivo do movimento ${i + 1} tem mais de ${larguraDaLinha * linhasDoDescritivo} caracteres e foi cortado no MT940.`,
+          `O descritivo do movimento ${i + 1} não cabe em ${linhasDoDescritivo} linhas de ${larguraDaLinha} caracteres e foi cortado no MT940.`,
         ]
       : [],
   );
