@@ -210,6 +210,11 @@ describe('escreverMt940: o saldo inicial negativo dá um aviso (o Primavera lê-
     expect(texto).toMatch(/\r\n:60F:C301231EUR/);
   });
 
+  it('sem movimentos, o saldo inicial negativo também dá o aviso', () => {
+    const vazio = extrato(dia(2031, 1, 1), dia(2031, 1, 31), -300, []);
+    expect(escreverMt940(vazio).avisos).toEqual([AVISO_SALDO]);
+  });
+
   it('um saldo final negativo, com o inicial positivo, não dá o aviso', () => {
     const lido = comSaldoInicial(100, movimento(dia(2031, 1, 2), 'D', 500, 'COMPRA FICTICIA'));
     const { texto, avisos } = escreverMt940(lido);
