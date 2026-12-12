@@ -13,6 +13,25 @@ export {
   type PeriodoAReconciliar,
 } from './conta-12.ts';
 export {
+  CUSTO_DO_PAR,
+  emparelharUmParaUm,
+  JANELA_DO_PAR,
+  type EmparelhamentoUmParaUm,
+  type JanelaDoPar,
+  type LinhaAEmparelhar,
+  type MovimentoAEmparelhar,
+  type ParUmParaUm,
+  type SemPar,
+} from './emparelhar-um-para-um.ts';
+export {
+  emparelharVariosParaUm,
+  LIMITES_VARIOS_PARA_UM,
+  type ElementoDoGrupo,
+  type EmparelhamentoVariosParaUm,
+  type GrupoSugerido,
+  type LimitesVariosParaUm,
+} from './emparelhar-varios-para-um.ts';
+export {
   paraMovimento,
   type CampoCorrigivel,
   type CorrecaoMovimento,
@@ -41,6 +60,29 @@ export {
   type MovimentoJunto,
   type SequenciaContinua,
 } from './juntar-extratos.ts';
+export {
+  coberturaPorMes,
+  dividirPorMes,
+  TOLERANCIA_DA_COBERTURA,
+  type AvisoDivisao,
+  type CoberturaDoMes,
+  type DivisaoPorMes,
+  type ExtratoDoMes,
+  type ExtratoParaCobertura,
+  type ExtratoParaDividir,
+  type MotivoCancelamento,
+} from './por-mes.ts';
+export {
+  PALAVRAS_DOS_BANCOS,
+  PONTOS_DA_SUGESTAO,
+  sugerirConta,
+  type ContaParaSugerir,
+  type ExtratoSemConta,
+  type PontuacaoDaConta,
+  type RazaoDosPontos,
+  type SaldosNaReferencia,
+  type SugestaoDeConta,
+} from './sugerir-conta.ts';
 export {
   aplicarCorrecoes,
   desfazerMarcacao,
