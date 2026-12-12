@@ -7,8 +7,11 @@
 // Decisões do dono (2026-12-12, #81) na passagem de cada linha reconciliada a `MovimentoLido`, que
 // exige um valor maior do que zero (ganha o modelo; a app deixava passar o zero):
 // - 1A: uma linha com o valor 0 (fica `rever` na reconciliação) leva o montante lido, se for maior
-//   do que 0, e o lado lido (sem ele, o da reconciliação, como a app); sem montante lido, larga-se,
-//   com um aviso. O saldo não muda com essa linha, por isso a cadeia (R4) continua certa.
+//   do que 0, e o lado lido (sem ele, o da reconciliação, como a app), em `rever`, com o saldo
+//   reconciliado (que não muda): a cadeia (R4) parte-se de propósito nessa linha, e a verificação
+//   (#84) mostra-a como erro, para uma pessoa a corrigir. Sem montante lido, larga-se, com um aviso;
+//   como o saldo não muda com ela, a cadeia continua certa. A qualidade é a da reconciliação, como
+//   na app, que contava a linha a 0 (já `rever`).
 // - 2A: a `confianca` de cada movimento é a mais baixa das duas confianças lidas, a do montante e a
 //   do saldo (0 se faltar uma delas); a app não tinha uma confiança por linha.
 //

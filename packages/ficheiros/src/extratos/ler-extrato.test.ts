@@ -351,6 +351,24 @@ describe('movimentosLidos: de cada linha reconciliada ao movimento lido', () => 
     expect(avisos).toEqual([]);
   });
 
+  it('1A: a linha que fica parte a cadeia de saldos, e a verificação mostra-a como erro', () => {
+    const r = reconciliado(
+      { montante: valorLido(2500, 1), lado: 'D', saldo: valorLido(10_000, 1) },
+      0,
+      'rever',
+    );
+    const { movimentos } = movimentosLidos([r], [datas]);
+    const verificacao = verificarExtrato({
+      metadados: {},
+      saldoInicial: { valor: c(10_000), origem: 'lido' },
+      saldoFinal: { valor: c(10_000), origem: 'lido' },
+      movimentos,
+      avisos: [],
+    });
+    expect(verificacao.linhasComErro.map((l) => l.movimento)).toEqual([0]);
+    expect(verificacao.estado).toBe('nao_confere');
+  });
+
   it('1A: com o valor 0 e sem lado lido, fica o lado da reconciliação', () => {
     const r = reconciliado(
       { montante: valorLido(2500, 1), lado: null, saldo: valorLido(10_000, 1) },
