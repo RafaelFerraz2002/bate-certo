@@ -11,3 +11,5 @@ allowBuilds:
   lefthook: true
   # Binário nativo do esbuild, que o drizzle-kit usa para ler o drizzle.config.ts e o esquema.
   esbuild: true
+  # Telemetria do swagger-ui-dist (que vem com o @nestjs/swagger, #163): não corre.
+  '@scarf/scarf': false
