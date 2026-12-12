@@ -47,7 +47,7 @@ const R = LEITURA_MOVIMENTOS.rotulos;
 const S = SALDOS_DO_EXTRATO;
 
 /** A soma exata, ou `undefined` se sair dos inteiros exatos. */
-export function somaExata(valores: readonly Cents[]): Cents | undefined {
+function somaExata(valores: readonly Cents[]): Cents | undefined {
   try {
     return somar(valores);
   } catch {
@@ -90,9 +90,8 @@ function saldoFinalPelosTotais(
   opcoes: OpcoesMontante,
 ): Cents | undefined {
   const { debito, credito } = totais;
-  return opcoes.modo === 'contaCorrente'
-    ? somaExata([inicial, debito, simetrico(credito)])
-    : somaExata([inicial, simetrico(debito), credito]);
+  const [sobe, desce] = opcoes.modo === 'contaCorrente' ? [debito, credito] : [credito, debito];
+  return somaExata([inicial, sobe, simetrico(desce)]);
 }
 
 /**
@@ -131,7 +130,7 @@ function escolherSaldoInicial(
   movimentos: LinhasDoExtrato['movimentos'],
 ): SaldoInicial | undefined {
   if (lido !== undefined) return { valor: lido, origem: 'lido' };
-  const deduzido = movimentos.length > 0 ? saldoInicialDeduzido(movimentos) : undefined;
+  const deduzido = saldoInicialDeduzido(movimentos);
   return deduzido === undefined ? undefined : { valor: deduzido, origem: 'deduzido' };
 }
 

@@ -91,7 +91,7 @@ export const RECONCILIACAO_LEITURA = Object.freeze({
 export interface MovimentoReconciliado {
   /** O movimento como se leu. */
   readonly lido: MovimentoBruto;
-  /** O montante pela diferença entre os saldos, sem sinal (zero numa linha que fica `rever`). */
+  /** O montante pela diferença entre os saldos, sem sinal. Pode ser zero: a linha fica `rever`. */
   readonly valor: Cents;
   /** Pelos saldos: `C` se o saldo sobe (ou fica igual), `D` se desce. */
   readonly lado: LadoMovimento;
@@ -157,7 +157,11 @@ export function parecido(a: Cents, b: Cents): boolean {
   return [...maior].some((_, i) => maior.slice(0, i) + maior.slice(i + 1) === menor);
 }
 
-/** `a + b`, ou `undefined` se sair dos inteiros exatos. */
+/**
+ * O resultado de uma soma ou diferença de dois valores em cêntimos, ou `undefined` se tiver saído dos
+ * inteiros exatos. Basta o `isSafeInteger`: um resultado verdadeiro fora deles arredonda para fora
+ * deles. Não usa o `somar` (em `bigint`, como o `somaExata` de `saldos.ts`) porque corre centenas de vezes por linha.
+ */
 function exato(valor: number): Cents | undefined {
   return Number.isSafeInteger(valor) ? cents(valor) : undefined;
 }
@@ -168,25 +172,32 @@ const sinais = (lado: LadoMovimento | null): readonly (-1 | 1)[] => {
   return lado === 'C' ? [1] : [-1, 1];
 };
 
-/** Um caminho no feixe: o saldo a que chegou, os pontos e os saldos de cada passo. */
+/** Um caminho no feixe: o saldo a que chegou, os pontos e o caminho de onde veio. */
 interface Caminho {
   readonly saldo: Cents;
   readonly pontos: number;
-  readonly saldos: readonly Cents[];
+  readonly anterior?: Caminho;
+}
+
+/** Os saldos de cada passo de um caminho, do primeiro movimento ao último. */
+function saldosDe(caminho: Caminho | undefined): Cents[] {
+  const saldos: Cents[] = [];
+  for (let c = caminho; c?.anterior; c = c.anterior) saldos.push(c.saldo);
+  return saldos.reverse();
 }
 
 /** O fator de confiança de uma leitura: w(confiança) × (1 − q + q × qualidade do OCR). */
-function fator({ confianca, qualidade }: ValorLido, pesos: PesosReconciliacao): number {
+function fator({ confianca, qualidade }: ValorLido, pesoDaQualidade: number): number {
   // Como na app: uma confiança que não é um número conta como 0, e uma qualidade em falta como 1.
   const w = 0.5 + 0.5 * Math.min(1, confianca || 0);
   const q = Number.isFinite(qualidade) ? qualidade : 1;
-  return w * (1 - pesos.qualidade + pesos.qualidade * q);
+  return w * (1 - pesoDaQualidade + pesoDaQualidade * q);
 }
 
 /**
  * ⚠️ Os saldos candidatos depois de um movimento, pela ordem da app: o saldo lido; cada saldo do
  * feixe mais ou menos o montante lido; o saldo lido do movimento seguinte menos ou mais o montante
- * dele; sem nenhum, os saldos do feixe.
+ * dele. Sem repetidos e sem os que saem dos inteiros exatos.
  */
 function candidatos(
   m: MovimentoBruto,
@@ -204,21 +215,27 @@ function candidatos(
     const { saldo, montante: depois } = seguinte;
     lista.push(...sinais(seguinte.lado).map((s) => exato(saldo.valor - s * depois.valor)));
   }
-  const unicos = [...new Set(lista.filter((c) => c !== undefined))];
-  return unicos.length > 0 ? unicos : [...new Set(feixe.map((c) => c.saldo))];
+  return [...new Set(lista.filter((c) => c !== undefined))];
+}
+
+/** Se a leitura bate com o valor e se está perto (bate, é parecida ou não se leu). */
+function comparar(lido: ValorLido | null, valor: Cents): { bate: boolean; perto: boolean } {
+  if (!lido) return { bate: false, perto: true };
+  const bate = lido.valor === valor;
+  return { bate, perto: bate || parecido(lido.valor, valor) };
 }
 
 /** Os pontos de uma leitura (saldo ou montante): bate, com o fator de confiança, ou é parecida. */
 function pontosDaLeitura(
   lido: ValorLido | null,
   valor: Cents,
-  peso: number,
-  pesoParecido: number,
+  tipo: 'saldo' | 'montante',
   pesos: PesosReconciliacao,
 ): number {
   if (!lido) return 0;
-  if (valor === lido.valor) return peso * fator(lido, pesos);
-  return parecido(valor, lido.valor) ? pesoParecido : 0;
+  const { bate, perto } = comparar(lido, valor);
+  if (bate) return pesos[tipo] * fator(lido, pesos.qualidade);
+  return perto ? pesos[`${tipo}Parecido`] : 0;
 }
 
 /** ⚠️ Os pontos de um passo do caminho, de `antes` para `saldo`, com o montante `montante`. */
@@ -229,12 +246,15 @@ function pontosDoPasso(
   pesos: PesosReconciliacao,
 ): number {
   const { antes, saldo, montante } = passo;
-  const sentido = m.lado === 'D' ? -1 : 1;
-  const contrario = m.lado !== null && montante !== 0 && Math.sign(saldo - antes) !== sentido;
+  const contrario =
+    m.montante !== null &&
+    m.lado !== null &&
+    montante !== 0 &&
+    Math.sign(saldo - antes) !== (m.lado === 'D' ? -1 : 1);
   return (
-    pontosDaLeitura(m.saldo, saldo, pesos.saldo, pesos.saldoParecido, pesos) +
-    pontosDaLeitura(m.montante, montante, pesos.montante, pesos.montanteParecido, pesos) +
-    (m.montante && contrario ? pesos.sentidoContrario : 0) +
+    pontosDaLeitura(m.saldo, saldo, 'saldo', pesos) +
+    pontosDaLeitura(m.montante, montante, 'montante', pesos) +
+    (contrario ? pesos.sentidoContrario : 0) +
     (montante === 0 ? pesos.montanteZero : 0) +
     (pontoDeControlo === saldo ? pesos.pontoDeControlo : 0)
   );
@@ -251,9 +271,9 @@ function avancar(
   pontoDeControlo: Cents | undefined,
   pesos: PesosReconciliacao,
 ): Caminho[] {
-  const seguintes: { saldo: Cents; pontos: number; anterior: Caminho }[] = [];
+  const seguintes: Caminho[] = [];
   for (const saldo of lista) {
-    let melhor: (typeof seguintes)[number] | undefined;
+    let melhor: Caminho | undefined;
     for (const anterior of feixe) {
       const montante = exato(Math.abs(saldo - anterior.saldo));
       if (montante === undefined) continue;
@@ -263,14 +283,7 @@ function avancar(
     }
     if (melhor) seguintes.push(melhor);
   }
-  return seguintes
-    .toSorted((a, b) => b.pontos - a.pontos)
-    .slice(0, pesos.larguraDoFeixe)
-    .map(({ saldo, pontos, anterior }) => ({
-      saldo,
-      pontos,
-      saldos: [...anterior.saldos, saldo],
-    }));
+  return seguintes.toSorted((a, b) => b.pontos - a.pontos).slice(0, pesos.larguraDoFeixe);
 }
 
 /**
@@ -283,44 +296,31 @@ function escolherCaminho(
   final: Cents | undefined,
   pontosDeControlo: ReadonlyMap<number, Cents>,
   pesos: PesosReconciliacao,
-): readonly Cents[] {
-  let feixe: Caminho[] = [{ saldo: inicial, pontos: 0, saldos: [] }];
+): Cents[] {
+  let feixe: Caminho[] = [{ saldo: inicial, pontos: 0 }];
   for (const [i, m] of movimentos.entries()) {
     const ponto = pontosDeControlo.get(i);
     const proximo = avancar(m, feixe, candidatos(m, movimentos[i + 1], feixe), ponto, pesos);
-    // Os candidatos longe demais de todos os caminhos não contam; fica-se no mesmo saldo.
-    feixe =
-      proximo.length > 0
-        ? proximo
-        : avancar(
-            m,
-            feixe,
-            feixe.map((c) => c.saldo),
-            ponto,
-            pesos,
-          );
+    // Sem candidatos, ou todos longe demais dos caminhos (fora dos inteiros exatos), como na app,
+    // os candidatos são os saldos do feixe: fica-se no mesmo saldo.
+    const mesmoSaldo = feixe.map((c) => c.saldo);
+    feixe = proximo.length > 0 ? proximo : avancar(m, feixe, mesmoSaldo, ponto, pesos);
   }
-  const comFinal = feixe.map((c) =>
-    c.saldo === final ? { ...c, pontos: c.pontos + pesos.saldoFinal } : c,
-  );
-  return comFinal.toSorted((a, b) => b.pontos - a.pontos)[0]?.saldos ?? [];
-}
-
-/** Se a leitura bate com o valor e se está perto (bate, é parecida ou não se leu). */
-function comparar(lido: ValorLido | null, valor: Cents): { bate: boolean; perto: boolean } {
-  if (!lido) return { bate: false, perto: true };
-  const bate = lido.valor === valor;
-  return { bate, perto: bate || parecido(lido.valor, valor) };
+  const pontosNoFim = (c: Caminho): number =>
+    c.saldo === final ? c.pontos + pesos.saldoFinal : c.pontos;
+  // O primeiro com mais pontos (como a ordenação estável da app).
+  const melhor = feixe.reduce((a, b) => (pontosNoFim(b) > pontosNoFim(a) ? b : a));
+  return saldosDe(melhor);
 }
 
 /**
- * ⚠️ O estado de uma linha: `ok` se o saldo e o montante lidos batem; `auto` se um bate e o outro
- * falta, é igual ou é parecido; `rever` no resto, e sempre com o montante zero.
+ * ⚠️ O estado de uma linha: `rever` com o montante zero; `ok` se o saldo e o montante lidos batem;
+ * `auto` se um bate e o outro falta, é igual ou é parecido; `rever` no resto.
  */
 function estadoDe(m: MovimentoBruto, saldo: Cents, valor: Cents): EstadoLeitura {
+  if (valor === 0) return 'rever';
   const s = comparar(m.saldo, saldo);
   const v = comparar(m.montante, valor);
-  if (valor === 0) return 'rever';
   if (s.bate && v.bate) return 'ok';
   return (s.bate || v.bate) && s.perto && v.perto ? 'auto' : 'rever';
 }
@@ -333,6 +333,7 @@ function reconciliarMovimentos(
 ): MovimentoReconciliado[] {
   let antes = inicial;
   return movimentos.map((lido, i) => {
+    // O caminho tem um saldo por movimento: o `?? antes` é só para o tipo.
     const saldo = caminho[i] ?? antes;
     // O caminho só tem passos com a diferença dentro dos inteiros exatos.
     const valor = cents(Math.abs(saldo - antes));
@@ -371,14 +372,14 @@ function avisoDaSugestao({ lido, calculado, aparicoes: vezes }: SugestaoSaldoFin
  * tiver saldo final. O saldo final do extrato nunca muda.
  */
 function sugerirSaldoFinal(
-  entrada: EntradaReconciliacao,
+  paginas: readonly PaginaLida[],
   movimentos: readonly MovimentoReconciliado[],
   calculado: Cents,
   saldoFinal: SaldoFinal | undefined,
   opcoes: OpcoesMontante,
 ): SugestaoSaldoFinal | undefined {
   if (movimentos.length === 0 || calculado === saldoFinal?.valor) return undefined;
-  const vezes = aparicoes(entrada.paginas, calculado, opcoes);
+  const vezes = aparicoes(paginas, calculado, opcoes);
   const cadeiaCerta = movimentos.every((m) => m.estado !== 'rever');
   const chega =
     vezes >= L.aparicoesSempre ||
@@ -394,7 +395,8 @@ function comPerdas({ paginas, linhas }: EntradaReconciliacao): boolean {
     return true;
   }
   const texto = paginas.map((p) => p.linhas.map((l) => l.texto).join('\n')).join('\n');
-  return L.iban.test(normalizarTexto(texto)) && !lerMetadadosExtrato(texto).metadados.iban;
+  const normalizado = normalizarTexto(texto);
+  return L.iban.test(normalizado) && !lerMetadadosExtrato(normalizado).metadados.iban;
 }
 
 /** ⚠️ 0,7 × as linhas `ok` / as linhas + 0,3 se o saldo final calculado for o do extrato. */
@@ -434,13 +436,14 @@ export function reconciliarLeitura(
 ): LeituraReconciliada {
   const { movimentos: lidos } = entrada.linhas;
   const { pontosDeControlo, avisos, ...doExtrato } = saldosDoExtrato(entrada.linhas, opcoes);
+  // O `doExtrato` só tem o saldo inicial e o final, cada um se existir.
   const { saldoInicial, saldoFinal } = doExtrato;
   const inicial = saldoInicial?.valor ?? cents(0);
   const pesos = opcoes.pesos ?? PESOS_RECONCILIACAO;
   const caminho = escolherCaminho(lidos, inicial, saldoFinal?.valor, pontosDeControlo, pesos);
   const movimentos = reconciliarMovimentos(lidos, inicial, caminho);
   const calculado = movimentos.at(-1)?.saldo ?? inicial;
-  const sugestao = sugerirSaldoFinal(entrada, movimentos, calculado, saldoFinal, opcoes);
+  const sugestao = sugerirSaldoFinal(entrada.paginas, movimentos, calculado, saldoFinal, opcoes);
   return {
     movimentos,
     ...doExtrato,

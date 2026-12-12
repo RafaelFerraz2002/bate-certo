@@ -482,6 +482,13 @@ describe('reconciliarLeitura: texto com perdas e qualidade', () => {
     expect(reconciliar(linhas, [comIban]).textoComPerdas).toBe(false);
   });
 
+  it('páginas vazias não mudam nada', () => {
+    const linhas = linhasCom([lido(3000, 'D', 7000)], 10_000, 7000);
+    const semPaginas = reconciliar(linhas);
+    expect(reconciliar(linhas, [pagina([]), pagina([])])).toEqual(semPaginas);
+    expect(semPaginas.textoComPerdas).toBe(false);
+  });
+
   it('qualidade: 0,7 × linhas ok / linhas + 0,3 se o saldo final calculado for o lido', () => {
     const movimentos = [lido(3000, 'D', 7000), lido(3800, 'D', 4000)];
     expect(reconciliar(linhasCom(movimentos, 10_000, 4000)).qualidade).toBeCloseTo(0.65, 10);
