@@ -36,11 +36,19 @@ export interface EmparelhamentoDoPeriodo<M, L> {
  * ⚠️ Provisório (os textos da app): a situação de um pendente, não a sua causa (R11).
  * - `movimentado-no-banco`: a linha tem par no banco, mas depois da data de referência;
  * - `lancado-na-contabilidade`: o movimento tem par na contabilidade, mas depois da referência;
- * - `regularizado-no-periodo`: a linha é de antes do início e o banco movimentou-a no período.
+ * - `regularizado-no-periodo`: a linha é de antes do início e o banco movimentou-a no período;
+ * - `provavel-pendente-anterior` e `provavel-regularizacao-anterior`: o que explica a diferença de
+ *   abertura (`explicarDiferencaDeAbertura`), para uma pessoa confirmar (R2).
  */
 export interface NotaDoPendente {
-  readonly tipo: 'movimentado-no-banco' | 'lancado-na-contabilidade' | 'regularizado-no-periodo';
-  readonly data: DataCivil;
+  readonly tipo:
+    | 'movimentado-no-banco'
+    | 'lancado-na-contabilidade'
+    | 'regularizado-no-periodo'
+    | 'provavel-pendente-anterior'
+    | 'provavel-regularizacao-anterior';
+  /** A data a que o texto se refere; o provável pendente anterior não tem. */
+  readonly data?: DataCivil;
   readonly texto: string;
 }
 
@@ -48,6 +56,8 @@ export interface NotaDoPendente {
 export interface PendenteDaContabilidade<L> {
   readonly linha: L;
   readonly nota?: NotaDoPendente;
+  /** R2: encontrado pela diferença de abertura, para uma pessoa confirmar. */
+  readonly provavel?: true;
 }
 
 /** Banco sem contabilidade: um movimento até à data de referência ainda por lançar. */
@@ -57,15 +67,24 @@ export interface PendenteDoBanco<M> {
 }
 
 /** Um pendente do período anterior que o banco já regularizou no período. */
-export interface PendenteAnterior<L> {
+export interface AnteriorDaContabilidade<L> {
   readonly linha: L;
   readonly nota: NotaDoPendente;
 }
 
+/** R2: um movimento do período que provavelmente regulariza um pendente anterior ao início. */
+export interface AnteriorDoBanco<M> {
+  readonly movimento: M;
+  readonly nota: NotaDoPendente;
+  readonly provavel: true;
+}
+
+export type PendenteAnterior<M, L> = AnteriorDaContabilidade<L> | AnteriorDoBanco<M>;
+
 export interface Pendentes<M, L> {
   readonly contabilidade: readonly PendenteDaContabilidade<L>[];
   readonly banco: readonly PendenteDoBanco<M>[];
-  readonly anteriores: readonly PendenteAnterior<L>[];
+  readonly anteriores: readonly PendenteAnterior<M, L>[];
 }
 
 export interface SaldosDoMapa {
@@ -146,7 +165,7 @@ function daContabilidade<M extends ElementoPendente, L extends ElementoPendente>
   { inicio, referencia }: PeriodoAReconciliar,
 ): Pick<Pendentes<M, L>, 'contabilidade' | 'anteriores'> {
   const contabilidade: PendenteDaContabilidade<L>[] = [];
-  const anteriores: PendenteAnterior<L>[] = [];
+  const anteriores: AnteriorDaContabilidade<L>[] = [];
   for (const linha of linhas) {
     if (depoisDe(linha.data, referencia)) continue;
     const par = parDaLinha.get(linha);

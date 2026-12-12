@@ -13,6 +13,13 @@ export {
   type PeriodoAReconciliar,
 } from './conta-12.ts';
 export {
+  diferencaDeAbertura,
+  explicarDiferencaDeAbertura,
+  LIMITES_DIFERENCA_DE_ABERTURA,
+  type DadosDaAbertura,
+  type ExplicacaoDaAbertura,
+} from './diferenca-de-abertura.ts';
+export {
   CUSTO_DO_PAR,
   emparelharUmParaUm,
   JANELA_DO_PAR,
@@ -63,6 +70,8 @@ export {
 export {
   classificarPendentes,
   mapaDeReconciliacao,
+  type AnteriorDaContabilidade,
+  type AnteriorDoBanco,
   type ElementoPendente,
   type EmparelhamentoAceite,
   type EmparelhamentoDoPeriodo,
