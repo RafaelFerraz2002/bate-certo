@@ -45,6 +45,18 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
     expect(grupo?.movimentos).toStrictEqual([x, y]);
   });
 
+  it('R6: o mesmo objeto repetido não se soma a si próprio; dois objetos iguais sim', () => {
+    const x = mov(dia(10), 400);
+    const linha = lin(dia(10), 800);
+    expect(emparelharVariosParaUm({ movimentos: [x, x], linhas: [linha] }).sugeridos).toHaveLength(
+      0,
+    );
+    const outro = mov(dia(10), 400);
+    expect(
+      emparelharVariosParaUm({ movimentos: [x, outro], linhas: [linha] }).sugeridos,
+    ).toHaveLength(1);
+  });
+
   it('R6: um movimento = várias linhas (1:n)', () => {
     const movimento = mov(dia(10), 1500);
     const linhas = [lin(dia(10), 1000), lin(dia(11), 500)];
