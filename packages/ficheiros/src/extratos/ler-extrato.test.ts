@@ -198,14 +198,17 @@ describe('lerExtratoDePaginas: com ruído de OCR (semente fixa)', () => {
   });
 });
 
+/** Uma palavra feita à mão, numa linha de 30 de altura. */
+const palavra = (texto: string, x: number, y: number): ItemDeTexto => ({
+  texto,
+  x,
+  y,
+  altura: 30,
+  largura: texto.length * 14,
+});
+
 describe('lerExtratoDePaginas: sem movimentos', () => {
-  const linha = (texto: string, y: number): ItemDeTexto => ({
-    texto,
-    x: 80,
-    y,
-    altura: 30,
-    largura: texto.length * 14,
-  });
+  const linha = (texto: string, y: number): ItemDeTexto => palavra(texto, 80, y);
 
   it.each<[string, PaginaLida[]]>([
     ['sem páginas', []],
@@ -247,6 +250,64 @@ describe('lerExtratoDePaginas: sem movimentos', () => {
         'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
       ),
     );
+  });
+});
+
+describe('lerExtratoDePaginas: a coluna de saldo', () => {
+  const ERRO = new ErroExtratoSemMovimentos(
+    'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
+  );
+
+  it('com os saldos legíveis e os montantes duvidosos, lê-se pelos saldos, como a app', () => {
+    // Os montantes com «/» em vez da vírgula (confiança 0,6) não fazem margem: só a coluna do saldo
+    // fica, debaixo do título «Saldo», e a reconciliação tira os movimentos dos saldos.
+    const { extrato: ficticio, paginas } = gerar({
+      layout: 'coluna-com-sinal',
+      extrato: { movimentos: 8 },
+    });
+    const duvidosas = paginas.map((p) => {
+      const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
+      return {
+        ...p,
+        palavras: p.palavras.map((w) =>
+          w.caixa.x1 !== direita && /^-?[\d.]+,\d\d$/.test(w.texto)
+            ? { ...w, texto: w.texto.replace(',', '/') }
+            : w,
+        ),
+      };
+    });
+    const extrato = lerExtratoDePaginas(paginasLidas(duvidosas));
+    // Lê pelo menos 7 dos 8 movimentos, pela ordem e com o valor e o saldo do extrato fictício.
+    const lidos = extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido]);
+    const doFicticio = ficticio.movimentos.map((m) => [m.valor, m.saldo]);
+    expect(lidos.length).toBeGreaterThanOrEqual(doFicticio.length - 1);
+    expect(lidos).toEqual(doFicticio.slice(-lidos.length));
+  });
+
+  it('com Débito e Crédito, mas sem Saldo, lê-se como a app (decisão do dono, #81)', () => {
+    // O layout com Débito e Crédito, sem a coluna mais à direita (o «Saldo» e os saldos): a coluna
+    // do crédito passa por saldo e não há erro (a validar num ticket à parte).
+    const { paginas } = gerar({ layout: 'debito-credito', extrato: { movimentos: 12 } });
+    const semSaldo = paginas.map((p) => {
+      const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
+      return { ...p, palavras: p.palavras.filter((w) => w.caixa.x1 !== direita) };
+    });
+    expect(lerExtratoDePaginas(paginasLidas(semSaldo)).movimentos.length).toBeGreaterThan(0);
+  });
+
+  it('todas as linhas largadas por não terem montante (o saldo não muda): dá erro', () => {
+    const linhas = agruparEmLinhas([
+      palavra('Data', 80, 130),
+      palavra('Descritivo', 300, 130),
+      palavra('Saldo', 1480, 130),
+      palavra('02-03-2026', 80, 170),
+      palavra('Compra', 300, 170),
+      palavra('100,00', 1500, 170),
+      palavra('05-03-2026', 80, 210),
+      palavra('Renda', 300, 210),
+      palavra('100,00', 1500, 210),
+    ]);
+    expect(() => lerExtratoDePaginas([{ largura: 1656, numero: 1, linhas }])).toThrow(ERRO);
   });
 });
 

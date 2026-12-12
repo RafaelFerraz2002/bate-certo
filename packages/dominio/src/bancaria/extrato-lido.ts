@@ -43,7 +43,11 @@ export interface MovimentoLido {
   readonly valor: Cents;
   readonly lado: LadoMovimento;
   readonly descritivo: string;
-  /** O saldo da conta que o extrato mostra depois deste movimento, quando o mostra. */
+  /**
+   * O saldo da conta depois deste movimento, como o leitor o deixou: o que o extrato mostra ou, num
+   * PDF, o que a reconciliação escolheu (o lido ou o corrigido pelas contas, como na app; decisão do
+   * dono, 2026-12-12, #81). É o que a verificação (R4) confere linha a linha.
+   */
   readonly saldoLido?: Cents;
   /** A confiança do leitor nesta linha, de 0 (nenhuma) a 1 (total). */
   readonly confianca: number;
