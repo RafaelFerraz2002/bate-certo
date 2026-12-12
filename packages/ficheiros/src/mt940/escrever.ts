@@ -1,16 +1,15 @@
 // Portado da app Gabinete 1.10.30: app/parser.js (txCode, toMT940) e app/template.html (mt940Of,
-// outName, uniqueNames). Mudanças: funções puras, fora da interface; dinheiro em Cents; escreve só um
-// extrato que se pode exportar (a verificação do #84, que a app fazia na interface antes de cada
-// mt940Of), por isso sem saldo inicial recusa (decisão do dono, #84; a app escrevia zero); o :62F: é
-// o saldo calculado da verificação; o corte do :86: dá um aviso (a app cortava sem avisar); sem
-// new Date(): sem datas, dá erro; o ano do :20: e do nome tem sempre 4 algarismos (AAAAMMDD); o nome
-// não tem o nome do PDF para último recurso: sem IBAN nem conta, dá erro (o MT940 também não se
-// escreve), e sem período usa a data do último movimento, como o :20:; o :86: tem uma só linha, com
-// os primeiros 65 caracteres do descritivo, e o resto dá o aviso de corte (a app escrevia até 6
-// linhas de 65 e o Primavera só guarda uma, a 2.ª, e perde o início: erro da app, decisão do dono no
-// #156, 2026-12-12); o saldo inicial negativo sai como a app (`:60F:D…`, norma SWIFT), mas dá um
-// aviso, porque o Primavera o lê como positivo e a coluna Saldo fica errada (decisão do dono no #157,
-// 2026-12-12).
+// outName, uniqueNames). Mudanças: funções puras, fora da interface; dinheiro em Cents; escreve só
+// um extrato que se pode exportar (a verificação do #84, que a app fazia na interface antes de cada
+// mt940Of), por isso sem saldo inicial recusa (decisão do dono, #84; a app escrevia zero); o :62F:
+// é o saldo calculado da verificação; sem new Date(): sem datas, dá erro; o ano do :20: e do nome
+// tem sempre 4 algarismos (AAAAMMDD); o nome não tem o nome do PDF para último recurso: sem IBAN
+// nem conta, dá erro (o MT940 também não se escreve), e sem período usa a data do último movimento,
+// como o :20:; o :86: tem uma só linha, com os primeiros 65 caracteres do descritivo, e o corte dá
+// um aviso (a app cortava sem avisar e escrevia até 6 linhas de 65 e o Primavera só guarda uma, a
+// 2.ª, e perde o início: erro da app, decisão do dono no #156, 2026-12-12); o saldo inicial
+// negativo sai como a app (`:60F:D…`, norma SWIFT), mas dá um aviso, porque o Primavera o lê como
+// positivo e a coluna Saldo fica errada (decisão do dono no #157, 2026-12-12).
 
 import type { Cents } from '@bate-certo/dinheiro';
 import {
@@ -119,16 +118,22 @@ function diaDoSaldoInicial(inicio: DataCivil): DataCivil {
   }
 }
 
-/** O descritivo no conjunto SWIFT, inteiro (`MOVIMENTO` se ficar vazio); o :86: só leva o início. */
-const descritivoSwift = (descritivo: string): string =>
-  textoSwift(descritivo) || MT940.descritivoVazio;
+/** O texto do :86: (`MT940`, em `regras.ts`) e se o descritivo ficou cortado. */
+function descritivoDoMt940(descritivo: string): {
+  readonly linha: string;
+  readonly cortado: boolean;
+} {
+  const { larguraDaLinha, descritivoVazio } = MT940;
+  const swift = textoSwift(descritivo) || descritivoVazio;
+  return { linha: swift.slice(0, larguraDaLinha), cortado: swift.length > larguraDaLinha };
+}
 
-/** As linhas `:61:` e `:86:` de um movimento: o :86: numa só linha, com os primeiros 65 caracteres. */
+/** As linhas `:61:` e `:86:` de um movimento. */
 function linhasDoMovimento(m: MovimentoLido, i: number): string[] {
   const numero = String(i + 1).padStart(4, '0');
   return [
     `:61:${aammdd(m.dataValor)}${mesEDia(m.dataLancamento)}${m.lado}${escreverMontante(m.valor)}${codigoTransacao(m.descritivo)}${MT940.referencia}//${numero}`,
-    `:86:${descritivoSwift(m.descritivo).slice(0, MT940.larguraDaLinha)}`,
+    `:86:${descritivoDoMt940(m.descritivo).linha}`,
   ];
 }
 
@@ -141,11 +146,11 @@ function linhasDoMovimento(m: MovimentoLido, i: number): string[] {
 const AVISO_SALDO_INICIAL_NEGATIVO =
   'Este extrato começa com saldo negativo: no Primavera, o saldo inicial aparece como positivo e a coluna Saldo fica errada. Os movimentos e o saldo final estão certos.';
 
-/** Um aviso por descritivo cortado no :86: (com mais de 65 caracteres). */
+/** Um aviso por descritivo cortado no :86:. */
 function avisosDeCorte(movimentos: readonly MovimentoLido[]): string[] {
   const { larguraDaLinha } = MT940;
   return movimentos.flatMap((m, i) =>
-    descritivoSwift(m.descritivo).length > larguraDaLinha
+    descritivoDoMt940(m.descritivo).cortado
       ? [
           `O descritivo do movimento ${i + 1} tem mais de ${larguraDaLinha} caracteres: no MT940 vão só os primeiros ${larguraDaLinha}.`,
         ]
@@ -155,7 +160,6 @@ function avisosDeCorte(movimentos: readonly MovimentoLido[]): string[] {
 
 const minusculaInicial = (texto: string): string => texto.charAt(0).toLowerCase() + texto.slice(1);
 
-/** O extrato com as correções, se se pode exportar; senão, o motivo, como erro. */
 /** Os erros do domínio (um movimento inválido, uma correção de outro extrato) como `ErroMt940`. */
 function comoErroMt940<T>(passo: () => T): T {
   try {
@@ -176,6 +180,7 @@ function movimentoAZero(extrato: ExtratoLido, correcoes: readonly CorrecaoMovime
   return valores.indexOf(0);
 }
 
+/** O extrato com as correções, se se pode exportar; senão, o motivo, como erro. */
 function extratoParaExportar(extrato: ExtratoLido, opcoes: OpcoesMt940) {
   const correcoes = opcoes.correcoes ?? [];
   const zero = movimentoAZero(extrato, correcoes);
