@@ -201,6 +201,43 @@ describe('classificarPendentes (R6: os pendentes depois do emparelhamento)', () 
     ).toThrow(RangeError);
   });
 
+  it('recusa um emparelhamento com uma cópia, e não o próprio elemento, dos movimentos ou das linhas', () => {
+    const linha = el(dia(2, 10), 100);
+    const movimento = el(dia(2, 10), 100);
+    const copia = { ...movimento };
+    expect(() =>
+      classificarPendentes(
+        { movimentos: [movimento], linhas: [linha], aceites: [par([copia], [linha])] },
+        FEVEREIRO,
+      ),
+    ).toThrow(RangeError);
+    expect(() =>
+      classificarPendentes(
+        { movimentos: [movimento], linhas: [linha], aceites: [par([movimento], [{ ...linha }])] },
+        FEVEREIRO,
+      ),
+    ).toThrow(RangeError);
+  });
+
+  it('R10: um grupo que atravessa a data de referência conta inteiro, como na app (⚠️)', () => {
+    const movimento = el(dia(2, 20), 1_000);
+    const ate = el(dia(2, 21), 600);
+    const depois = el(dia(3, 2), 400);
+    const r = classificarPendentes(
+      {
+        movimentos: [movimento],
+        linhas: [ate, depois],
+        aceites: [par([movimento], [ate, depois])],
+      },
+      FEVEREIRO,
+    );
+    expect(r.banco.map((p) => p.movimento)).toStrictEqual([movimento]);
+    expect(r.contabilidade).toStrictEqual([]);
+    // O banco tem os 1000 € e a contabilidade só os 600 € até R: o mapa mostra 600 € por explicar.
+    const mapa = mapaDeReconciliacao({ saldoBanco: cents(1_000), saldoContab: cents(600) }, r);
+    expect(mapa.diferenca).toBe(600);
+  });
+
   it.each([Number.NaN, Infinity, 1.5])(
     'recusa um valor que não é um inteiro de cêntimos (%s)',
     (valor) => {

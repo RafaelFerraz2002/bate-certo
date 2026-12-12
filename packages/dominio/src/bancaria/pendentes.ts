@@ -135,14 +135,25 @@ function extremos(
   );
 }
 
-/** O emparelhamento de cada elemento; um elemento em dois dá erro (R7). */
+/**
+ * O emparelhamento de cada elemento; um elemento em dois dá erro (R7), e um elemento que não está
+ * em `elementos` também: os emparelhamentos ligam-se pelos próprios objetos, e uma cópia (por
+ * exemplo, lida outra vez da base de dados) ficava sem par sem ninguém saber.
+ */
 function indexar<T, M, L>(
   aceites: readonly EmparelhamentoAceite<M, L>[],
   lado: (aceite: EmparelhamentoAceite<M, L>) => readonly T[],
+  elementos: readonly T[],
 ): Map<T, EmparelhamentoAceite<M, L>> {
+  const conhecidos = new Set(elementos);
   const porElemento = new Map<T, EmparelhamentoAceite<M, L>>();
   for (const aceite of aceites) {
     for (const elemento of lado(aceite)) {
+      if (!conhecidos.has(elemento)) {
+        throw new RangeError(
+          'Um emparelhamento aceite tem um elemento que não está nos movimentos nem nas linhas.',
+        );
+      }
       const outro = porElemento.get(elemento);
       if (outro !== undefined && outro !== aceite) {
         throw new RangeError('R7: um elemento está em dois emparelhamentos aceites.');
@@ -230,11 +241,15 @@ function doBanco<M extends ElementoPendente, L extends ElementoPendente>(
  * - um movimento até R emparelhado com linhas depois de R: banco sem contabilidade, com a nota
  *   «lançado na contabilidade em …»; sem par: banco sem contabilidade.
  *
- * Um emparelhamento com um dos lados vazio (um movimento e o seu estorno) não deixa pendentes, como
- * na app. Cada lista sai por ordem de data (no mesmo dia, pela ordem recebida).
+ * ⚠️ Como na app, um grupo conta inteiro: um movimento de 1000 € emparelhado com uma linha de 600 €
+ * até R e outra de 400 € depois de R fica pendente pelos 1000 €, e o mapa mostra uma diferença de
+ * 600 € (o mesmo à volta do início). Um emparelhamento com um dos lados vazio (um movimento e o seu
+ * estorno) não deixa pendentes, como na app. Cada lista sai por ordem de data (no mesmo dia, pela
+ * ordem recebida). Os emparelhamentos aceites ligam-se pelos próprios objetos de `movimentos` e
+ * `linhas`.
  *
- * @throws RangeError se um elemento estiver em dois emparelhamentos (R7), ou um valor não for um
- * inteiro seguro de cêntimos.
+ * @throws RangeError se um elemento estiver em dois emparelhamentos (R7) ou num emparelhamento sem
+ * estar em `movimentos` ou `linhas`, ou um valor não for um inteiro seguro de cêntimos.
  */
 export function classificarPendentes<M extends ElementoPendente, L extends ElementoPendente>(
   { movimentos, linhas, aceites }: EmparelhamentoDoPeriodo<M, L>,
@@ -244,12 +259,12 @@ export function classificarPendentes<M extends ElementoPendente, L extends Eleme
   for (const elemento of [...movimentos, ...linhas]) cents(elemento.valor);
   const { contabilidade, anteriores } = daContabilidade(
     linhas,
-    indexar(aceites, (aceite) => aceite.linhas),
+    indexar(aceites, (aceite) => aceite.linhas, linhas),
     periodo,
   );
   const banco = doBanco(
     movimentos,
-    indexar(aceites, (aceite) => aceite.movimentos),
+    indexar(aceites, (aceite) => aceite.movimentos, movimentos),
     periodo.referencia,
   );
   return Object.freeze({ contabilidade, banco, anteriores });
