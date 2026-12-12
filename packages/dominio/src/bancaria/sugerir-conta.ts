@@ -8,7 +8,7 @@
 
 import type { Cents } from '@bate-certo/dinheiro';
 
-import { normalizarTexto } from '../comum/index.ts';
+import { normalizarTexto, tipoDeConta } from '../comum/index.ts';
 
 /**
  * ⚠️ Provisório (como a app): as palavras que, no nome de uma conta, indicam cada banco. A chave é o
@@ -105,14 +105,14 @@ function palavrasDoBanco(banco: string | undefined): readonly string[] {
 
 const SINAIS_DAS_EXPRESSOES = /[.*+?^${}()|[\]\\]/g;
 
-/** A `palavra` aparece no `texto` inteira (o `\b` da app), lida como texto e não como expressão. */
-const temPalavra = (texto: string, palavra: string): boolean =>
-  new RegExp(`\\b${palavra.replace(SINAIS_DAS_EXPRESSOES, '\\$&')}\\b`).test(texto);
+/** Procura a `palavra` inteira (o `\b` da app), lida como texto e não como expressão. */
+const palavraInteira = (palavra: string): RegExp =>
+  new RegExp(`\\b${palavra.replace(SINAIS_DAS_EXPRESSOES, '\\$&')}\\b`);
 
 function pontuar(
   conta: ContaParaSugerir,
   algarismosDoIban: string,
-  palavras: readonly string[],
+  palavras: readonly RegExp[],
   saldos: SaldosNaReferencia,
 ): PontuacaoDaConta {
   const nome = normalizarTexto(conta.nome);
@@ -124,7 +124,7 @@ function pontuar(
       razoes.push(Object.freeze({ tipo: 'numeroDeConta', algarismos }));
     }
   }
-  if (palavras.some((palavra) => temPalavra(nome, palavra))) {
+  if (palavras.some((palavra) => palavra.test(nome))) {
     pontos += PONTOS_DA_SUGESTAO.banco;
     razoes.push(Object.freeze({ tipo: 'banco' }));
   }
@@ -149,10 +149,10 @@ export function sugerirConta(
   associacaoGuardada?: string,
 ): SugestaoDeConta {
   const daEmpresa = contas.filter((conta) => conta.empresa === extrato.empresa);
-  const daClasse1 = daEmpresa.filter((conta) => conta.id.startsWith('1'));
+  const daClasse1 = daEmpresa.filter((conta) => tipoDeConta(conta.id) === 'meios');
   const candidatas = daClasse1.length > 0 ? daClasse1 : daEmpresa;
   const algarismosDoIban = extrato.iban.replace(/\D/g, '');
-  const palavras = palavrasDoBanco(extrato.banco);
+  const palavras = palavrasDoBanco(extrato.banco).map(palavraInteira);
   const pontuacoes = Object.freeze(
     candidatas
       .filter((conta) => conta.id.startsWith('12'))
@@ -165,8 +165,8 @@ export function sugerirConta(
   if (associacaoGuardada !== undefined && candidatas.some((c) => c.id === associacaoGuardada)) {
     return escolha(associacaoGuardada, 'guardada');
   }
-  const [unica] = candidatas;
-  if (candidatas.length === 1 && unica !== undefined) return escolha(unica.id, 'unica');
+  const [unica, outra] = candidatas;
+  if (unica !== undefined && outra === undefined) return escolha(unica.id, 'unica');
   const [melhor, segunda] = pontuacoes;
   const clara =
     melhor !== undefined &&
