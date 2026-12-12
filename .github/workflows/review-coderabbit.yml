@@ -1,0 +1,53 @@
+name: Review do CodeRabbit
+
+# Publica o status «Review do CodeRabbit» no commit atual de cada PR (#158), pela regra do revisto.sh
+# (review do CodeRabbit sobre o commit atual, ou sobre um anterior com só merges do main sem
+# conflitos depois, ou uma correção pequena com a marca revisto-cli ou revisto-claude). A regra do
+# main exige este status: sem review válido, o PR não entra, nem com o auto-merge ligado.
+# Segurança: o revisto.sh vem sempre do main (um PR não pode mudar a regra que o avalia) e nunca se
+# corre código do PR: só se leem o PR pela API e os objetos do git.
+on:
+  # Um PR novo ou com commits novos (o workflow e o código vêm do main).
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  # Chegou um review (o do CodeRabbit).
+  pull_request_review:
+    types: [submitted]
+  # Um comentário: o resumo do CodeRabbit ou uma marca revisto-cli / revisto-claude.
+  issue_comment:
+    types: [created, edited]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'Número do PR'
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: review-coderabbit-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  status:
+    # Nos comentários, só os dos PRs (os dos issues não interessam).
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Sempre o main, nunca o código do PR. O histórico todo, para o git merge-tree do revisto.sh.
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publicar o status
+        run: bash .github/scripts/status-review.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NN: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
