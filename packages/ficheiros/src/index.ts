@@ -67,6 +67,19 @@ export {
   type TotaisDoExtrato,
   type ValorLido,
 } from './extratos/movimentos.ts';
+export {
+  parecido,
+  PESOS_RECONCILIACAO,
+  RECONCILIACAO_LEITURA,
+  reconciliarLeitura,
+  type EntradaReconciliacao,
+  type LeituraReconciliada,
+  type MovimentoReconciliado,
+  type OpcoesReconciliacao,
+  type PesosReconciliacao,
+  type SugestaoSaldoFinal,
+} from './extratos/reconciliacao.ts';
+export { SALDOS_DO_EXTRATO, saldosDoExtrato, type SaldosDoExtrato } from './extratos/saldos.ts';
 export { ErroMt940, LEITURA_MT940, lerMt940 } from './mt940/ler.ts';
 export {
   compararLinhasDeLancamento,
