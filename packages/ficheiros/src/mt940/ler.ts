@@ -6,18 +6,17 @@
 // um débito e RD (estorno de débito) é um crédito, pela norma SWIFT (a app fazia ao contrário: erro da
 // app, decisão do dono no #86, 2026-12-12, igual à do PR #148); dinheiro em Cents, a partir do texto.
 
-import { cents, formatar, lerValor, type Cents } from '@bate-certo/dinheiro';
+import { cents, formatar, lerValor, somar, type Cents } from '@bate-certo/dinheiro';
 import {
   compararDatas,
   diaSeguinte,
   diasEntre,
+  paraMovimento,
   validarIban,
-  verificarExtrato,
   type DataCivil,
   type ExtratoLido,
   type MetadadosExtrato,
   type MovimentoLido,
-  type VerificacaoExtrato,
 } from '@bate-certo/dominio';
 
 import { DATAS_EXTRATO, dataCivilSeExistir } from '../extratos/datas.ts';
@@ -35,7 +34,10 @@ export const LEITURA_MT940 = Object.freeze({
   moeda: 'EUR',
 });
 
-/** Um MT940 que não se lê. A mensagem diz a linha, sem citar o conteúdo. */
+/**
+ * Um MT940 que não se lê. A mensagem diz a linha, sem a citar; só a do R4 diz os dois saldos (o
+ * calculado e o do ficheiro), como a app, para a pessoa os comparar.
+ */
 export class ErroMt940 extends Error {
   override readonly name = 'ErroMt940';
 }
@@ -55,8 +57,11 @@ interface Campo {
 export const CAMPO_MT940 = /^:(13D|20|21|25P?|28C|34F|60[FM]|61|62[FM]|64|65|86|90[CD]):/;
 /** Os blocos SWIFT antes do texto da mensagem: `{1:…}{2:…}{3:{…}}` e o `{4:` que a abre. */
 const BLOCOS_INICIAIS = /^(?:\{[1-3]:(?:[^{}]|\{[^{}]*\})*\})*\{4:/;
-/** O bloco de fecho SWIFT, que pode vir numa linha a seguir ao fim do texto. */
-const BLOCO_FINAL = /^\{5:/;
+/** O bloco de fecho SWIFT `{5:{…}}`, só ele numa linha a seguir ao fim, ou logo depois do `-}`. */
+const BLOCO_FINAL = /^\{5:(?:[^{}]|\{[^{}]*\})*\}\s*$/;
+const FIM_COM_BLOCOS = new RegExp(`^-\\}(?:${BLOCO_FINAL.source.slice(1)}|\\s*$)`);
+const DEPOIS_DO_FIM =
+  'há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.';
 const SALDO = /^([CD])(\d{6})([A-Z]{3})(\d+,\d{0,2})$/;
 /**
  * A data-valor, a de lançamento (opcional), a marca (RC e RD antes de C e D), a letra da moeda
@@ -98,18 +103,30 @@ function juntarLinha(campos: Campo[], linha: string, n: number): void {
   anterior.linhas.push(linha);
 }
 
+/** A primeira linha com texto depois da linha `i`, ou `undefined` se não houver. */
+function linhaSeguinte(linhas: readonly string[], i: number): string | undefined {
+  for (let j = i + 1; j < linhas.length; j++) {
+    const linha = linhas[j] ?? '';
+    if (linha.trim() !== '') return linha;
+  }
+  return undefined;
+}
+
 /**
- * Se a linha `i` acaba o extrato: `-}` acaba sempre; `-` sozinho também, menos no meio de um `:86:`
- * com outro campo a seguir (que não o `:20:` de outro extrato), porque aí é um pedaço do descritivo
- * que a app cortou a cada 65 caracteres.
+ * Se a linha `i` acaba o extrato. `-}` acaba sempre (só com o bloco `{5:}` a seguir). `-` sozinho
+ * também, menos no meio de um `:86:` com mais texto a seguir que não seja outro extrato (o `:20:`
+ * ou os blocos SWIFT): aí é um pedaço do descritivo, que a app corta a cada 65 caracteres.
  */
 function acabaOExtrato(linhas: readonly string[], i: number, campos: readonly Campo[]): boolean {
   const linha = linhas[i] ?? '';
-  if (linha.startsWith('-}')) return true;
+  if (linha.startsWith('-}')) {
+    if (!FIM_COM_BLOCOS.test(linha)) throw erroNaLinha(i + 1, DEPOIS_DO_FIM);
+    return true;
+  }
   if (linha.trimEnd() !== '-') return false;
   if (campos.at(-1)?.etiqueta !== '86') return true;
-  const seguinte = linhas.slice(i + 1).find((outra) => outra.trim() !== '') ?? '';
-  return !CAMPO_MT940.test(seguinte) || seguinte.startsWith(':20:');
+  const seguinte = linhaSeguinte(linhas, i);
+  return seguinte === undefined || seguinte.startsWith(':20:') || seguinte.startsWith('{');
 }
 
 /** Parte o texto nos campos do extrato, sem os blocos SWIFT, as linhas em branco e o fim. */
@@ -122,12 +139,7 @@ function partirEmCampos(texto: string): Campo[] {
     const envelope = campos.length === 0 ? BLOCOS_INICIAIS.exec(original) : null;
     const linha = envelope ? original.slice(envelope[0].length) : original;
     if (linha.trim() === '' || (terminou && BLOCO_FINAL.test(linha))) return;
-    if (terminou) {
-      throw erroNaLinha(
-        i + 1,
-        'há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.',
-      );
-    }
+    if (terminou) throw erroNaLinha(i + 1, DEPOIS_DO_FIM);
     if (acabaOExtrato(linhas, i, campos)) terminou = true;
     else juntarLinha(campos, linha, i + 1);
   });
@@ -250,18 +262,22 @@ function lerConta({ linha, linhas }: Campo): MetadadosExtrato {
   return IBAN.test(iban) ? { iban, ibanValido: validarIban(iban) } : { numeroConta: conta };
 }
 
-/** R4, pela cadeia de saldos do domínio: o saldo inicial mais os movimentos tem de dar o final. */
-function conferirSaldos(extrato: ExtratoLido, final: Cents): void {
-  let verificacao: VerificacaoExtrato;
+/**
+ * R4: o saldo inicial mais os movimentos, com o sinal do R5 dado pelo `paraMovimento` do domínio,
+ * tem de dar o saldo final. Só a soma: o `verificarExtrato` faz também as contas dos avisos, que
+ * podem sair do limite exato mesmo quando a soma não sai.
+ */
+function conferirSaldos(inicial: Cents, movimentos: readonly MovimentoLido[], final: Cents): void {
+  let calculado: Cents;
   try {
-    verificacao = verificarExtrato(extrato);
+    calculado = somar([inicial, ...movimentos.map((m) => paraMovimento(m).valor)]);
   } catch {
     // Os movimentos lidos aqui são todos válidos: a única falha possível é a da soma exata.
     throw new ErroMt940('A soma dos movimentos sai do limite exato dos inteiros.');
   }
-  if (verificacao.saldoFinalBate === false) {
+  if (calculado !== final) {
     throw new ErroMt940(
-      `O saldo inicial mais os movimentos (${formatar(verificacao.saldoFinalCalculado)}) não dá o saldo final (${formatar(final)}).`,
+      `O saldo inicial mais os movimentos (${formatar(calculado)}) não dá o saldo final (${formatar(final)}).`,
     );
   }
 }
@@ -360,7 +376,8 @@ export function lerMt940(texto: string): ExtratoLido {
   if (!vistos.has('25')) throw new ErroMt940('Falta a conta (:25:).');
   if (inicial === undefined) throw new ErroMt940('Falta o saldo inicial (:60F:).');
   if (final === undefined) throw new ErroMt940('Falta o saldo final (:62F:).');
-  const extrato: ExtratoLido = {
+  conferirSaldos(inicial.valor, movimentos, final.valor);
+  return {
     metadados,
     periodo: periodo(inicial, final),
     saldoInicial: { valor: inicial.valor, origem: 'lido' },
@@ -368,6 +385,4 @@ export function lerMt940(texto: string): ExtratoLido {
     movimentos,
     avisos: [],
   };
-  conferirSaldos(extrato, final.valor);
-  return extrato;
 }

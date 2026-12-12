@@ -334,6 +334,16 @@ describe('lerMt940: montantes em cêntimos (R5)', () => {
     );
     expect(erroDe(texto)).toBe('A soma dos movimentos sai do limite exato dos inteiros.');
   });
+
+  it('saldos nos extremos que não batem dão o erro do R4, e não o do limite', () => {
+    const texto = mt940([], {
+      inicial: ':60F:D310131EUR0,01',
+      final: ':62F:C310228EUR90071992547409,91',
+    });
+    expect(erroDe(texto)).toMatch(
+      /^O saldo inicial mais os movimentos \(-0,01.*não dá o saldo final/,
+    );
+  });
 });
 
 describe('lerMt940: R4, o saldo inicial mais os movimentos dá o saldo final', () => {
@@ -385,6 +395,13 @@ describe('lerMt940: o :86: e as linhas que não são campos', () => {
     ].join('\r\n');
     const extrato = lerMt940(texto);
     expect(extrato.movimentos.map((m) => m.descritivo)).toEqual(['TRF FICTICIA']);
+  });
+
+  it('no :86:, uma linha só com «-» seguida de mais texto do descritivo também é do descritivo', () => {
+    const texto = mt940([':61:3102010201C1,00NMSCNONREF//0001', ':86:NOTA', '-', 'FIM DA NOTA'], {
+      final: ':62F:C310228EUR101,00',
+    });
+    expect(lerMt940(texto).movimentos[0]?.descritivo).toBe('NOTA-FIM DA NOTA');
   });
 
   it('a app corta o :86: a cada 65 caracteres: uma linha só com «-» ou a começar por «:30:» é do descritivo', () => {
@@ -501,6 +518,18 @@ describe('lerMt940: erros em português, com o n.º da linha', () => {
       'Linha 14: há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.',
     );
     expect(erroDe(`${mt940([])}LIXO\n`)).toMatch(/^Linha 7: há texto depois do fim/);
+  });
+
+  it('o fecho SWIFT só aceita o bloco {5:}, na mesma linha do «-}» ou na seguinte', () => {
+    const blocos = referencia('leitura-blocos-swift.txt');
+    const fechoNaLinhaSeguinte = blocos.replace('-}{5:', '-}\r\n{5:');
+    expect(lerMt940(fechoNaLinhaSeguinte).movimentos).toHaveLength(3);
+    expect(erroDe(blocos.replace('}}\r\n', '}}LIXO\r\n'))).toBe(
+      'Linha 13: há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.',
+    );
+    expect(erroDe(fechoNaLinhaSeguinte.replace('}}\r\n', '}}LIXO\r\n'))).toBe(
+      'Linha 14: há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.',
+    );
   });
 
   it('texto antes do primeiro campo', () => {
