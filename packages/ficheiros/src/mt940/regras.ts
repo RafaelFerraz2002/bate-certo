@@ -8,7 +8,8 @@ import type { DataCivil } from '@bate-certo/dominio';
 /**
  * ⚠️ Provisório (como a app): a forma do MT940 que o Bate Certo escreve. Linhas com CRLF, sem os
  * blocos SWIFT `{1:}{2:}{4:}`, a acabar em `-`; moeda sempre `EUR`; `NONREF` como referência; o
- * descritivo (`:86:`) em pedaços de até 65 caracteres, no máximo 6, e `MOVIMENTO` se ficar vazio.
+ * descritivo (`:86:`) numa só linha, com os primeiros 65 caracteres (o Primavera só guarda uma linha,
+ * #156), e `MOVIMENTO` se ficar vazio. A validação aceita o `:86:` em até 6 linhas, como a app.
  */
 export const MT940 = Object.freeze({
   fimDeLinha: '\r\n',
@@ -17,6 +18,7 @@ export const MT940 = Object.freeze({
   referencia: 'NONREF',
   /** O comprimento máximo de uma linha, sem contar o prefixo `:86:` da primeira do descritivo. */
   larguraDaLinha: 65,
+  /** As linhas do `:86:` que a validação aceita (o escritor só escreve uma, #156). */
   linhasDoDescritivo: 6,
   descritivoVazio: 'MOVIMENTO',
   /** O que não é do conjunto de caracteres SWIFT que a app usa. */
