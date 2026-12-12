@@ -291,8 +291,14 @@ function totais(valores: readonly Cents[]): { readonly entradas: Cents; readonly
  */
 export function mapaDeReconciliacao<M extends ElementoPendente, L extends ElementoPendente>(
   { saldoBanco, saldoContab }: SaldosDoMapa,
-  pendentes: Pendentes<M, L>,
+  recebidos: Pendentes<M, L>,
 ): MapaDeReconciliacao<M, L> {
+  // Uma cópia congelada: o detalhe guardado fica sempre igual ao que deu os totais.
+  const pendentes: Pendentes<M, L> = Object.freeze({
+    contabilidade: Object.freeze([...recebidos.contabilidade]),
+    banco: Object.freeze([...recebidos.banco]),
+    anteriores: Object.freeze([...recebidos.anteriores]),
+  });
   const contab = totais(pendentes.contabilidade.map(({ linha }) => cents(linha.valor)));
   const banco = totais(pendentes.banco.map(({ movimento }) => cents(movimento.valor)));
   const saldoCalculado = somar([

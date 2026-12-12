@@ -302,6 +302,16 @@ describe('mapaDeReconciliacao (R10: o mapa a uma data)', () => {
     ).toBe(false);
   });
 
+  it('R10: o mapa guarda uma cópia dos pendentes: mudar a lista depois não o deixa incoerente', () => {
+    const banco = [{ movimento: el(dia(2, 5), -50) }];
+    const pendentes = { contabilidade: [], banco, anteriores: [] };
+    const mapa = mapaDeReconciliacao({ saldoBanco: cents(0), saldoContab: cents(50) }, pendentes);
+    banco.push({ movimento: el(dia(2, 6), -70) });
+    expect(mapa.pendentes.banco).toHaveLength(1);
+    expect(mapa.nPendentes).toBe(1);
+    expect(Object.isFrozen(mapa.pendentes.banco)).toBe(true);
+  });
+
   it('R10: recusa saldos que não são cêntimos inteiros seguros', () => {
     for (const errado of [Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       expect(() =>
