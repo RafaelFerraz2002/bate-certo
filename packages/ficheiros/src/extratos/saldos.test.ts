@@ -117,6 +117,13 @@ describe('saldosDoExtrato: saldo inicial', () => {
     });
   });
 
+  it('um movimento só com o saldo: o saldo inicial deduzido é esse saldo', () => {
+    expect(saldosDoExtrato(linhasLidas([movimentoLido(null, null, 9000)])).saldoInicial).toEqual({
+      valor: 9000,
+      origem: 'deduzido',
+    });
+  });
+
   it('a confiança do saldo tem de ser 0,4 ou mais (no limite, serve)', () => {
     const movimentos = [
       movimentoLido(1000, 'D', 9000, { saldo: 0.39 }),

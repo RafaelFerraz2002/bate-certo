@@ -227,6 +227,19 @@ describe('reconciliarLeitura: a cadeia de saldos', () => {
     expect(resumo(leitura)).toEqual([[3000, 'D', 7000, 'auto']]);
   });
 
+  it('um movimento só com o saldo: o montante e o lado saem dos saldos, `auto`', () => {
+    const leitura = reconciliar(linhasCom([lido(null, null, 7000)], 10_000));
+    expect(resumo(leitura)).toEqual([[3000, 'D', 7000, 'auto']]);
+  });
+
+  it('um movimento sem montante nem saldo fica no saldo anterior, a rever', () => {
+    const leitura = reconciliar(linhasCom([lido(null, null, null), lido(3000, 'D', 7000)], 10_000));
+    expect(resumo(leitura)).toEqual([
+      [0, 'C', 10_000, 'rever'],
+      [3000, 'D', 7000, 'ok'],
+    ]);
+  });
+
   it('um montante e um saldo que não batem nem são parecidos: `rever`', () => {
     // O montante bate (10 000 − 9 999 = 1), mas o saldo lido (1 234,56 €) nem é parecido com 1.
     const leitura = reconciliar(linhasCom([lido(9999, 'D', 123_456)], 10_000, 7000));
@@ -553,11 +566,15 @@ describe('reconciliarLeitura, com as páginas do gerador', () => {
       paginasDe('debito-credito'),
       { tipos: ['algarismo-trocado'], probabilidade: 0.08 },
     );
-    expect(alteracoes.length).toBeGreaterThan(0);
+    expect(alteracoes).toHaveLength(3);
     const leitura = lerPaginas(paginas);
     expect(leitura.movimentos.map((m) => [m.valor, m.lado, m.saldo])).toEqual(verdade(extrato));
     expect(leitura.saldoFinalCalculado).toBe(extrato.saldoFinal);
-    expect(leitura.movimentos.some((m) => m.estado === 'auto')).toBe(true);
+    // Com esta semente, o ruído troca um algarismo em 3 números de movimentos (1 saldo e 2
+    // montantes): essas linhas ficam `auto`, corrigidas, e as outras `ok`.
+    const estados = leitura.movimentos.map((m) => m.estado);
+    expect(estados.filter((e) => e === 'auto')).toHaveLength(alteracoes.length);
+    expect(estados.filter((e) => e === 'rever')).toEqual([]);
   });
 });
 
