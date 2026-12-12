@@ -1,0 +1,16 @@
+:20:STMT20311231
+:25:PT50999900001111222233334
+:28C:12/1
+:60F:C311130EUR0,00
+:61:3112301230C1234,56NSALNONREF//0001
+:86:Transferencia do ordenado de Marco acucar, cafe pao ( 12) Transfe
+rencia do ordenado de Marco acucar, cafe pao ( 12) Transferencia 
+do ordenado de Marco acucar, cafe pao ( 12) Transferencia do orde
+nado de Marco acucar, cafe pao ( 12) Transferencia do ordenado de
+ Marco acucar, cafe pao ( 12) Transferencia do ordenado de Marco 
+acucar, cafe pao ( 12) Transferencia do ordenado de Marco acucar,
+:61:3112311231D0,01NMSCNONREF//0002
+:86:MOVIMENTO
+:62F:C311231EUR1234,55
+:64:C311231EUR1234,55
+-
