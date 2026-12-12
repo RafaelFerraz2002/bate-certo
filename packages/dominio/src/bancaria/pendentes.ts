@@ -273,9 +273,17 @@ export function classificarPendentes<M extends ElementoPendente, L extends Eleme
 /**
  * Uma cópia funda e congelada de dados simples (objetos, listas, números, texto): os movimentos e as
  * linhas não têm funções nem classes próprias.
+ *
+ * @throws RangeError com outra coisa (uma `Date`, um `Map`, uma classe), que a cópia estragaria.
  */
 function fotografia<T>(valor: T): T {
   if (typeof valor !== 'object' || valor === null) return valor;
+  const prototipo: unknown = Object.getPrototypeOf(valor);
+  if (!Array.isArray(valor) && prototipo !== Object.prototype && prototipo !== null) {
+    throw new RangeError(
+      'O mapa de reconciliação só guarda dados simples (objetos, listas, números e texto).',
+    );
+  }
   const copia: unknown = Array.isArray(valor)
     ? (valor as readonly unknown[]).map((dentro) => fotografia(dentro))
     : Object.fromEntries(
@@ -303,8 +311,8 @@ function totais(valores: readonly Cents[]): { readonly entradas: Cents; readonly
  * `diferenca = saldoContab − saldoCalculado`; está reconciliado quando a diferença é 0. Os
  * `anteriores` não entram nos totais: já estão nos dois saldos.
  *
- * @throws RangeError se um saldo ou um valor não for um inteiro seguro de cêntimos, ou uma soma sair
- * do limite exato dos inteiros.
+ * @throws RangeError se um saldo ou um valor não for um inteiro seguro de cêntimos, se uma soma sair
+ * do limite exato dos inteiros, ou se os pendentes não forem dados simples (a fotografia copia-os).
  */
 export function mapaDeReconciliacao<M extends ElementoPendente, L extends ElementoPendente>(
   { saldoBanco, saldoContab }: SaldosDoMapa,

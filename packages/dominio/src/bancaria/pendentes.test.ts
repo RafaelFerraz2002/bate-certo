@@ -332,6 +332,20 @@ describe('mapaDeReconciliacao (R10: o mapa a uma data)', () => {
     expect(Object.isFrozen(mapa.pendentes.banco[0]?.movimento.data)).toBe(true);
   });
 
+  it('R10: a fotografia só guarda dados simples: um campo de outra classe (uma Date) dá erro', () => {
+    const movimento = { data: dia(2, 5), valor: cents(-50), importadoEm: new Date(0) };
+    expect(() =>
+      mapaDeReconciliacao(
+        { saldoBanco: cents(0), saldoContab: cents(50) },
+        { contabilidade: [], banco: [{ movimento }], anteriores: [] },
+      ),
+    ).toThrow(
+      new RangeError(
+        'O mapa de reconciliação só guarda dados simples (objetos, listas, números e texto).',
+      ),
+    );
+  });
+
   it('R10: recusa saldos que não são cêntimos inteiros seguros', () => {
     for (const errado of [Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       expect(() =>
