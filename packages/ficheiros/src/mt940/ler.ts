@@ -22,6 +22,8 @@ import {
 
 import { DATAS_EXTRATO, dataCivilSeExistir } from '../extratos/datas.ts';
 
+import { ErroMt940 } from './regras.ts';
+
 /** ⚠️ Provisório: as escolhas do leitor de MT940 que a norma não fixa, num só sítio. */
 export const LEITURA_MT940 = Object.freeze({
   /** O século dos anos com 2 algarismos (`AAMMDD`), como nos extratos em PDF: `31` é 2031. */
@@ -34,14 +36,6 @@ export const LEITURA_MT940 = Object.freeze({
   /** A única moeda que se lê (o MT940 noutra moeda está fora do âmbito, #86). */
   moeda: 'EUR',
 });
-
-/**
- * Um MT940 que não se lê. A mensagem diz a linha, sem a citar; só a do R4 diz os dois saldos (o
- * calculado e o do ficheiro), como a app, para a pessoa os comparar.
- */
-export class ErroMt940 extends Error {
-  override readonly name = 'ErroMt940';
-}
 
 /** Um campo do MT940 (`:61:`, `:86:`…), com a linha onde começa e as linhas de continuação. */
 interface Campo {

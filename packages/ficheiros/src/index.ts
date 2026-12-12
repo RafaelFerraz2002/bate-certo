@@ -80,7 +80,19 @@ export {
   type SugestaoSaldoFinal,
 } from './extratos/reconciliacao.ts';
 export { SALDOS_DO_EXTRATO, saldosDoExtrato, type SaldosDoExtrato } from './extratos/saldos.ts';
-export { ErroMt940, LEITURA_MT940, lerMt940 } from './mt940/ler.ts';
+export {
+  CODIGOS_TRANSACAO,
+  codigoTransacao,
+  escreverMt940,
+  nomeFicheiroMt940,
+  nomesFicheirosMt940,
+  type CodigoTransacao,
+  type Mt940Escrito,
+  type OpcoesMt940,
+} from './mt940/escrever.ts';
+export { LEITURA_MT940, lerMt940 } from './mt940/ler.ts';
+export { ErroMt940, MT940 } from './mt940/regras.ts';
+export { validarMt940, type ValidacaoMt940 } from './mt940/validar.ts';
 export {
   compararLinhasDeLancamento,
   lerLancamentos,

@@ -12,7 +12,8 @@ import {
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { CAMPO_MT940, ErroMt940, LEITURA_MT940, lerMt940 } from './ler.ts';
+import { CAMPO_MT940, LEITURA_MT940, lerMt940 } from './ler.ts';
+import { ErroMt940 } from './regras.ts';
 
 // Leitor de MT940 (#86). Os ficheiros de referência têm a forma que o escritor da app Gabinete
 // produz (CRLF, sem blocos SWIFT, NONREF//nnnn, :86: até 6 linhas, EUR) e as variantes comuns (LF,
