@@ -24,6 +24,14 @@ export {
   type SemPar,
 } from './emparelhar-um-para-um.ts';
 export {
+  emparelharVariosParaUm,
+  LIMITES_VARIOS_PARA_UM,
+  type ElementoDoGrupo,
+  type EmparelhamentoVariosParaUm,
+  type GrupoSugerido,
+  type LimitesVariosParaUm,
+} from './emparelhar-varios-para-um.ts';
+export {
   paraMovimento,
   type CampoCorrigivel,
   type CorrecaoMovimento,
