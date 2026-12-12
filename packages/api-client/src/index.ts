@@ -5,9 +5,9 @@
 import createClient, { type Client } from 'openapi-fetch';
 import type { paths } from './esquema.gen.ts';
 
-export type { components, paths } from './esquema.gen.ts';
-
 export type ClienteApi = Client<paths>;
+
+export type { components, paths } from './esquema.gen.ts';
 
 /**
  * Cria o cliente. Na web, a API está no mesmo servidor (ADR-001), por isso `base` fica vazio e os
