@@ -6,6 +6,9 @@ name: Review do CodeRabbit
 # main exige este status: sem review válido, o PR não entra, nem com o auto-merge ligado.
 # Segurança: o revisto.sh vem sempre do main (um PR não pode mudar a regra que o avalia) e nunca se
 # corre código do PR: só se leem o PR pela API e os objetos do git.
+# Num PR de um fork, o review chega com um token só de leitura e o status não se atualiza: o PR fica
+# bloqueado até um comentário ou um push o recalcular (o lado seguro; aqui os PRs nascem no próprio
+# repositório).
 on:
   # Um PR novo ou com commits novos (o workflow e o código vêm do main).
   pull_request_target:
@@ -13,9 +16,10 @@ on:
   # Chegou um review (o do CodeRabbit).
   pull_request_review:
     types: [submitted]
-  # Um comentário: o resumo do CodeRabbit ou uma marca revisto-cli / revisto-claude.
+  # Um comentário: o resumo do CodeRabbit ou uma marca revisto-cli / revisto-claude (também quando
+  # se apaga: a marca deixa de contar).
   issue_comment:
-    types: [created, edited]
+    types: [created, edited, deleted]
   workflow_dispatch:
     inputs:
       pr:
