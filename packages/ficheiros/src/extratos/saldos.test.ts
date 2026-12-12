@@ -206,7 +206,7 @@ describe('saldosDoExtrato: saldo final', () => {
 });
 
 describe('saldosDoExtrato: pontos de controlo', () => {
-  it('os rótulos a meio dos movimentos, pelo índice do movimento antes deles (o último ganha)', () => {
+  it('⚠️ como na app, os rótulos a meio dos movimentos, pelo índice do movimento antes deles (o último ganha), também o saldo disponível', () => {
     const saldos = saldosDoExtrato(
       linhasLidas(
         [...DOIS, movimentoLido(1000, 'D', 11_000)],

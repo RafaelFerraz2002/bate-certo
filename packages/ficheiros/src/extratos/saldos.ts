@@ -112,7 +112,10 @@ function saldoInicialDeduzido(movimentos: LinhasDoExtrato['movimentos']): Cents 
   return somaExata([saldo.valor, ...parcelas]);
 }
 
-/** ⚠️ Os rótulos a meio dos movimentos, pelo índice do movimento antes deles. */
+/**
+ * ⚠️ Os rótulos a meio dos movimentos, pelo índice do movimento antes deles. Como na app, todos os
+ * rótulos contam, também o saldo disponível (a confirmar).
+ */
 function pontosDeControlo(
   rotulos: readonly RotuloDeSaldo[],
   movimentos: number,

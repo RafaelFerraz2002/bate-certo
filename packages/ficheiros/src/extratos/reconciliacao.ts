@@ -349,7 +349,10 @@ function reconciliarMovimentos(
   });
 }
 
-/** Quantas vezes o valor (sem sinal) aparece nos números de todas as linhas, com confiança 0,6+. */
+/**
+ * ⚠️ Quantas vezes o valor (sem sinal) aparece nos números de todas as linhas, com confiança 0,6 ou
+ * mais. Como na app, um traço sozinho (o zero de uma coluna vazia) conta quando o valor é zero.
+ */
 function aparicoes(paginas: readonly PaginaLida[], valor: Cents, opcoes: OpcoesMontante): number {
   const procurado = Math.abs(valor);
   return paginas

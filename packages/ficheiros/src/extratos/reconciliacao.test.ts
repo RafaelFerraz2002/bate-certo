@@ -455,6 +455,18 @@ describe('reconciliarLeitura: R2, o saldo final calculado só se sugere', () => 
     });
   });
 
+  it('⚠️ como na app, com o calculado em zero, os traços das colunas vazias contam como aparições', () => {
+    // A cadeia dá 0; o «SALDO FINAL» lido é 50,00 €. Os 3 traços (zeros de colunas vazias, com
+    // confiança 0,9) chegam para a sugestão.
+    const paraZero = [lido(10_000, 'D', 0)];
+    const tracos = pagina([['-'], ['-'], ['-']]);
+    expect(reconciliar(linhasCom(paraZero, 10_000, 5000), [tracos]).sugestaoSaldoFinal).toEqual({
+      lido: { valor: 5000, origem: 'lido' },
+      calculado: 0,
+      aparicoes: 3,
+    });
+  });
+
   it('sem movimentos, nunca há sugestão', () => {
     expect(reconciliar(linhasCom([], 10_000, 13_000), [vezes(3)]).sugestaoSaldoFinal).toBe(
       undefined,
