@@ -67,6 +67,7 @@ export {
   type TotaisDoExtrato,
   type ValorLido,
 } from './extratos/movimentos.ts';
+export { ErroMt940, LEITURA_MT940, lerMt940 } from './mt940/ler.ts';
 export {
   compararLinhasDeLancamento,
   lerLancamentos,
