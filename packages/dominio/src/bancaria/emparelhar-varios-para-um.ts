@@ -81,7 +81,12 @@ export function emparelharVariosParaUm<M extends ElementoDoGrupo, L extends Elem
     agrupar: (um: U, escolhidos: V[]) => GrupoSugerido<M, L>,
   ): void => {
     // O mesmo objeto repetido entra uma vez só no pool: não se pode somar a si próprio.
-    const primeiraVez = varios.map((item, posicao) => varios.indexOf(item) === posicao);
+    const vistos = new Set<V>();
+    const primeiraVez = varios.map((item) => {
+      if (vistos.has(item)) return false;
+      vistos.add(item);
+      return true;
+    });
     for (const um of uns) {
       if (usados.has(um)) continue;
       // Os mais baratos primeiro; a distância só se calcula para os que passam.
