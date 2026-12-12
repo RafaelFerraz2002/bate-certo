@@ -275,6 +275,25 @@ describe('lerLinhasDoExtrato: movimentos', () => {
     ]);
   });
 
+  it('linha partida: uma linha do meio sem letras (só pontuação) não entra no descritivo nem no texto bruto', () => {
+    const lido = ler([
+      [
+        em('05-03-2026', 80, 100),
+        em('TRANSF', 440, 100),
+        em('-- .', 440, 140),
+        em('REF 001', 440, 180),
+        ate('50,00', C, 180),
+        ate('1.050,00', S, 180),
+      ],
+    ]);
+    expect(lido.movimentos).toEqual([
+      expect.objectContaining({
+        descritivo: 'TRANSF REF 001',
+        textoBruto: '05-03-2026 TRANSF / REF 001 50,00 1.050,00',
+      }),
+    ]);
+  });
+
   it('uma data só, DDMM sem separador e sem números na linha, não começa um movimento', () => {
     const comData = (data: string): LinhasDoExtrato =>
       ler([[em(data, 80, 100), em('TRANSF', 440, 100), ate('50,00', C, 140), ate('9,00', S, 140)]]);
@@ -400,12 +419,13 @@ describe('lerLinhasDoExtrato: movimentos', () => {
   });
 
   it('só a página logo a seguir: com a página 2 vazia, o movimento sem data da 3 não se junta ao da 1 (desvio à app, decisão do dono no #140)', () => {
+    const compra = movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]);
     const semData = [em('COMISSAO', 440, 100), ate('0,50', D, 100), ate('8,50', S, 100)];
-    const lido = ler([movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]), [], semData]);
+    const lido = ler([compra, [], semData]);
     expect(descritivos(lido)).toEqual(['COMPRA']);
     // Pelo número da página, e não pela posição na lista: a 3 também não segue a 1 sem a 2 no meio.
     const saltada = lerLinhasDoExtrato(
-      [paginaCom(movimento(100, 'COMPRA', ['1,00', D], ['9,00', S]), 1), paginaCom(semData, 3)],
+      [paginaCom(compra, 1), paginaCom(semData, 3)],
       [geometria(), geometria()],
     );
     expect(descritivos(saltada)).toEqual(['COMPRA']);

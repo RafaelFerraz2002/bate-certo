@@ -185,7 +185,8 @@ export function limparDescritivo(texto: string): string {
     .trim();
 }
 
-type NumeroNaColuna = NumeroDaLinha & { readonly tipo: TipoDeColuna };
+/** Um número já na sua coluna: o tipo e o x da coluna (para o desempate do montante). */
+type NumeroNaColuna = NumeroDaLinha & { readonly tipo: TipoDeColuna; readonly colunaX: number };
 
 type DataComFim = DataNaLinha & { readonly x1: number };
 
@@ -262,9 +263,12 @@ function fechar(estado: Estado): void {
   const c = estado.emCurso;
   estado.emCurso = null;
   if (!c || (c.montantes.length === 0 && !c.saldo)) return;
-  // A ordenação é estável: no empate, fica o primeiro, o da coluna mais à esquerda (`porColuna`).
+  // O positivo de maior confiança; no empate, o da coluna mais à esquerda (ver o cabeçalho).
   const [montante] = c.montantes.toSorted(
-    (a, b) => (b.valor > 0 ? 1 : 0) - (a.valor > 0 ? 1 : 0) || b.confianca - a.confianca,
+    (a, b) =>
+      (b.valor > 0 ? 1 : 0) - (a.valor > 0 ? 1 : 0) ||
+      b.confianca - a.confianca ||
+      a.colunaX - b.colunaX,
   );
   estado.movimentos.push({
     datas: c.datas.map(({ data, x }) => ({ data, x })),
@@ -324,9 +328,7 @@ function lerRotulo(estado: Estado, linha: Linha, texto: string, largura: number)
 
 /**
  * ⚠️ Cada número vai para a coluna mais próxima (`colunas` nunca vem vazia), até à tolerância, e em
- * cada coluna fica o de maior confiança. Saem pela ordem das colunas, da esquerda para a direita: no
- * empate do montante, fica o da coluna mais à esquerda (desvio à app, que seguia a ordem das chaves
- * de um objeto; decisão do dono no #140).
+ * cada coluna fica o de maior confiança, com o tipo e o x da coluna.
  */
 function porColuna(
   numeros: readonly NumeroDaLinha[],
@@ -344,10 +346,10 @@ function porColuna(
     const limite = numero.confianca === 1 ? tolerancia * L.fatorComConfiancaTotal : tolerancia;
     const ja = colocados.get(maisProxima);
     if (distancia <= limite && (!ja || ja.confianca < numero.confianca)) {
-      colocados.set(maisProxima, { ...numero, tipo: maisProxima.tipo });
+      colocados.set(maisProxima, { ...numero, tipo: maisProxima.tipo, colunaX: maisProxima.x });
     }
   }
-  return [...colocados].sort(([a], [b]) => a.x - b.x).map(([, numero]) => numero);
+  return [...colocados.values()];
 }
 
 /** As datas no início da linha, até ao fim da zona das datas, e o lixo do OCR nessa zona. */
@@ -507,8 +509,7 @@ function lerLinhaSoComNumeros(estado: Estado, emLeitura: PaginaEmLeitura, l: Lin
   const anterior = estado.movimentos.at(-1);
   if (!anterior || !l.saldo || l.montantes.length === 0 || !l.temLetras) return;
   const { pagina, fundo } = anterior.posicao;
-  // Noutra página, só a logo a seguir (desvio à app, que aceitava qualquer outra; decisão do dono
-  // no #140).
+  // Noutra página, só a logo a seguir (ver o cabeçalho).
   const perto =
     pagina === emLeitura.pagina.numero
       ? linha.y0 - fundo < linha.altura * L.movimentoSemData
