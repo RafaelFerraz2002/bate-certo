@@ -61,6 +61,20 @@ export {
   type SequenciaContinua,
 } from './juntar-extratos.ts';
 export {
+  classificarPendentes,
+  mapaDeReconciliacao,
+  type ElementoPendente,
+  type EmparelhamentoAceite,
+  type EmparelhamentoDoPeriodo,
+  type MapaDeReconciliacao,
+  type NotaDoPendente,
+  type PendenteAnterior,
+  type PendenteDaContabilidade,
+  type PendenteDoBanco,
+  type Pendentes,
+  type SaldosDoMapa,
+} from './pendentes.ts';
+export {
   coberturaPorMes,
   dividirPorMes,
   TOLERANCIA_DA_COBERTURA,
