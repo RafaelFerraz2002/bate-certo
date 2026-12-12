@@ -45,7 +45,11 @@ Se faltar alguma coisa que mude o que se constrói, pergunta ao dono. O resto de
    gh project item-edit 4 --owner RafaelFerraz2002 --url <url-do-issue> --field Status --value "<Pronto|Backlog>"
    ```
    **Pronto** só se não houver decisões em aberto (❓) nem dependências por fechar. Caso contrário, **Backlog**.
-5. **Ligar ao épico:** acrescentar `- [ ] #NN <título>` à lista de tickets no corpo do épico (`gh issue view` + `gh issue edit --body-file`), sem apagar o resto.
+5. **Ligar ao épico como sub-issue** (#125): o GitHub conta o progresso sozinho e o Project mostra o épico-pai. Não se acrescentam linhas ao corpo do épico.
+   ```sh
+   ID=$(gh api repos/RafaelFerraz2002/bate-certo/issues/<NN> --jq .id)
+   gh api -X POST repos/RafaelFerraz2002/bate-certo/issues/<épico>/sub_issues -F sub_issue_id="$ID"
+   ```
 6. **`a-seguir`:** não mexer, a não ser que o dono peça ou que se esteja a rever a etiqueta (`CLAUDE.md`, regra 9).
 7. **Dizer ao dono:** o link do ticket, o Status e o nome do branch, `tipo/#NN-descricao-curta` (ex.: `feat/#52-pacote-dinheiro`). O branch só se cria quando o ticket começa.
 
