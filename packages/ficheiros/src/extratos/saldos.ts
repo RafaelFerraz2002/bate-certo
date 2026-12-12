@@ -40,7 +40,8 @@ export interface SaldosDoExtrato {
   readonly saldoFinal?: SaldoFinal;
   /**
    * Os rótulos a meio dos movimentos (o transporte de página, por exemplo): o saldo depois do
-   * movimento com este índice, a contar do zero. Com dois rótulos no mesmo sítio, fica o último.
+   * movimento com este índice, a contar do zero. Com dois rótulos no mesmo sítio, fica o último. O
+   * saldo disponível, autorizado ou cativo não conta.
    */
   readonly pontosDeControlo: ReadonlyMap<number, Cents>;
   readonly avisos: readonly string[];
