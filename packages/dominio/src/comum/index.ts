@@ -58,6 +58,7 @@ export {
   todosOsNumeros,
 } from './numeros-de-documento.ts';
 export {
+  completarLimites,
   LIMITES_SOMA_POR_OMISSAO,
   procurarSoma,
   type ItemSoma,

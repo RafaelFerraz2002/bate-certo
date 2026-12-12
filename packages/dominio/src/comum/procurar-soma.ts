@@ -47,8 +47,12 @@ export type ResultadoSoma<T> =
 /** Uma solução tem pelo menos 2 itens: um só item igual ao alvo é o emparelhamento 1:1, não este. */
 const MIN_ITENS = 2;
 
-/** Os limites pedidos, com os por omissão onde faltam (um `undefined` explícito também falta). */
-function completarLimites(limites: Partial<LimitesSoma>): LimitesSoma {
+/**
+ * Os limites pedidos, com os por omissão onde faltam (um `undefined` explícito também falta).
+ *
+ * @throws RangeError se um limite não for um inteiro ≥ 0, ou `preferir` não for um dos dois.
+ */
+export function completarLimites(limites: Partial<LimitesSoma>): LimitesSoma {
   const omissao = LIMITES_SOMA_POR_OMISSAO;
   const completos = {
     maxItens: limites.maxItens ?? omissao.maxItens,
