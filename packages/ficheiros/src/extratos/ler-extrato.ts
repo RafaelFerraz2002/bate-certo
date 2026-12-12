@@ -3,7 +3,9 @@
 // geometria por página, percorrer as linhas, datas, saldos e reconciliação), sem lógica nova; sem a
 // global LEDGER (o modo vem nas opções); o ano por omissão vem de quem chama (do relógio injetado), em
 // vez do ano atual; sem movimentos dá o erro da app (app/template.html, processQueue) aqui, em vez de
-// mais tarde, na interface; devolve um `ExtratoLido` (#73), sem alterar a entrada.
+// mais tarde, na interface; com uma só coluna de números (sem coluna de saldo), o mesmo erro, como
+// pede o #81 (a app lia essa coluna como a do saldo); devolve um `ExtratoLido` (#73), sem alterar a
+// entrada.
 // Decisões do dono (2026-12-12, #81) na passagem de cada linha reconciliada a `MovimentoLido`, que
 // exige um valor maior do que zero (ganha o modelo; a app deixava passar o zero):
 // - 1A: uma linha com o valor 0 (fica `rever` na reconciliação) leva o montante lido, se for maior
@@ -21,7 +23,7 @@
 import { formatarData, type ExtratoLido, type MovimentoLido } from '@bate-certo/dominio';
 
 import { resolverDatas, type DatasDaLinha, type OpcoesDatas } from './datas.ts';
-import { geometriasDoExtrato } from './geometria.ts';
+import { geometriasDoExtrato, type GeometriaDaPagina } from './geometria.ts';
 import { limparLinhas, textoDasPaginas, type PaginaLida } from './linhas.ts';
 import { lerMetadadosExtrato } from './metadados.ts';
 import { lerLinhasDoExtrato, type MovimentoBruto } from './movimentos.ts';
@@ -40,7 +42,7 @@ export const LEITURA_EXTRATO = Object.freeze({
     `Linha sem montante ignorada: ${data} ${descritivo}`.trimEnd(),
 });
 
-/** O extrato não tem movimentos que se leiam (por exemplo, não tem coluna de saldo). */
+/** O extrato não tem movimentos que se leiam ou não tem coluna de saldo. */
 export class ErroExtratoSemMovimentos extends Error {
   override readonly name = 'ErroExtratoSemMovimentos';
 }
@@ -112,13 +114,20 @@ export function movimentosLidos(
 }
 
 /**
+ * O #81 pede o erro sem coluna de saldo. A geometria toma sempre a coluna mais à direita pelo saldo:
+ * com uma só coluna de números em todas as páginas, essa é a dos montantes, e não há saldo.
+ */
+const temColunaDeSaldo = (geometrias: readonly (GeometriaDaPagina | null)[]): boolean =>
+  geometrias.some((g) => g !== null && g.colunas.length >= 2);
+
+/**
  * ⚠️ Lê um extrato em PDF a partir das páginas (as linhas do `agruparEmLinhas`), pelas regras da app:
  * limpa as linhas; lê os metadados e o período do texto todo; encontra a tabela de cada página;
  * percorre as linhas e monta os movimentos; resolve as datas; escolhe os saldos e reconcilia. Cada
  * passo é provisório como na sua função. Não altera a entrada.
  *
- * Dá `ErroExtratoSemMovimentos` se não houver movimentos, e `ErroDatasExtrato` se precisar do ano e
- * o extrato não o disser nem houver `anoPorOmissao`.
+ * Dá `ErroExtratoSemMovimentos` se não houver movimentos ou coluna de saldo, e `ErroDatasExtrato`
+ * se precisar do ano e o extrato não o disser nem houver `anoPorOmissao`.
  */
 export function lerExtratoDePaginas(
   paginas: readonly PaginaLida[],
@@ -127,8 +136,9 @@ export function lerExtratoDePaginas(
   const modo = opcoes.modo ?? 'banco';
   const limpas = paginas.map(limparLinhas);
   const { metadados, periodo: doCabecalho } = lerMetadadosExtrato(textoDasPaginas(limpas));
-  const linhas = lerLinhasDoExtrato(limpas, geometriasDoExtrato(limpas), { modo });
-  if (linhas.movimentos.length === 0) {
+  const geometrias = geometriasDoExtrato(limpas);
+  const linhas = lerLinhasDoExtrato(limpas, geometrias, { modo });
+  if (linhas.movimentos.length === 0 || !temColunaDeSaldo(geometrias)) {
     throw new ErroExtratoSemMovimentos(LEITURA_EXTRATO.erroSemMovimentos);
   }
   const datas = resolverDatas(linhas.movimentos, doCabecalho, opcoes);

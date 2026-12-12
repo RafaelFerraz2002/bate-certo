@@ -234,6 +234,20 @@ describe('lerExtratoDePaginas: sem movimentos', () => {
       ),
     );
   });
+
+  it('uma tabela só com a coluna dos montantes (sem coluna de saldo): dá erro em português', () => {
+    // O layout com o montante com sinal, sem a coluna mais à direita (o «Saldo» e os saldos).
+    const { paginas } = gerar({ layout: 'coluna-com-sinal', extrato: { movimentos: 8 } });
+    const semSaldo = paginas.map((p) => {
+      const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
+      return { ...p, palavras: p.palavras.filter((w) => w.caixa.x1 !== direita) };
+    });
+    expect(() => lerExtratoDePaginas(paginasLidas(semSaldo))).toThrow(
+      new ErroExtratoSemMovimentos(
+        'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
+      ),
+    );
+  });
 });
 
 describe('lerExtratoDePaginas: opções', () => {
