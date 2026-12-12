@@ -153,11 +153,14 @@ function indexar<T, M, L>(
   return porElemento;
 }
 
-const porData = <T>(lista: T[], data: (item: T) => DataCivil): readonly T[] =>
+/** Ordena `lista` por data (no mesmo dia, pela ordem recebida) e congela-a. */
+export const porData = <T>(lista: T[], data: (item: T) => DataCivil): readonly T[] =>
   Object.freeze(lista.sort((a, b) => compararDatas(data(a), data(b))));
 
-const depoisDe = (data: DataCivil, limite: DataCivil): boolean => compararDatas(data, limite) > 0;
-const antesDe = (data: DataCivil, limite: DataCivil): boolean => compararDatas(data, limite) < 0;
+export const depoisDe = (data: DataCivil, limite: DataCivil): boolean =>
+  compararDatas(data, limite) > 0;
+export const antesDe = (data: DataCivil, limite: DataCivil): boolean =>
+  compararDatas(data, limite) < 0;
 
 function daContabilidade<M extends ElementoPendente, L extends ElementoPendente>(
   linhas: readonly L[],
@@ -202,10 +205,12 @@ function doBanco<M extends ElementoPendente, L extends ElementoPendente>(
   for (const movimento of movimentos) {
     if (depoisDe(movimento.data, referencia)) continue;
     const par = parDoMovimento.get(movimento);
-    const contab = par === undefined ? undefined : extremos(par.linhas);
     if (par === undefined) {
       banco.push(Object.freeze({ movimento }));
-    } else if (contab !== undefined && depoisDe(contab.ultima, referencia)) {
+      continue;
+    }
+    const contab = extremos(par.linhas);
+    if (contab !== undefined && depoisDe(contab.ultima, referencia)) {
       const texto = 'lançado na contabilidade em';
       banco.push(
         Object.freeze({ movimento, nota: nota('lancado-na-contabilidade', contab.ultima, texto) }),

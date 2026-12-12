@@ -10,7 +10,10 @@ import { cents, somar, type Cents } from '@bate-certo/dinheiro';
 import { compararDatas, formatarData, procurarSoma, somarDias } from '../comum/index.ts';
 import type { PeriodoAReconciliar } from './conta-12.ts';
 import {
+  antesDe,
+  depoisDe,
   mapaDeReconciliacao,
+  porData,
   type AnteriorDoBanco,
   type ElementoPendente,
   type EmparelhamentoDoPeriodo,
@@ -103,64 +106,68 @@ export function explicarDiferencaDeAbertura<M extends ElementoPendente, L extend
 ): ExplicacaoDaAbertura<M, L> | undefined {
   const difInicio = diferencaDeAbertura(mapa, dados);
   if (mapa.diferenca === 0 || mapa.diferenca !== difInicio) return undefined;
-  const { emparelhamento, periodo } = dados;
-  const { pendentes } = mapa;
-  const limites = LIMITES_DIFERENCA_DE_ABERTURA;
+  return pelaContabilidade(mapa, dados, difInicio) ?? peloBanco(mapa, dados.periodo, difInicio);
+}
 
+/** (a) As linhas anteriores ao início sem par, da mais recente para a mais antiga. */
+function pelaContabilidade<M extends ElementoPendente, L extends ElementoPendente>(
+  mapa: MapaDeReconciliacao<M, L>,
+  { emparelhamento, periodo }: DadosDaAbertura<M, L>,
+  difInicio: Cents,
+): ExplicacaoDaAbertura<M, L> | undefined {
   const emparelhadas = new Set(emparelhamento.aceites.flatMap((aceite) => aceite.linhas));
-  const linhasAnteriores = emparelhamento.linhas
-    .filter((l) => compararDatas(l.data, periodo.inicio) < 0 && !emparelhadas.has(l))
+  const anteriores = emparelhamento.linhas
+    .filter((l) => antesDe(l.data, periodo.inicio) && !emparelhadas.has(l))
     .sort((a, b) => compararDatas(b.data, a.data));
-  const linhas = procurar(difInicio, linhasAnteriores, limites.linhasAnteriores);
-  if (linhas !== undefined) {
-    const texto = 'provável pendente de período anterior (ainda não movimentado no banco)';
-    const itens = Object.freeze(
-      linhas.map((linha) =>
-        Object.freeze({
-          linha,
-          nota: Object.freeze({ tipo: 'provavel-pendente-anterior' as const, texto }),
-          provavel: true as const,
-        }),
-      ),
-    );
-    const contabilidade = [...pendentes.contabilidade, ...itens].sort((a, b) =>
-      compararDatas(a.linha.data, b.linha.data),
-    );
-    const novo = { ...pendentes, contabilidade: Object.freeze(contabilidade) };
-    return Object.freeze({
-      procura: 'contabilidade',
-      difInicio,
-      itens,
-      mapa: mapaDeReconciliacao(mapa, Object.freeze(novo)),
-    });
-  }
+  const linhas = procurar(difInicio, anteriores, LIMITES_DIFERENCA_DE_ABERTURA.linhasAnteriores);
+  if (linhas === undefined) return undefined;
+  const texto = 'provável pendente de período anterior (ainda não movimentado no banco)';
+  const nota = Object.freeze({ tipo: 'provavel-pendente-anterior' as const, texto });
+  const itens = Object.freeze(
+    linhas.map((linha) => Object.freeze({ linha, nota, provavel: true as const })),
+  );
+  const contabilidade = porData([...mapa.pendentes.contabilidade, ...itens], (p) => p.linha.data);
+  const pendentes = Object.freeze({ ...mapa.pendentes, contabilidade });
+  return Object.freeze({
+    procura: 'contabilidade',
+    difInicio,
+    itens,
+    mapa: mapaDeReconciliacao(mapa, pendentes),
+  });
+}
 
-  const ate = somarDias(periodo.inicio, limites.diasDepoisDoInicio);
-  const movimentosDoInicio = pendentes.banco
-    .filter((p) => p.nota === undefined && compararDatas(p.movimento.data, ate) <= 0)
+/** (b) Os pendentes do banco sem nota até 45 dias depois do início, do mais antigo ao mais recente. */
+function peloBanco<M extends ElementoPendente, L extends ElementoPendente>(
+  mapa: MapaDeReconciliacao<M, L>,
+  { inicio }: PeriodoAReconciliar,
+  difInicio: Cents,
+): ExplicacaoDaAbertura<M, L> | undefined {
+  const ate = somarDias(inicio, LIMITES_DIFERENCA_DE_ABERTURA.diasDepoisDoInicio);
+  const doInicio = mapa.pendentes.banco
+    .filter((p) => p.nota === undefined && !depoisDe(p.movimento.data, ate))
     .map((p) => p.movimento)
     .sort((a, b) => compararDatas(a.data, b.data));
-  const movimentos = procurar(difInicio, movimentosDoInicio, limites.movimentosDoBanco);
+  const movimentos = procurar(difInicio, doInicio, LIMITES_DIFERENCA_DE_ABERTURA.movimentosDoBanco);
   if (movimentos === undefined) return undefined;
-  const texto = `provável regularização de um pendente anterior a ${formatarData(periodo.inicio)} (já estava no saldo contabilístico de abertura)`;
+  const texto = `provável regularização de um pendente anterior a ${formatarData(inicio)} (já estava no saldo contabilístico de abertura)`;
   const nota = Object.freeze({
     tipo: 'provavel-regularizacao-anterior' as const,
-    data: periodo.inicio,
+    data: inicio,
     texto,
   });
   const itens = Object.freeze(
     movimentos.map((movimento) => Object.freeze({ movimento, nota, provavel: true as const })),
   );
   const regularizados = new Set<M>(movimentos);
-  const novo = {
-    ...pendentes,
-    banco: Object.freeze(pendentes.banco.filter((p) => !regularizados.has(p.movimento))),
-    anteriores: Object.freeze([...pendentes.anteriores, ...itens]),
-  };
+  const pendentes = Object.freeze({
+    ...mapa.pendentes,
+    banco: Object.freeze(mapa.pendentes.banco.filter((p) => !regularizados.has(p.movimento))),
+    anteriores: Object.freeze([...mapa.pendentes.anteriores, ...itens]),
+  });
   return Object.freeze({
     procura: 'banco',
     difInicio,
     itens,
-    mapa: mapaDeReconciliacao(mapa, Object.freeze(novo)),
+    mapa: mapaDeReconciliacao(mapa, pendentes),
   });
 }
