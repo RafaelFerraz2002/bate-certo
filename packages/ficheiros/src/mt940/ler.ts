@@ -6,23 +6,21 @@
 // um débito e RD (estorno de débito) é um crédito, pela norma SWIFT (a app fazia ao contrário: erro da
 // app, decisão do dono no #86, 2026-12-12, igual à do PR #148); dinheiro em Cents, a partir do texto.
 
-import { cents, formatar, somar, type Cents } from '@bate-certo/dinheiro';
+import { cents, formatar, lerValor, type Cents } from '@bate-certo/dinheiro';
 import {
   compararDatas,
-  criarDataCivil,
   diaSeguinte,
   diasEntre,
   validarIban,
+  verificarExtrato,
   type DataCivil,
   type ExtratoLido,
-  type LadoMovimento,
   type MetadadosExtrato,
   type MovimentoLido,
-  type SaldoFinal,
-  type SaldoInicial,
+  type VerificacaoExtrato,
 } from '@bate-certo/dominio';
 
-import { DATAS_EXTRATO } from '../extratos/datas.ts';
+import { DATAS_EXTRATO, dataCivilSeExistir } from '../extratos/datas.ts';
 
 /** ⚠️ Provisório: as escolhas do leitor de MT940 que a norma não fixa, num só sítio. */
 export const LEITURA_MT940 = Object.freeze({
@@ -47,7 +45,7 @@ interface Campo {
   readonly etiqueta: string;
   readonly linha: number;
   /** O texto depois da etiqueta e, a seguir, as linhas de continuação, como vieram. */
-  readonly linhas: string[];
+  readonly linhas: [string, ...string[]];
 }
 
 const ETIQUETA = /^:(\d{2}[A-Z]?):/;
@@ -62,20 +60,15 @@ const SALDO = /^([CD])(\d{6})([A-Z]{3})(\d+,\d{0,2})$/;
  * (as referências) não se lê.
  */
 const MOVIMENTO = /^(\d{6})(\d{4})?(RC|RD|C|D)[A-Z]?(\d+,\d{0,2})[NFS][A-Z0-9]{3}/;
-/** A marca do `:61:` e o lado do movimento, pela norma SWIFT (decisão do dono, #86). */
-const LADO_DA_MARCA: Readonly<Record<string, LadoMovimento>> = Object.freeze({
-  C: 'C',
-  D: 'D',
-  RC: 'D',
-  RD: 'C',
-});
 const IBAN = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/;
 /** Os campos que só podem aparecer uma vez: mais um é outro extrato. */
 const CAMPOS_UNICOS = new Set(['20', '25', '28C', '60F', '62F']);
 const MAL_FORMADO_SALDO =
   'está mal formado (C ou D, a data AAMMDD, a moeda e o montante, como C310131EUR1500,00).';
 const MAL_FORMADO_MOVIMENTO =
-  'Linha %: o :61: está mal formado (a data-valor AAMMDD, a de lançamento MMDD, C, D, RC ou RD, o montante e o código da transação, como 3101150115C250,00NTRF).';
+  'está mal formado (a data-valor AAMMDD, a de lançamento MMDD, C, D, RC ou RD, o montante e o código da transação, como 3101150115C250,00NTRF).';
+/** Mais algarismos (sem os zeros à esquerda) do que cabem nos cêntimos exatos: nem se convertem. */
+const ALGARISMOS_A_MAIS = /^0*[1-9]\d{16}/;
 
 const erroNaLinha = (linha: number, mensagem: string): ErroMt940 =>
   new ErroMt940(`Linha ${linha}: ${mensagem}`);
@@ -122,41 +115,45 @@ function partirEmCampos(texto: string): Campo[] {
   return campos;
 }
 
-/** O montante `1234,56` (ou `1234,5`, ou `1234,`) em cêntimos, contado com inteiros. */
+/**
+ * O montante `1234,56` (ou `1234,5`, ou `1234,`), já conferido pela expressão do campo, em cêntimos,
+ * com o `lerValor` (sem a vírgula do fim, que ele não aceita). Um número com algarismos a mais nem se
+ * converte (seria lento e sairia sempre do limite).
+ */
 function lerMontante(texto: string, linha: number, campo: string): Cents {
-  const [inteiros = '', decimais = ''] = texto.split(',');
-  const total = BigInt(inteiros) * 100n + BigInt(decimais.padEnd(2, '0'));
-  if (total > BigInt(Number.MAX_SAFE_INTEGER)) {
+  const lido = ALGARISMOS_A_MAIS.test(texto) ? null : lerValor(texto.replace(/,$/, ''));
+  if (!lido?.ok) {
     throw erroNaLinha(
       linha,
       `o montante do ${campo} é demasiado grande para se ler sem perder cêntimos.`,
     );
   }
-  return cents(Number.parseInt(total.toString(), 10));
+  return lido.valor;
 }
+
+/** Os 2 algarismos de `texto` que começam na posição `i`, como número. */
+const doisAlgarismos = (texto: string, i: number): number =>
+  Number.parseInt(texto.slice(i, i + 2), 10);
 
 /** Uma data `AAMMDD`, com o ano em 2000–2099. */
 function lerData(aammdd: string, linha: number, oQue: string): DataCivil {
-  const [ano, mes, dia] = [0, 2, 4].map((i) => Number.parseInt(aammdd.slice(i, i + 2), 10));
-  try {
-    return criarDataCivil(LEITURA_MT940.seculoDoAnoCurto + (ano ?? 0), mes ?? 0, dia ?? 0);
-  } catch {
-    throw erroNaLinha(linha, `${oQue} não existe no calendário.`);
-  }
+  const data = dataCivilSeExistir(
+    LEITURA_MT940.seculoDoAnoCurto + doisAlgarismos(aammdd, 0),
+    doisAlgarismos(aammdd, 2),
+    doisAlgarismos(aammdd, 4),
+  );
+  if (data === null) throw erroNaLinha(linha, `${oQue} não existe no calendário.`);
+  return data;
 }
 
 /** A data de lançamento `MMDD`: no ano (o da data-valor, o anterior ou o seguinte) mais perto dela. */
 function dataDeLancamento(mmdd: string, dataValor: DataCivil, linha: number): DataCivil {
-  const [mes, dia] = [0, 2].map((i) => Number.parseInt(mmdd.slice(i, i + 2), 10));
-  const candidatas = [dataValor.ano - 1, dataValor.ano, dataValor.ano + 1].flatMap((ano) => {
-    try {
-      return [criarDataCivil(ano, mes ?? 0, dia ?? 0)];
-    } catch {
-      return [];
-    }
-  });
+  const [mes, dia] = [doisAlgarismos(mmdd, 0), doisAlgarismos(mmdd, 2)];
   const distancia = (data: DataCivil): number => Math.abs(diasEntre(dataValor, data));
-  const maisPerto = candidatas.sort((a, b) => distancia(a) - distancia(b))[0];
+  const maisPerto = [dataValor.ano - 1, dataValor.ano, dataValor.ano + 1]
+    .map((ano) => dataCivilSeExistir(ano, mes, dia))
+    .filter((data) => data !== null)
+    .sort((a, b) => distancia(a) - distancia(b))[0];
   if (
     maisPerto === undefined ||
     distancia(maisPerto) > LEITURA_MT940.diasEntreDataValorELancamento
@@ -169,15 +166,17 @@ function dataDeLancamento(mmdd: string, dataValor: DataCivil, linha: number): Da
   return maisPerto;
 }
 
+/** O `:60F:` ou o `:62F:` lido, com a linha onde está. */
 interface SaldoLido {
   readonly valor: Cents;
   readonly data: DataCivil;
+  readonly linha: number;
 }
 
 /** O `:60F:` ou o `:62F:`: o saldo com sinal (D é negativo) e a sua data. */
 function lerSaldo({ etiqueta, linha, linhas }: Campo): SaldoLido {
   const campo = `:${etiqueta}:`;
-  const saldo = SALDO.exec(linhas[0]?.trimEnd() ?? '');
+  const saldo = SALDO.exec(linhas[0].trimEnd());
   if (!saldo) throw erroNaLinha(linha, `o ${campo} ${MAL_FORMADO_SALDO}`);
   const [, marca, aammdd = '', moeda, montante = ''] = saldo;
   if (moeda !== LEITURA_MT940.moeda) {
@@ -190,14 +189,15 @@ function lerSaldo({ etiqueta, linha, linhas }: Campo): SaldoLido {
   return {
     valor: marca === 'D' ? cents(0 - valor) : valor,
     data: lerData(aammdd, linha, `a data do ${campo}`),
+    linha,
   };
 }
 
 /** Um `:61:`, ainda sem o descritivo (vem no `:86:` a seguir). */
 function lerMovimento({ linha, linhas }: Campo): MovimentoLido {
-  const movimento = MOVIMENTO.exec(linhas[0] ?? '');
-  if (!movimento) throw new ErroMt940(MAL_FORMADO_MOVIMENTO.replace('%', String(linha)));
-  const [, aammdd = '', mmdd, marca = '', montante = ''] = movimento;
+  const movimento = MOVIMENTO.exec(linhas[0]);
+  if (!movimento) throw erroNaLinha(linha, `o :61: ${MAL_FORMADO_MOVIMENTO}`);
+  const [, aammdd = '', mmdd, marca, montante = ''] = movimento;
   const valor = lerMontante(montante, linha, ':61:');
   if (valor <= 0) throw erroNaLinha(linha, 'o montante do :61: tem de ser maior do que zero.');
   const dataValor = lerData(aammdd, linha, 'a data-valor do :61:');
@@ -205,7 +205,9 @@ function lerMovimento({ linha, linhas }: Campo): MovimentoLido {
     dataLancamento: mmdd === undefined ? dataValor : dataDeLancamento(mmdd, dataValor, linha),
     dataValor,
     valor,
-    lado: LADO_DA_MARCA[marca] ?? 'C',
+    // Pela norma SWIFT (decisão do dono, #86): RC (estorno de crédito) é um débito e RD (estorno
+    // de débito) é um crédito.
+    lado: marca === 'C' || marca === 'RD' ? 'C' : 'D',
     descritivo: '',
     confianca: 1,
     estado: 'ok',
@@ -216,7 +218,7 @@ function lerMovimento({ linha, linhas }: Campo): MovimentoLido {
 
 /** O `:25:`: um IBAN (sem espaços, em maiúsculas, com o controlo conferido) ou um n.º de conta. */
 function lerConta({ linha, linhas }: Campo): MetadadosExtrato {
-  const conta = linhas[0]?.trim() ?? '';
+  const conta = linhas[0].trim();
   if (conta === '') throw erroNaLinha(linha, 'a conta (:25:) está vazia.');
   const compacta = conta.replace(/\s/g, '').toUpperCase();
   return IBAN.test(compacta)
@@ -224,20 +226,18 @@ function lerConta({ linha, linhas }: Campo): MetadadosExtrato {
     : { numeroConta: conta };
 }
 
-/** R4: o saldo inicial mais os movimentos tem de dar o saldo final. */
-function conferirSaldos(inicial: Cents, movimentos: readonly MovimentoLido[], final: Cents): void {
-  let calculado: Cents;
+/** R4, pela cadeia de saldos do domínio: o saldo inicial mais os movimentos tem de dar o final. */
+function conferirSaldos(extrato: ExtratoLido, final: Cents): void {
+  let verificacao: VerificacaoExtrato;
   try {
-    calculado = somar([
-      inicial,
-      ...movimentos.map((m) => (m.lado === 'C' ? m.valor : cents(0 - m.valor))),
-    ]);
+    verificacao = verificarExtrato(extrato);
   } catch {
+    // Os movimentos lidos aqui são todos válidos: a única falha possível é a da soma exata.
     throw new ErroMt940('A soma dos movimentos sai do limite exato dos inteiros.');
   }
-  if (calculado !== final) {
+  if (verificacao.saldoFinalBate === false) {
     throw new ErroMt940(
-      `O saldo inicial mais os movimentos (${formatar(calculado)}) não dá o saldo final (${formatar(final)}).`,
+      `O saldo inicial mais os movimentos (${formatar(verificacao.saldoFinalCalculado)}) não dá o saldo final (${formatar(final)}).`,
     );
   }
 }
@@ -246,7 +246,7 @@ function conferirSaldos(inicial: Cents, movimentos: readonly MovimentoLido[], fi
 interface Leitura {
   metadados: MetadadosExtrato;
   inicial?: SaldoLido;
-  final?: SaldoLido & { readonly linha: number };
+  final?: SaldoLido;
   readonly movimentos: MovimentoLido[];
   /** A etiqueta do campo anterior: um `:86:` só é de um movimento logo a seguir ao `:61:`. */
   anterior?: string;
@@ -258,10 +258,10 @@ interface Leitura {
  */
 const LEITORES: Readonly<Record<string, (campo: Campo, leitura: Leitura) => void>> = Object.freeze({
   '25': (campo, leitura) => {
-    leitura.metadados = { ...lerConta(campo), ...leitura.metadados };
+    leitura.metadados = { ...leitura.metadados, ...lerConta(campo) };
   },
   '28C': ({ linhas }, leitura) => {
-    const numero = linhas[0]?.trim();
+    const numero = linhas[0].trim();
     if (numero) leitura.metadados = { ...leitura.metadados, numeroExtrato: numero };
   },
   '60F': (campo, leitura) => {
@@ -282,7 +282,7 @@ const LEITORES: Readonly<Record<string, (campo: Campo, leitura: Leitura) => void
     movimentos[movimentos.length - 1] = { ...ultimo, descritivo: linhas.join('').trim() };
   },
   '62F': (campo, leitura) => {
-    leitura.final = { ...lerSaldo(campo), linha: campo.linha };
+    leitura.final = lerSaldo(campo);
   },
 });
 
@@ -292,7 +292,7 @@ function lerCampo(campo: Campo, leitura: Leitura): void {
 }
 
 /** O período: do dia a seguir ao saldo inicial até ao dia do saldo final (ou só esse, se é o mesmo). */
-function periodo(inicial: SaldoLido, final: SaldoLido & { readonly linha: number }) {
+function periodo(inicial: SaldoLido, final: SaldoLido) {
   const ordem = compararDatas(inicial.data, final.data);
   if (ordem > 0) {
     throw erroNaLinha(
@@ -336,15 +336,14 @@ export function lerMt940(texto: string): ExtratoLido {
   if (!vistos.has('25')) throw new ErroMt940('Falta a conta (:25:).');
   if (inicial === undefined) throw new ErroMt940('Falta o saldo inicial (:60F:).');
   if (final === undefined) throw new ErroMt940('Falta o saldo final (:62F:).');
-  conferirSaldos(inicial.valor, movimentos, final.valor);
-  const saldoInicial: SaldoInicial = { valor: inicial.valor, origem: 'lido' };
-  const saldoFinal: SaldoFinal = { valor: final.valor, origem: 'lido' };
-  return {
+  const extrato: ExtratoLido = {
     metadados,
     periodo: periodo(inicial, final),
-    saldoInicial,
-    saldoFinal,
+    saldoInicial: { valor: inicial.valor, origem: 'lido' },
+    saldoFinal: { valor: final.valor, origem: 'lido' },
     movimentos,
     avisos: [],
   };
+  conferirSaldos(extrato, final.valor);
+  return extrato;
 }

@@ -302,6 +302,14 @@ describe('lerMt940: montantes em cêntimos (R5)', () => {
         }),
       ),
     ).toBe('Linha 5: o montante do :61: é demasiado grande para se ler sem perder cêntimos.');
+    // Com milhões de algarismos, dá o mesmo erro sem os converter (zeros à esquerda não contam).
+    expect(erroDe(mt940([], { inicial: `:60F:C310131EUR${'9'.repeat(2_000_000)},00` }))).toMatch(
+      /^Linha 4: o montante do :60F: é demasiado grande/,
+    );
+    const comZeros = mt940([], {
+      inicial: `:60F:C310131EUR${'0'.repeat(100)}100,00`,
+    });
+    expect(lerMt940(comZeros).saldoInicial?.valor).toBe(10_000);
   });
 
   it('uma soma fora do limite exato dá erro', () => {
