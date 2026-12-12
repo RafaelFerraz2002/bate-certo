@@ -1,0 +1,16 @@
+:20:STMT20310531
+:25:PT50999900001111222233334
+:28C:5/1
+:60F:C310430EUR0,00
+:61:3105150515C1234,56NMSCNONREF//0001
+:86:Pagamento ficticio de servicos de limpeza ao fornecedor inventado
+, ref. 12/2031 Pagamento ficticio de servicos de limpeza ao forne
+cedor inventado, ref. 12/2031 Pagamento ficticio de servicos de l
+impeza ao fornecedor inventado, ref. 12/2031 Pagamento ficticio d
+e servicos de limpeza ao fornecedor inventado, ref. 12/2031 Pagam
+ento ficticio de servicos de limpeza ao fornecedor inventado, ref
+:61:3105310531D0,01NMSCNONREF//0002
+:86:MOVIMENTO
+:62F:C310531EUR1234,55
+:64:C310531EUR1234,55
+-
