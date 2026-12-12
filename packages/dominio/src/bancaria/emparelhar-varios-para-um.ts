@@ -4,24 +4,17 @@
 // passos foi atingido (a app desistia em silêncio); dinheiro em Cents; datas civis de comum. Ficam
 // iguais: a ordem (n:1 e depois 1:n), o pool, a soma exata e a primeira solução.
 
-import type { Cents } from '@bate-certo/dinheiro';
-
 import {
   completarLimites,
   diasEntre,
   LIMITES_SOMA_POR_OMISSAO,
   procurarSoma,
-  type DataCivil,
   type LimitesSoma,
 } from '../comum/index.ts';
-import type { SemPar } from './emparelhar-um-para-um.ts';
+import type { LinhaAEmparelhar, MovimentoAEmparelhar, SemPar } from './emparelhar-um-para-um.ts';
 
 /** O que os grupos usam de um movimento do banco ou de uma linha da conta 12. */
-export interface ElementoDoGrupo {
-  readonly data: DataCivil;
-  /** R5: positivo, entrou dinheiro; negativo, saiu. */
-  readonly valor: Cents;
-}
+export type ElementoDoGrupo = Pick<MovimentoAEmparelhar | LinhaAEmparelhar, 'data' | 'valor'>;
 
 /** Os limites da procura dos grupos: os da soma de subconjuntos e os dias à volta do "um". */
 export interface LimitesVariosParaUm extends LimitesSoma {
@@ -85,29 +78,30 @@ export function emparelharVariosParaUm<M extends ElementoDoGrupo, L extends Elem
     for (const um of uns) {
       if (usados.has(um)) continue;
       const pool = varios
-        .map((item, posicao) => ({
-          item,
-          posicao,
-          valor: item.valor,
-          distancia: Math.abs(diasEntre(um.data, item.data)),
-        }))
         .filter(
-          ({ item, valor, distancia }) =>
+          (item) =>
             !usados.has(item) &&
-            Math.sign(valor) === Math.sign(um.valor) &&
-            Math.abs(valor) < Math.abs(um.valor) &&
-            distancia <= dias,
+            Math.sign(item.valor) === Math.sign(um.valor) &&
+            Math.abs(item.valor) < Math.abs(um.valor),
         )
-        .sort((a, b) => a.distancia - b.distancia);
+        .map((item) => ({ item, distancia: Math.abs(diasEntre(um.data, item.data)) }))
+        .filter(({ distancia }) => distancia <= dias)
+        .sort((a, b) => a.distancia - b.distancia)
+        .map(({ item }) => item);
       if (pool.length < 2) continue;
       const resultado = procurarSoma(um.valor, pool, limites);
       if ('limiteAtingido' in resultado) limiteAtingido = true;
       if (!('itens' in resultado)) continue;
-      const escolhidos = [...resultado.itens]
-        .sort((a, b) => a.posicao - b.posicao)
-        .map((c) => c.item);
+      const escolhidos = new Set(resultado.itens);
       for (const elemento of [um, ...escolhidos]) usados.add(elemento);
-      sugeridos.push(Object.freeze(agrupar(um, escolhidos)));
+      sugeridos.push(
+        Object.freeze(
+          agrupar(
+            um,
+            varios.filter((item) => escolhidos.has(item)),
+          ),
+        ),
+      );
     }
   };
   procurar(semPar.linhas, semPar.movimentos, (linha, movimentos) => ({
