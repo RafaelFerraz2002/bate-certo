@@ -668,6 +668,23 @@ describe('lerMt940: casos do 2.º review do CodeRabbit (PR #154)', () => {
     expect(lerMt940(mt940([], { conta: `:25:${pt} EUR` })).metadados.iban).toBe(pt);
   });
 
+  it('um prefixo antes da «/» que não é um BIC fica: o :25: sai como veio, como n.º de conta', () => {
+    const conta = `001/${IBAN_FICTICIO}`;
+    expect(lerMt940(mt940([], { conta: `:25:${conta}` })).metadados).toEqual({
+      numeroConta: conta,
+      numeroExtrato: '2/1',
+    });
+    // Com um BIC de 11 caracteres, sai como com o de 8.
+    const iban = ibanPtValido('0033', '000011112222333');
+    expect(lerMt940(mt940([], { conta: `:25:FICTPTPLXXX/${iban}` })).metadados.iban).toBe(iban);
+  });
+
+  it('o bloco {5:} só se aceita depois de «-}», não depois de um «-» simples', () => {
+    expect(erroDe(`${mt940([])}{5:{CHK:000000000000}}\n`)).toBe(
+      'Linha 7: há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.',
+    );
+  });
+
   it('o :28C: é um número, com ou sem a sequência a seguir a «/»', () => {
     for (const numero of ['2', '2/1', '00001/001']) {
       const texto = mt940([]).replace(':28C:2/1', `:28C:${numero}`);

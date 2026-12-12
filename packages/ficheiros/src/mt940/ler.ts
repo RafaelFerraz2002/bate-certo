@@ -69,6 +69,8 @@ const MOVIMENTO = /^(\d{6})(\d{4})?(RC|RD|C|D)([A-Z])?(\d+,\d{0,2})[NFS][A-Z0-9]
 /** O n.º do extrato no `:28C:`: até 5 algarismos e, se vier, a sequência depois de `/` (norma SWIFT). */
 const NUMERO_DO_EXTRATO = /^\d{1,5}(?:\/\d{1,5})?$/;
 const IBAN = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/;
+/** Um BIC (o código SWIFT do banco): 8 ou 11 caracteres. */
+const BIC = /^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/;
 /** Os campos que só podem aparecer uma vez: mais um é outro extrato. */
 const CAMPOS_UNICOS = new Set(['20', '25', '28C', '60F', '62F']);
 /** Os campos lidos que só têm uma linha: uma continuação esconderia um campo (um `:61:` com espaço). */
@@ -159,7 +161,8 @@ function partirEmCampos(texto: string): Campo[] {
     if (terminou) throw erroNaLinha(i + 1, DEPOIS_DO_FIM);
     if (acabaOExtrato(linhas, i, campos)) {
       terminou = true;
-      blocoFinalLido = linha.startsWith('-}{5:');
+      // Depois de um `-` simples não há bloco {5:}; depois de `-}`, só um, se não veio na mesma linha.
+      blocoFinalLido = !linha.startsWith('-}') || linha.startsWith('-}{5:');
     } else juntarLinha(campos, linha, i + 1);
   });
   return campos;
@@ -275,13 +278,17 @@ function lerMovimento({ linha, linhas }: Campo): MovimentoLido {
 
 /**
  * O `:25:`: um IBAN (sem espaços, em maiúsculas, com o controlo conferido) ou um n.º de conta. ⚠️ Das
- * variantes comuns, o BIC antes (`BIC/IBAN`) sai sempre; a moeda depois (`IBAN EUR`) só sai se o
+ * variantes comuns, o BIC antes (`BIC/IBAN`) sai sempre (só se for um BIC; outro prefixo fica, e o
+ * campo sai como n.º de conta); a moeda depois (`IBAN EUR`) só sai se o
  * valor inteiro não passa no controlo e, sem ela, passa (um IBAN completo pode acabar em `EUR`).
  */
 function lerConta({ linha, linhas }: Campo): MetadadosExtrato {
   const conta = linhas[0].trim();
   if (conta === '') throw erroNaLinha(linha, 'a conta (:25:) está vazia.');
-  const compacta = (conta.split('/').at(-1) ?? '').replace(/\s/g, '').toUpperCase();
+  const barra = conta.indexOf('/');
+  const prefixo = barra < 0 ? '' : conta.slice(0, barra).trim().toUpperCase();
+  const semBic = BIC.test(prefixo) ? conta.slice(barra + 1) : conta;
+  const compacta = semBic.replace(/\s/g, '').toUpperCase();
   const semMoeda = compacta.slice(0, -LEITURA_MT940.moeda.length);
   const iban =
     compacta.endsWith(LEITURA_MT940.moeda) && !validarIban(compacta) && validarIban(semMoeda)
