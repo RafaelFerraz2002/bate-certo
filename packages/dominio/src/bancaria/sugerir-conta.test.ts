@@ -63,6 +63,8 @@ describe('sugerirConta', () => {
       expect(pontos('EuroBic', 'BICICLETAS')).toBe(0);
       // Um banco fora da tabela procura-se pelo próprio nome (como a app), mesmo com sinais.
       expect(pontos('Banco (Novo) 2', 'conta banco (novo) 2')).toBe(5);
+      expect(pontos('Banco (Novo)', 'CONTA BANCO (NOVO)')).toBe(5);
+      expect(pontos('Banco (Novo)', 'CONTA BANCO (NOVO)X')).toBe(0);
       expect(pontos('Outro Banco', 'BANCO')).toBe(0);
       expect(pontos(undefined, 'BPI')).toBe(0);
       expect(pontos('   ', 'BPI')).toBe(0);

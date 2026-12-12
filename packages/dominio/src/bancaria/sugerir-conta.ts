@@ -4,7 +4,7 @@
 // base de dados fica na API); só as contas da empresa do extrato (R15); Cents; as razões dos pontos
 // têm tipo, em vez de texto; com os mesmos pontos, as contas ordenam-se pelo número; o nome do banco
 // que não está na tabela procura-se como texto (a app punha-o numa expressão regular sem escapar os
-// sinais, e um parêntese dava erro), e um nome vazio ou só com espaços não dá pontos.
+// sinais, e um parêntese dava erro), inteiro mesmo que comece ou acabe num sinal, e um nome vazio ou só com espaços não dá pontos.
 
 import type { Cents } from '@bate-certo/dinheiro';
 
@@ -104,9 +104,13 @@ function palavrasDoBanco(banco: string | undefined): readonly string[] {
 
 const SINAIS_DAS_EXPRESSOES = /[.*+?^${}()|[\]\\]/g;
 
-/** Procura a `palavra` inteira (o `\b` da app), lida como texto e não como expressão. */
+/**
+ * Procura a `palavra` inteira, lida como texto e não como expressão: sem letras nem algarismos
+ * colados antes ou depois. Nas palavras da tabela é o `\b` da app; num nome que começa ou acaba num
+ * sinal (por exemplo, um parêntese), o `\b` não encontraria o nome sozinho.
+ */
 const palavraInteira = (palavra: string): RegExp =>
-  new RegExp(`\\b${palavra.replace(SINAIS_DAS_EXPRESSOES, '\\$&')}\\b`);
+  new RegExp(`(?<!\\w)${palavra.replace(SINAIS_DAS_EXPRESSOES, '\\$&')}(?!\\w)`);
 
 function pontuar(
   conta: ContaParaSugerir,
