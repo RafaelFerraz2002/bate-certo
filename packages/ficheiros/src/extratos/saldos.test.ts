@@ -135,10 +135,10 @@ describe('saldosDoExtrato: saldo inicial', () => {
     });
   });
 
-  it('⚠️ como na app, sem saldo para deduzir, fica sem saldo inicial e o aviso de «deduzido» sai na mesma', () => {
+  it('sem saldo para deduzir, fica sem saldo inicial e sem o aviso de «deduzido» (desvio à app, #80)', () => {
     const saldos = saldosDoExtrato(linhasLidas([movimentoLido(1000, 'D', null)]));
     expect(saldos.saldoInicial).toBeUndefined();
-    expect(saldos.avisos).toEqual([SALDOS_DO_EXTRATO.avisoSaldoInicialDeduzido]);
+    expect(saldos.avisos).toEqual([]);
   });
 
   it('sem movimentos nem rótulos, não há saldo inicial nem avisos (ficam para a reconciliação)', () => {
@@ -206,7 +206,7 @@ describe('saldosDoExtrato: saldo final', () => {
 });
 
 describe('saldosDoExtrato: pontos de controlo', () => {
-  it('⚠️ como na app, os rótulos a meio dos movimentos, pelo índice do movimento antes deles (o último ganha), também o saldo disponível', () => {
+  it('os rótulos a meio dos movimentos, pelo índice do movimento antes deles (o último ganha), menos o saldo disponível (desvio à app, #80)', () => {
     const saldos = saldosDoExtrato(
       linhasLidas(
         [...DOIS, movimentoLido(1000, 'D', 11_000)],
@@ -219,9 +219,21 @@ describe('saldosDoExtrato: pontos de controlo', () => {
         ],
       ),
     );
-    expect([...saldos.pontosDeControlo]).toEqual([
-      [0, 7000],
-      [1, 12_000],
-    ]);
+    expect([...saldos.pontosDeControlo]).toEqual([[0, 7000]]);
+  });
+
+  it('o saldo disponível, autorizado ou cativo não tapa o rótulo antes dele no mesmo sítio (desvio à app, #80)', () => {
+    const saldos = saldosDoExtrato(
+      linhasLidas(
+        [...DOIS, movimentoLido(1000, 'D', 11_000)],
+        [
+          rotuloLido('TRANSPORTE', 7000, 1),
+          rotuloLido('SALDO DISPONIVEL', 7500, 1),
+          rotuloLido('SALDO AUTORIZADO', 99_000, 2),
+          rotuloLido('SALDO CATIVO', 100, 2),
+        ],
+      ),
+    );
+    expect([...saldos.pontosDeControlo]).toEqual([[0, 7000]]);
   });
 });

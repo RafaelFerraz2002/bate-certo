@@ -5,7 +5,9 @@
 // constante congelada, passada por parâmetro, sem o `K` mutável e exportado; sem alterar o
 // resultado da leitura (a app escrevia nas linhas); dinheiro em `Cents`, com contas exatas (um saldo
 // candidato fora dos inteiros exatos, ou longe demais do anterior, não conta); o IBAN lê-se com o
-// `lerMetadadosExtrato` (#77). A regra fica igual.
+// `lerMetadadosExtrato` (#77). Desvio (erro da app, decisão do dono, 2026-12-12, #80): os traços
+// sozinhos (o zero de uma coluna vazia) não contam como aparições do saldo final calculado. O resto
+// da regra fica igual.
 //
 // O último passo do leitor de extratos em PDF (#80): em vez de confiar em cada número lido, escolhe o
 // caminho de saldos mais coerente com os montantes e os saldos lidos, corrige os erros do OCR e diz
@@ -351,14 +353,15 @@ function reconciliarMovimentos(
 
 /**
  * ⚠️ Quantas vezes o valor (sem sinal) aparece nos números de todas as linhas, com confiança 0,6 ou
- * mais. Como na app, um traço sozinho (o zero de uma coluna vazia) conta quando o valor é zero.
+ * mais. Um traço sozinho (o zero de uma coluna vazia) não conta (desvio à app, #80).
  */
 function aparicoes(paginas: readonly PaginaLida[], valor: Cents, opcoes: OpcoesMontante): number {
   const procurado = Math.abs(valor);
   return paginas
     .flatMap((p) => p.linhas)
     .flatMap((linha) => numerosDaLinha(linha.palavras, 0, opcoes))
-    .filter((n) => n.valor === procurado && n.confianca >= L.confiancaDasAparicoes).length;
+    .filter((n) => !n.traco && n.valor === procurado && n.confianca >= L.confiancaDasAparicoes)
+    .length;
 }
 
 function avisoDaSugestao({ lido, calculado, aparicoes: vezes }: SugestaoSaldoFinal): string {

@@ -278,6 +278,17 @@ describe('reconciliarLeitura: a cadeia de saldos', () => {
     ]);
   });
 
+  it('um saldo disponível a meio não puxa o caminho (desvio à app, #80)', () => {
+    // Na app, o «SALDO DISPONIVEL» de 130,00 € a meio dava +4 ao caminho que lá passava e trocava o
+    // sentido da 1.ª linha. Aqui não é ponto de controlo: ganha o saldo lido da linha seguinte.
+    const movimentos = [lido(3000, null, null), lido(5000, 'C', 12_000)];
+    const disponivel = [rotulo('SALDO DISPONIVEL', 13_000, 1)];
+    expect(resumo(reconciliar(linhasCom(movimentos, 10_000, null, disponivel)))).toEqual([
+      [3000, 'D', 7000, 'auto'],
+      [5000, 'C', 12_000, 'ok'],
+    ]);
+  });
+
   it('o saldo final lido puxa o fim do caminho', () => {
     const movimentos = [lido(1000, null, null), lido(500, null, null)];
     expect(resumo(reconciliar(linhasCom(movimentos, 10_000, 11_500)))).toEqual([
@@ -363,12 +374,10 @@ describe('reconciliarLeitura: saldos inicial e final', () => {
     expect(resumo(leitura)).toEqual([[3000, 'D', 7000, 'ok']]);
   });
 
-  it('⚠️ como na app, sem saldo para deduzir, saem os dois avisos e parte do zero', () => {
+  it('sem saldo para deduzir, só sai o aviso «Saldo inicial não encontrado.» e parte do zero (desvio à app, #80)', () => {
     const leitura = reconciliar(linhasCom([lido(3000, 'C', null)], null));
-    expect(leitura.avisos).toEqual([
-      SALDOS_DO_EXTRATO.avisoSaldoInicialDeduzido,
-      RECONCILIACAO_LEITURA.avisoSemSaldoInicial,
-    ]);
+    expect(leitura.saldoInicial).toBeUndefined();
+    expect(leitura.avisos).toEqual([RECONCILIACAO_LEITURA.avisoSemSaldoInicial]);
     expect(resumo(leitura)).toEqual([[3000, 'C', 3000, 'auto']]);
   });
 
@@ -455,12 +464,20 @@ describe('reconciliarLeitura: R2, o saldo final calculado só se sugere', () => 
     });
   });
 
-  it('⚠️ como na app, com o calculado em zero, os traços das colunas vazias contam como aparições', () => {
-    // A cadeia dá 0; o «SALDO FINAL» lido é 50,00 €. Os 3 traços (zeros de colunas vazias, com
-    // confiança 0,9) chegam para a sugestão.
+  it('com o calculado em zero, os traços das colunas vazias não contam como aparições (desvio à app, #80)', () => {
+    // A cadeia dá 0; o «SALDO FINAL» lido é 50,00 €. Os 3 traços são zeros de colunas vazias, não
+    // o saldo escrito: não há sugestão.
     const paraZero = [lido(10_000, 'D', 0)];
     const tracos = pagina([['-'], ['-'], ['-']]);
-    expect(reconciliar(linhasCom(paraZero, 10_000, 5000), [tracos]).sugestaoSaldoFinal).toEqual({
+    expect(
+      reconciliar(linhasCom(paraZero, 10_000, 5000), [tracos]).sugestaoSaldoFinal,
+    ).toBeUndefined();
+  });
+
+  it('com o calculado em zero, um zero escrito conta como aparição (os traços na mesma linha não)', () => {
+    const paraZero = [lido(10_000, 'D', 0)];
+    const zeros = pagina([['0,00', '-'], ['0,00', '-'], ['0,00']]);
+    expect(reconciliar(linhasCom(paraZero, 10_000, 5000), [zeros]).sugestaoSaldoFinal).toEqual({
       lido: { valor: 5000, origem: 'lido' },
       calculado: 0,
       aparicoes: 3,

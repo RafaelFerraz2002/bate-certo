@@ -4,7 +4,10 @@
 // modo de conta corrente por argumento, em vez da variável global LEDGER; dinheiro em `Cents`, com
 // contas exatas (um saldo deduzido ou pelos totais fora dos inteiros exatos não conta); cada saldo
 // leva a origem (`lido`, `deduzido`, `totais`), em vez das marcas openingGuess e closingFromTotals.
-// A regra fica igual.
+// Desvios (erros da app, decisão do dono, 2026-12-12, #80): o saldo disponível, autorizado ou cativo
+// a meio dos movimentos não é ponto de controlo (como já não era saldo inicial nem final); sem saldo
+// de onde deduzir, não sai o aviso de «deduzido» (fica só o «Saldo inicial não encontrado» da
+// reconciliação). O resto da regra fica igual.
 //
 // O quarto passo do leitor de extratos em PDF (#80): com os movimentos e os rótulos lidos (#79),
 // escolhem-se os saldos inicial e final e os pontos de controlo que puxam a reconciliação.
@@ -113,8 +116,8 @@ function saldoInicialDeduzido(movimentos: LinhasDoExtrato['movimentos']): Cents 
 }
 
 /**
- * ⚠️ Os rótulos a meio dos movimentos, pelo índice do movimento antes deles. Como na app, todos os
- * rótulos contam, também o saldo disponível (a confirmar).
+ * ⚠️ Os rótulos a meio dos movimentos, pelo índice do movimento antes deles. O saldo disponível,
+ * autorizado ou cativo não conta: não é o saldo contabilístico (desvio à app, #80).
  */
 function pontosDeControlo(
   rotulos: readonly RotuloDeSaldo[],
@@ -122,7 +125,7 @@ function pontosDeControlo(
 ): ReadonlyMap<number, Cents> {
   return new Map(
     rotulos
-      .filter((r) => r.movimentosAntes > 0 && r.movimentosAntes < movimentos)
+      .filter((r) => r.movimentosAntes > 0 && r.movimentosAntes < movimentos && naoDisponivel(r))
       .map((r) => [r.movimentosAntes - 1, r.valor]),
   );
 }
@@ -156,9 +159,11 @@ function escolherSaldoFinal(
  * 2. o saldo final: o último rótulo depois do último movimento (menos «a transportar»); senão, o
  *    último «SALDO FINAL/ACTUAL/ATUAL»; senão, pela linha de totais, só com o saldo inicial do passo 1;
  * 3. os pontos de controlo: os rótulos a meio dos movimentos;
- * 4. sem saldo inicial e com movimentos, deduz-se do 1.º movimento com o saldo lido, com um aviso.
+ * 4. sem saldo inicial e com movimentos, deduz-se do 1.º movimento com o saldo lido, com um aviso
+ *    (sem saldo de onde deduzir, fica sem saldo inicial e sem aviso).
  *
- * O saldo disponível, autorizado ou cativo nunca conta como saldo inicial nem final.
+ * O saldo disponível, autorizado ou cativo nunca conta como saldo inicial, final nem ponto de
+ * controlo.
  */
 export function saldosDoExtrato(
   linhas: LinhasDoExtrato,
@@ -172,7 +177,6 @@ export function saldosDoExtrato(
     ...(saldoInicial && { saldoInicial }),
     ...(saldoFinal && { saldoFinal }),
     pontosDeControlo: pontosDeControlo(rotulos, movimentos.length),
-    // ⚠️ Como na app, o aviso sai mesmo quando não houve saldo para deduzir.
-    avisos: inicialLido === undefined && movimentos.length > 0 ? [S.avisoSaldoInicialDeduzido] : [],
+    avisos: saldoInicial?.origem === 'deduzido' ? [S.avisoSaldoInicialDeduzido] : [],
   };
 }
