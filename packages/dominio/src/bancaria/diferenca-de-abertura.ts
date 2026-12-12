@@ -23,12 +23,16 @@ import {
 
 /**
  * ⚠️ Provisórios (os valores da app, app/recengine.js): até 6 linhas anteriores ao início na procura
- * (a); até 4 movimentos do banco, nos 45 dias depois do início, na procura (b).
+ * (a); até 4 movimentos do banco, nos 45 dias depois do início, na procura (b). Nas duas, como o
+ * `subset` da app: só os primeiros 22 do pool e até 60 000 passos; uma procura que chega ao limite de
+ * passos conta como sem explicação, como na app.
  */
 export const LIMITES_DIFERENCA_DE_ABERTURA = Object.freeze({
   linhasAnteriores: 6,
   movimentosDoBanco: 4,
   diasDepoisDoInicio: 45,
+  maxPool: 22,
+  maxPassos: 60_000,
 });
 
 export interface DadosDaAbertura<M, L> {
@@ -85,7 +89,8 @@ function procurar<T extends ElementoPendente>(
 ): readonly T[] | undefined {
   const exato = pool.find((item) => item.valor === alvo);
   if (exato !== undefined) return [exato];
-  const resultado = procurarSoma(alvo, pool, { maxItens });
+  const { maxPool, maxPassos } = LIMITES_DIFERENCA_DE_ABERTURA;
+  const resultado = procurarSoma(alvo, pool, { maxItens, maxPool, maxPassos });
   return 'itens' in resultado ? resultado.itens : undefined;
 }
 

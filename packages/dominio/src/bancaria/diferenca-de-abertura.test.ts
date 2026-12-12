@@ -1,4 +1,4 @@
-import { cents, somar } from '@bate-certo/dinheiro';
+import { cents, somar, type Cents } from '@bate-certo/dinheiro';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -30,9 +30,13 @@ type Emparelhamento = EmparelhamentoDoPeriodo<ElementoPendente, ElementoPendente
 function cenario(
   emparelhamento: Emparelhamento,
   diferenca: number,
-  { referencia = dia(2, 28), banco = 0 }: { referencia?: DataCivil; banco?: number } = {},
+  {
+    inicio = dia(2, 1),
+    referencia = dia(2, 28),
+    banco = 0,
+  }: { inicio?: DataCivil; referencia?: DataCivil; banco?: number } = {},
 ) {
-  const periodo = { inicio: dia(2, 1), referencia };
+  const periodo = { inicio, referencia };
   const pendentes = classificarPendentes(emparelhamento, periodo);
   const saldoBanco = cents(banco);
   const contab = mapaDeReconciliacao({ saldoBanco, saldoContab: cents(0) }, pendentes);
@@ -60,11 +64,13 @@ const soMovimentos = (...movimentos: ElementoPendente[]): Emparelhamento => ({
 });
 
 describe('explicarDiferencaDeAbertura (R10: a diferença de abertura)', () => {
-  it('R10: os limites são os da app (6 linhas, 4 movimentos, 45 dias)', () => {
+  it('R10: os limites são os da app (6 linhas, 4 movimentos, 45 dias, pool de 22, 60 000 passos)', () => {
     expect(LIMITES_DIFERENCA_DE_ABERTURA).toStrictEqual({
       linhasAnteriores: 6,
       movimentosDoBanco: 4,
       diasDepoisDoInicio: 45,
+      maxPool: 22,
+      maxPassos: 60_000,
     });
   });
 
@@ -179,6 +185,23 @@ describe('explicarDiferencaDeAbertura (R10: a diferença de abertura)', () => {
     expect(explicarDiferencaDeAbertura(aos45.mapa, aos45.dados)?.procura).toBe('banco');
     const aos46 = cenario(soMovimentos(el(dia(3, 19), -500)), -500, { referencia });
     expect(explicarDiferencaDeAbertura(aos46.mapa, aos46.dados)).toBe(undefined);
+  });
+
+  it('R10 (b): a janela de 45 dias atravessa o fim do ano', () => {
+    const opcoes = { inicio: dia(12, 1, 2030), referencia: dia(1, 31) };
+    const aos45 = cenario(soMovimentos(el(dia(1, 15), -500)), -500, opcoes);
+    expect(explicarDiferencaDeAbertura(aos45.mapa, aos45.dados)?.procura).toBe('banco');
+    const aos46 = cenario(soMovimentos(el(dia(1, 16), -500)), -500, opcoes);
+    expect(explicarDiferencaDeAbertura(aos46.mapa, aos46.dados)).toBe(undefined);
+  });
+
+  it('recusa saldos de abertura que não são cêntimos inteiros seguros', () => {
+    const { mapa, dados } = cenario(soLinhas(el(dia(1, 20), -500)), -500);
+    for (const errado of [Number.NaN, Infinity, 0.5]) {
+      expect(() =>
+        explicarDiferencaDeAbertura(mapa, { ...dados, saldoBancoAbertura: errado as Cents }),
+      ).toThrow(RangeError);
+    }
   });
 
   it('R10 (b): um subconjunto de até 4 movimentos; com 5, não chega; os que têm nota não entram', () => {
