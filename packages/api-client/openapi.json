@@ -1,0 +1,53 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/saude": {
+      "get": {
+        "operationId": "SaudeController_ver",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "O servidor está a responder.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaSaude"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Saude"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Bate Certo",
+    "description": "API do Bate Certo: conciliações contabilísticas.",
+    "version": "0.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "RespostaSaude": {
+        "type": "object",
+        "properties": {
+          "estado": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        },
+        "required": [
+          "estado"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

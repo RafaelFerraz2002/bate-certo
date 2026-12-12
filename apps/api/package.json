@@ -7,20 +7,33 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "build": "vite build",
+    "start": "vite build && node --enable-source-maps dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "gerar-migracao": "drizzle-kit generate",
-    "migrar": "drizzle-kit migrate"
+    "migrar": "drizzle-kit migrate",
+    "gerar-api-client": "vite build && node dist/gerar-api-client.js"
   },
   "devDependencies": {
     "@bate-certo/dados-ficticios": "workspace:*",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",
+    "openapi-typescript": "7.13.0",
     "typescript": "~6.0.3",
+    "vite": "8.4.0",
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@bate-certo/contratos": "workspace:*",
+    "@nestjs/common": "12.6.3",
+    "@nestjs/core": "12.6.3",
+    "@nestjs/platform-express": "12.6.3",
+    "@nestjs/swagger": "12.1.3",
     "drizzle-orm": "0.45.4",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "4.6.7"
   }
 }

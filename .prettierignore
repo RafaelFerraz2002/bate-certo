@@ -11,3 +11,8 @@ pnpm-lock.yaml
 
 # JSON gerado pelo drizzle-kit (o diário e os retratos das migrações).
 apps/api/src/database/migracoes/meta/
+
+# O @bate-certo/api-client gerado da API (#163): um teste compara-o byte a byte com o que o gerador
+# escreve, por isso não se reformata.
+packages/api-client/openapi.json
+**/*.gen.ts
