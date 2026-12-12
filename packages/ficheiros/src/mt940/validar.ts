@@ -1,7 +1,9 @@
 // Portado da app Gabinete 1.10.30: app/parser.js (validateMT940). Mudanças: dinheiro em Cents, com a
 // soma exata (uma soma fora do limite dá um erro, em vez de um número errado); um montante mal formado
-// dá um erro próprio, em vez de NaN; as mensagens dizem o n.º da linha e não citam o conteúdo
-// (ADR-004); RC (estorno de crédito) subtrai e RD (estorno de débito) soma, pela norma SWIFT (a app
+// dá um erro próprio, em vez de NaN; as mensagens de uma linha dizem o seu n.º e não a citam (a app
+// citava a linha, inteira ou até 40 caracteres); as do ficheiro todo (o fim, o :20: e o :25:, os
+// saldos) não têm n.º de linha, e a dos saldos que não batem diz o saldo calculado e o saldo final,
+// como a app; RC (estorno de crédito) subtrai e RD (estorno de débito) soma, pela norma SWIFT (a app
 // fazia ao contrário: erro da app, decisão do dono no PR #148, 2026-12-12); a regra fica igual no resto,
 // incluindo o dia e o mês só por intervalo e as linhas a mais do :86: depois do último movimento.
 
