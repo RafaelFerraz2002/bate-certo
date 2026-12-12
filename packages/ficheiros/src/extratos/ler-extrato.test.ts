@@ -376,6 +376,14 @@ describe('movimentosLidos: de cada linha reconciliada ao movimento lido', () => 
     expect(avisos).toEqual(['Linha sem montante ignorada: 05/03/2026 TRF RECEBIDA']);
   });
 
+  it('1A: o aviso de uma linha sem descritivo acaba na data, sem espaço a mais', () => {
+    const r = reconciliado({ montante: null, lado: null, saldo: valorLido(10_000, 1) }, 0, 'rever');
+    const semDescritivo = { ...r, lido: { ...r.lido, descritivo: '' } };
+    expect(movimentosLidos([semDescritivo], [datas]).avisos).toEqual([
+      'Linha sem montante ignorada: 05/03/2026',
+    ]);
+  });
+
   it('uma linha sem datas resolvidas é um erro de programação', () => {
     const r = reconciliado(
       { montante: valorLido(3000, 1), lado: 'C', saldo: valorLido(10_000, 1) },

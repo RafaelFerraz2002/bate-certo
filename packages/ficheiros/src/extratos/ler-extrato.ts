@@ -34,7 +34,7 @@ export const LEITURA_EXTRATO = Object.freeze({
     'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
   /** 1A: uma linha com o valor 0 e sem montante lido (decisão do dono, 2026-12-12, #81). */
   avisoLinhaSemMontante: (data: string, descritivo: string): string =>
-    `Linha sem montante ignorada: ${data} ${descritivo}`,
+    `Linha sem montante ignorada: ${data} ${descritivo}`.trimEnd(),
 });
 
 /** O extrato não tem movimentos que se leiam (por exemplo, não tem coluna de saldo). */
