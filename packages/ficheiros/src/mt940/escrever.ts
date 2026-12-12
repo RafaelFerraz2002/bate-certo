@@ -8,7 +8,9 @@
 // escreve), e sem período usa a data do último movimento, como o :20:; o :86: tem uma só linha, com
 // os primeiros 65 caracteres do descritivo, e o resto dá o aviso de corte (a app escrevia até 6
 // linhas de 65 e o Primavera só guarda uma, a 2.ª, e perde o início: erro da app, decisão do dono no
-// #156, 2026-12-12).
+// #156, 2026-12-12); o saldo inicial negativo sai como a app (`:60F:D…`, norma SWIFT), mas dá um
+// aviso, porque o Primavera o lê como positivo e a coluna Saldo fica errada (decisão do dono no #157,
+// 2026-12-12).
 
 import type { Cents } from '@bate-certo/dinheiro';
 import {
@@ -61,7 +63,7 @@ export interface OpcoesMt940 {
 export interface Mt940Escrito {
   /** O ficheiro, só com ASCII, com CRLF e a acabar em `-`. */
   readonly texto: string;
-  /** Em português: os descritivos cortados. */
+  /** Em português: o saldo inicial negativo (primeiro) e os descritivos cortados. */
   readonly avisos: readonly string[];
 }
 
@@ -129,6 +131,15 @@ function linhasDoMovimento(m: MovimentoLido, i: number): string[] {
     `:86:${descritivoSwift(m.descritivo).slice(0, MT940.larguraDaLinha)}`,
   ];
 }
+
+/**
+ * ⚠️ O aviso do saldo inicial negativo: o :60F: segue a norma SWIFT (`D`), mas no teste de importação
+ * na empresa de demonstração (2026-12-12) o Primavera leu-o como positivo, sem avisar, e a coluna
+ * Saldo ficou errada; o saldo final (`:62F:D…`) foi bem lido. Fica assim até se saber o que o
+ * Primavera aceita (decisão do dono, #157).
+ */
+const AVISO_SALDO_INICIAL_NEGATIVO =
+  'Este extrato começa com saldo negativo: no Primavera, o saldo inicial aparece como positivo e a coluna Saldo fica errada. Os movimentos e o saldo final estão certos.';
 
 /** Um aviso por descritivo cortado no :86: (com mais de 65 caracteres). */
 function avisosDeCorte(movimentos: readonly MovimentoLido[]): string[] {
@@ -210,7 +221,8 @@ export function escreverMt940(extrato: ExtratoLido, opcoes: OpcoesMt940 = {}): M
     const motivo = validacao.erros[0] ?? 'o n.º de movimentos não confere';
     throw new ErroMt940(`O MT940 gerado não passou a validação: ${minusculaInicial(motivo)}`);
   }
-  return { texto, avisos: avisosDeCorte(corrigido.movimentos) };
+  const avisoDoSaldo = inicial < 0 ? [AVISO_SALDO_INICIAL_NEGATIVO] : [];
+  return { texto, avisos: [...avisoDoSaldo, ...avisosDeCorte(corrigido.movimentos)] };
 }
 
 /**

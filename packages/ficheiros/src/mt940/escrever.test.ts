@@ -176,6 +176,58 @@ describe('escreverMt940: os campos', () => {
   });
 });
 
+describe('escreverMt940: o saldo inicial negativo dá um aviso (o Primavera lê-o como positivo, #157)', () => {
+  const AVISO_SALDO =
+    'Este extrato começa com saldo negativo: no Primavera, o saldo inicial aparece como positivo e a coluna Saldo fica errada. Os movimentos e o saldo final estão certos.';
+  const comSaldoInicial = (saldoInicial: number): ExtratoLido =>
+    extrato(dia(2031, 1, 1), dia(2031, 1, 31), saldoInicial, [
+      movimento(dia(2031, 1, 2), 'C', 1_000, 'TRF DE CLIENTE FICTICIO'),
+    ]);
+
+  it('negativo: o aviso, e o ficheiro continua igual ao de referência (:60F:D…, norma SWIFT)', () => {
+    const { texto, avisos } = escreverMt940(NEGATIVO);
+    expect(avisos).toEqual([AVISO_SALDO]);
+    expect(texto).toBe(readFileSync(join(REFERENCIA, 'saldo-negativo.txt'), 'latin1'));
+    expect(texto).toContain('\r\n:60F:D311231EUR200,00\r\n');
+  });
+
+  it('−0,01 € já dá o aviso', () => {
+    const { texto, avisos } = escreverMt940(comSaldoInicial(-1));
+    expect(avisos).toEqual([AVISO_SALDO]);
+    expect(texto).toContain('\r\n:60F:D301231EUR0,01\r\n');
+  });
+
+  it.each([
+    ['0,00 €', 0],
+    ['−0', -0],
+    ['0,01 €', 1],
+    ['1500,00 €', 150_000],
+  ])('%s: sem aviso', (_nome, saldoInicial) => {
+    const { texto, avisos } = escreverMt940(comSaldoInicial(saldoInicial));
+    expect(avisos).toEqual([]);
+    expect(texto).toMatch(/\r\n:60F:C301231EUR/);
+  });
+
+  it('um saldo final negativo, com o inicial positivo, não dá o aviso', () => {
+    const lido = extrato(dia(2031, 1, 1), dia(2031, 1, 31), 100, [
+      movimento(dia(2031, 1, 2), 'D', 500, 'COMPRA EM LOJA FICTICIA'),
+    ]);
+    const { texto, avisos } = escreverMt940(lido);
+    expect(avisos).toEqual([]);
+    expect(texto).toContain('\r\n:62F:D310131EUR4,00\r\n');
+  });
+
+  it('com um descritivo cortado: primeiro o aviso do saldo, depois o do corte', () => {
+    const lido = extrato(dia(2031, 1, 1), dia(2031, 1, 31), -5_000, [
+      movimento(dia(2031, 1, 2), 'C', 1_000, 'X'.repeat(66)),
+    ]);
+    expect(escreverMt940(lido).avisos).toEqual([
+      AVISO_SALDO,
+      'O descritivo do movimento 1 tem mais de 65 caracteres: no MT940 vão só os primeiros 65.',
+    ]);
+  });
+});
+
 describe('escreverMt940: o que se recusa', () => {
   const recusa = (lido: ExtratoLido, opcoes?: Parameters<typeof escreverMt940>[1]): string => {
     try {
