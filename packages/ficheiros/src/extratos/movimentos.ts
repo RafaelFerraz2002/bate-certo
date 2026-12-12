@@ -9,8 +9,9 @@
 // decisão do dono, 2026-12-11, PR #140): no empate do montante entre dois positivos (diferentes de
 // zero, porque o valor se lê sem sinal), fica a coluna mais à esquerda, e não a primeira pela ordem
 // das chaves de um objeto (entre zeros, e no saldo, fica a ordem da app); um movimento sem data no
-// topo de uma página só se junta a um da página logo anterior, e não de qualquer outra. O resto da
-// regra fica igual.
+// topo de uma página só se aceita se o movimento anterior estiver na página logo anterior, e não
+// noutra qualquer (aceite, fica um movimento próprio, sem data, e não se junta ao anterior). Os
+// dois desvios ficam ⚠️ por validar com o gabinete. O resto da regra fica igual.
 //
 // O terceiro passo do leitor de extratos em PDF (#79): com a tabela de cada página conhecida (#78),
 // percorrem-se as linhas e montam-se os movimentos brutos (ainda com as datas por resolver e sem
