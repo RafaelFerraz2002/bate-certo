@@ -5,6 +5,8 @@
 // A afinidade compara o descritivo do banco com a descrição da linha, como a app faz com as linhas do
 // SAF-T (aí o número do documento chega vazio).
 
+import { cents } from '@bate-certo/dinheiro';
+
 import { afinidade, diasEntre, termosDoDescritivo } from '../comum/index.ts';
 import type { LinhaDaConta } from './conta-12.ts';
 import type { Movimento } from './extrato-lido.ts';
@@ -103,7 +105,8 @@ function contar(posicoes: readonly number[]): Map<number, number> {
  * exato e aceite pelo sistema (R2); os outros ficam sugeridos, ordenados pelo custo, depois pela
  * ordem dos movimentos e depois pela das linhas.
  *
- * @throws RangeError se a janela não for um inteiro de dias ≥ 0.
+ * @throws RangeError se a janela não for um inteiro de dias ≥ 0, ou um valor não for um inteiro
+ * seguro de cêntimos.
  */
 export function emparelharUmParaUm<M extends MovimentoAEmparelhar, L extends LinhaAEmparelhar>(
   movimentos: readonly M[],
@@ -114,8 +117,11 @@ export function emparelharUmParaUm<M extends MovimentoAEmparelhar, L extends Lin
   const maisAntes = -Math.max(janela, janelaAntes);
   const linhasPorValor = new Map<number, number[]>();
   linhas.forEach((linha, l) => {
-    const mesmoValor = linhasPorValor.get(linha.valor);
-    if (mesmoValor === undefined) linhasPorValor.set(linha.valor, [l]);
+    // Os valores podem chegar de fora (JSON, base de dados): só cêntimos inteiros seguros, para um NaN
+    // não fazer par com outro NaN.
+    const valor = cents(linha.valor);
+    const mesmoValor = linhasPorValor.get(valor);
+    if (mesmoValor === undefined) linhasPorValor.set(valor, [l]);
     else mesmoValor.push(l);
   });
   const termosDasLinhas = linhas.map((linha) => termosDoDescritivo(linha.descricao));
@@ -123,7 +129,7 @@ export function emparelharUmParaUm<M extends MovimentoAEmparelhar, L extends Lin
   const candidatos: Candidato[] = [];
   movimentos.forEach((movimento, m) => {
     const termos = termosDoDescritivo(movimento.descritivo);
-    for (const l of linhasPorValor.get(movimento.valor) ?? []) {
+    for (const l of linhasPorValor.get(cents(movimento.valor)) ?? []) {
       const linha = linhas[l] as L;
       const dias = diasEntre(movimento.data, linha.data);
       if (dias > janela || dias < maisAntes) continue;

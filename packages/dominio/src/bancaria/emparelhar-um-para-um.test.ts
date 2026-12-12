@@ -3,7 +3,7 @@ import {
   type DataFicticia,
   type LancamentoFicticio,
 } from '@bate-certo/dados-ficticios';
-import { cents } from '@bate-certo/dinheiro';
+import { cents, type Cents } from '@bate-certo/dinheiro';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -107,6 +107,24 @@ describe('emparelharUmParaUm: a janela do par (R6)', () => {
     (valor) => {
       expect(() => emparelharUmParaUm([], [], { janela: valor })).toThrow(RangeError);
       expect(() => emparelharUmParaUm([], [], { janelaAntes: valor })).toThrow(RangeError);
+    },
+  );
+
+  it('R6: conta os dias também no ano 0001', () => {
+    const [par] = emparelharUmParaUm(
+      [mov(dia(1, 1, 1), 500)],
+      [lin(dia(2, 15, 1), 500)],
+    ).aceitesPeloSistema;
+    expect(par?.dias).toBe(45);
+  });
+
+  it.each([Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 2])(
+    'recusa um valor que não é um inteiro seguro de cêntimos (%s), mesmo igual dos dois lados',
+    (valor) => {
+      const movimento = { ...mov(dia(3, 1), 0), valor: valor as Cents };
+      const linha = { ...lin(dia(3, 1), 0), valor: valor as Cents };
+      expect(() => emparelharUmParaUm([movimento], [linha])).toThrow(RangeError);
+      expect(() => emparelharUmParaUm([], [linha])).toThrow(RangeError);
     },
   );
 
