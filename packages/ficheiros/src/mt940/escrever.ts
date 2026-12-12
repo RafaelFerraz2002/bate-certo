@@ -145,15 +145,36 @@ function avisosDeCorte(movimentos: readonly MovimentoLido[]): string[] {
 const minusculaInicial = (texto: string): string => texto.charAt(0).toLowerCase() + texto.slice(1);
 
 /** O extrato com as correções, se se pode exportar; senão, o motivo, como erro. */
+/** Os erros do domínio (um movimento inválido, uma correção de outro extrato) como `ErroMt940`. */
+function comoErroMt940<T>(passo: () => T): T {
+  try {
+    return passo();
+  } catch (erro) {
+    throw erro instanceof RangeError ? new ErroMt940(erro.message) : erro;
+  }
+}
+
+/** A posição do primeiro movimento que fica a zero depois das correções, ou -1. */
+function movimentoAZero(extrato: ExtratoLido, correcoes: readonly CorrecaoMovimento[]): number {
+  const valores: number[] = extrato.movimentos.map((m) => m.valor);
+  for (const correcao of correcoes) {
+    if (correcao.campo === 'valor' && correcao.movimento in valores) {
+      valores[correcao.movimento] = correcao.valorNovo;
+    }
+  }
+  return valores.indexOf(0);
+}
+
 function extratoParaExportar(extrato: ExtratoLido, opcoes: OpcoesMt940) {
-  const corrigido = aplicarCorrecoes(extrato, opcoes.correcoes ?? []);
-  const zero = corrigido.movimentos.findIndex((m) => m.valor === 0);
+  const correcoes = opcoes.correcoes ?? [];
+  const zero = movimentoAZero(extrato, correcoes);
   if (zero >= 0) {
     throw new ErroMt940(
       `O movimento ${zero + 1} tem o montante a zero: o MT940 não aceita linhas a zero. Corrija-o ou retire-o.`,
     );
   }
-  const verificacao = verificarExtrato(corrigido);
+  const corrigido = comoErroMt940(() => aplicarCorrecoes(extrato, correcoes));
+  const verificacao = comoErroMt940(() => verificarExtrato(corrigido));
   const motivo = motivoParaNaoExportar(verificacao);
   if (motivo !== null || corrigido.saldoInicial === undefined) throw new ErroMt940(motivo ?? '');
   return {

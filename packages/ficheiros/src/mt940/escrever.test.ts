@@ -203,6 +203,23 @@ describe('escreverMt940: o que se recusa', () => {
     expect(recusa(diferente)).toMatch(/saldo final calculado/);
   });
 
+  it('uma correção a zero, a um movimento que não existe, ou um valor negativo: sempre ErroMt940', () => {
+    const aZero = [
+      { movimento: 1, campo: 'valor', valorLido: cents(1_250), valorNovo: cents(0) },
+    ] as const;
+    expect(recusa(NORMAL, { correcoes: aZero })).toBe(
+      'O movimento 2 tem o montante a zero: o MT940 não aceita linhas a zero. Corrija-o ou retire-o.',
+    );
+    const inexistente = [
+      { movimento: 9, campo: 'valor', valorLido: cents(1), valorNovo: cents(2) },
+    ] as const;
+    expect(recusa(NORMAL, { correcoes: inexistente })).toMatch(/não existe no extrato/);
+    const negativo = extrato(dia(2031, 1, 1), dia(2031, 1, 31), 100, [
+      movimento(dia(2031, 1, 2), 'C', -5, 'X'),
+    ]);
+    expect(recusa(negativo)).toMatch(/tem de ser positivo/);
+  });
+
   it('as correções da pessoa entram antes de verificar e de escrever', () => {
     const correcoes = [
       { movimento: 1, campo: 'valor', valorLido: cents(1_250), valorNovo: cents(1_000) },
