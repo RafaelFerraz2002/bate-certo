@@ -95,5 +95,112 @@
         "pais": "PT"
       }
     }
-  ]
+  ],
+  "planoDeContas": [
+    {
+      "id": "12",
+      "descricao": "Depósitos à ordem",
+      "aberturaDebito": 150000,
+      "aberturaCredito": 0,
+      "fechoDebito": 275035,
+      "fechoCredito": 0,
+      "saldoAbertura": 150000,
+      "saldoFecho": 275035,
+      "categoria": "GR",
+      "codigoAgrupamento": null,
+      "folha": false
+    },
+    {
+      "id": "121",
+      "descricao": "Banco Imaginário",
+      "aberturaDebito": 150000,
+      "aberturaCredito": 0,
+      "fechoDebito": 275035,
+      "fechoCredito": 0,
+      "saldoAbertura": 150000,
+      "saldoFecho": 275035,
+      "categoria": "GA",
+      "codigoAgrupamento": "12",
+      "folha": false
+    },
+    {
+      "id": "1211",
+      "descricao": "Banco Imaginário – conta 1",
+      "aberturaDebito": 150000,
+      "aberturaCredito": 0,
+      "fechoDebito": 275035,
+      "fechoCredito": 0,
+      "saldoAbertura": 150000,
+      "saldoFecho": 275035,
+      "categoria": "GM",
+      "codigoAgrupamento": "121",
+      "folha": true
+    },
+    {
+      "id": "2111001",
+      "descricao": "Cliente <Exemplo> Um",
+      "aberturaDebito": 32050,
+      "aberturaCredito": 2005,
+      "fechoDebito": 0,
+      "fechoCredito": 75,
+      "saldoAbertura": 30045,
+      "saldoFecho": -75,
+      "categoria": "GM",
+      "codigoAgrupamento": "2111",
+      "folha": true
+    },
+    {
+      "id": "2211001",
+      "descricao": "Fornecedor Exemplo Dois",
+      "aberturaDebito": 0,
+      "aberturaCredito": 123456,
+      "fechoDebito": 0,
+      "fechoCredito": 0,
+      "saldoAbertura": -123456,
+      "saldoFecho": 0,
+      "categoria": "GM",
+      "codigoAgrupamento": "2211",
+      "folha": true
+    },
+    {
+      "id": "278",
+      "descricao": "Conta antiga sem categoria",
+      "aberturaDebito": 1000,
+      "aberturaCredito": 0,
+      "fechoDebito": 1000,
+      "fechoCredito": 0,
+      "saldoAbertura": 1000,
+      "saldoFecho": 1000,
+      "categoria": null,
+      "codigoAgrupamento": null,
+      "folha": false
+    }
+  ],
+  "fichas": [
+    {
+      "conta": "2111001",
+      "nif": "500000003"
+    },
+    {
+      "conta": "2111001",
+      "nif": "500000004"
+    },
+    {
+      "conta": "2111002",
+      "nif": "500000005"
+    },
+    {
+      "conta": "2211001",
+      "nif": "500000006"
+    },
+    {
+      "conta": "2211002",
+      "nif": ""
+    }
+  ],
+  "totais": {
+    "lancamentos": 1,
+    "debito": 125035,
+    "credito": 125035
+  }
 }
