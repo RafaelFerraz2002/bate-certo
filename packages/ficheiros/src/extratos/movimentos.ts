@@ -6,9 +6,11 @@
 // descritivo sem datas (já garantida pelo início do descritivo); os rótulos das páginas sem tabela,
 // que a app guardava sem valor e depois deitava fora, não se guardam; a linha do meio de uma linha
 // partida entra no texto bruto (a app só a punha no descritivo; #143). Desvios (erros da app;
-// decisão do dono, 2026-12-11, PR #140): no empate do montante, fica a coluna mais à esquerda, e não
-// a primeira pela ordem das chaves de um objeto; um movimento sem data no topo de uma página só se
-// junta a um da página logo anterior, e não de qualquer outra. O resto da regra fica igual.
+// decisão do dono, 2026-12-11, PR #140): no empate do montante entre dois positivos (diferentes de
+// zero, porque o valor se lê sem sinal), fica a coluna mais à esquerda, e não a primeira pela ordem
+// das chaves de um objeto (entre zeros, e no saldo, fica a ordem da app); um movimento sem data no
+// topo de uma página só se junta a um da página logo anterior, e não de qualquer outra. O resto da
+// regra fica igual.
 //
 // O terceiro passo do leitor de extratos em PDF (#79): com a tabela de cada página conhecida (#78),
 // percorrem-se as linhas e montam-se os movimentos brutos (ainda com as datas por resolver e sem
@@ -263,12 +265,14 @@ function fechar(estado: Estado): void {
   const c = estado.emCurso;
   estado.emCurso = null;
   if (!c || (c.montantes.length === 0 && !c.saldo)) return;
-  // O positivo de maior confiança; no empate, o da coluna mais à esquerda (ver o cabeçalho).
+  // O positivo (o valor lê-se sem sinal: diferente de zero) de maior confiança; no empate entre dois
+  // positivos, o da coluna mais à esquerda (ver o cabeçalho). Entre zeros, fica a ordem da app (a do
+  // `porColuna`), porque a ordenação é estável.
   const [montante] = c.montantes.toSorted(
     (a, b) =>
       (b.valor > 0 ? 1 : 0) - (a.valor > 0 ? 1 : 0) ||
       b.confianca - a.confianca ||
-      a.colunaX - b.colunaX,
+      (a.valor > 0 ? a.colunaX - b.colunaX : 0),
   );
   estado.movimentos.push({
     datas: c.datas.map(({ data, x }) => ({ data, x })),
@@ -326,9 +330,15 @@ function lerRotulo(estado: Estado, linha: Linha, texto: string, largura: number)
   return true;
 }
 
+/** Um x é uma chave de índice num objeto de JavaScript (as que vêm primeiro, por ordem). */
+const eIndice = (x: number): boolean => Number.isInteger(x) && x >= 0 && x < 2 ** 32 - 1;
+
 /**
  * ⚠️ Cada número vai para a coluna mais próxima (`colunas` nunca vem vazia), até à tolerância, e em
- * cada coluna fica o de maior confiança, com o tipo e o x da coluna.
+ * cada coluna fica o de maior confiança, com o tipo e o x da coluna. A ordem é a do objeto da app,
+ * com a chave no x da coluna: primeiro as colunas com o x inteiro, por ordem, e depois as outras pela
+ * ordem em que receberam o primeiro número. Conta no saldo (a primeira coluna S) e no montante, no
+ * empate entre zeros.
  */
 function porColuna(
   numeros: readonly NumeroDaLinha[],
@@ -349,7 +359,11 @@ function porColuna(
       colocados.set(maisProxima, { ...numero, tipo: maisProxima.tipo, colunaX: maisProxima.x });
     }
   }
-  return [...colocados.values()];
+  const entradas = [...colocados];
+  return [
+    ...entradas.filter(([c]) => eIndice(c.x)).sort(([a], [b]) => a.x - b.x),
+    ...entradas.filter(([c]) => !eIndice(c.x)),
+  ].map(([, numero]) => numero);
 }
 
 /** As datas no início da linha, até ao fim da zona das datas, e o lixo do OCR nessa zona. */

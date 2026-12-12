@@ -532,6 +532,44 @@ describe('lerLinhasDoExtrato: números nas colunas', () => {
     expect(lado([coluna(D + 0.5, 'D'), coluna(C, 'C')], '1,00', '1,00')).toBe('D');
   });
 
+  it('⚠️ no empate entre zeros, fica a ordem da app (achado do CodeRabbit, #144)', () => {
+    // O desvio do #140 é só para dois positivos. Entre zeros, a ordem é a das chaves do objeto da
+    // app: primeiro as colunas com o x inteiro, por ordem, e depois as outras. O valor lê-se sem
+    // sinal (o sinal fica à parte), por isso um «-1,00» é positivo e segue o desvio.
+    const lado = (
+      colunas: readonly Coluna[],
+      debito: string,
+      credito: string,
+    ): MovimentoBruto['lado'] | undefined =>
+      ler(
+        [[...movimento(100, 'X'), ate(debito, D, 100), ate(credito, C, 100), ate('9,00', S, 100)]],
+        { geometrias: [geometria({ colunas: [...colunas, coluna(S, 'S')] })] },
+      ).movimentos[0]?.lado;
+    expect(lado([coluna(D + 0.5, 'D'), coluna(C, 'C')], '0,00', '0,00')).toBe('C');
+    expect(lado([coluna(D + 0.5, 'D'), coluna(C, 'C')], '-1,00', '-1,00')).toBe('D');
+    expect(lado([coluna(D, 'D'), coluna(C, 'C')], '0,00', '0,00')).toBe('D');
+    expect(lado([coluna(C, 'C'), coluna(D, 'D')], '0,00', '0,00')).toBe('D');
+  });
+
+  it('⚠️ com duas colunas de saldo, fica a primeira pela ordem da app (o x inteiro primeiro)', () => {
+    const saldo = ler(
+      [
+        [
+          ...movimento(100, 'X'),
+          ate('1,00', D, 100),
+          ate('7,00', S - 100, 100),
+          ate('9,00', S, 100),
+        ],
+      ],
+      {
+        geometrias: [
+          geometria({ colunas: [coluna(D, 'D'), coluna(S - 99.5, 'S'), coluna(S, 'S')] }),
+        ],
+      },
+    ).movimentos[0]?.saldo;
+    expect(saldo).toMatchObject({ valor: 900 });
+  });
+
   it('lado pelo sinal numa coluna sem lado (V); sem sinal, fica sem lado', () => {
     const ladoDe = (texto: string): MovimentoBruto['lado'] | undefined =>
       ler([[...movimento(100, 'X'), ate(texto, 1250, 100), ate('9,00', S, 100)]], {
