@@ -62,8 +62,9 @@ export type Lancamento = {
   /** A data efetiva: a `TransactionDate`, ou 31/12 nos períodos de apuramento ⚠️. */
   readonly data: DataCivil;
   /**
-   * A `TransactionDate` como vem no ficheiro, mesmo nos períodos de apuramento (lida como o
-   * Primavera a escreve, #64). As verificações de integridade usam-na, como a app (#72).
+   * A `TransactionDate` lida como o Primavera a escreve (`lerDataPrimavera`, #64), antes do ajuste
+   * pelo `Period` que dá a `data`. Não é o texto literal: um mês 00 escrito passa a 01/01 e um mês
+   * de 13 a 15 passa a 31/12. As verificações de integridade usam-na, como a app (#72).
    */
   readonly dataEscrita: DataCivil;
   /** `DocArchivalNumber`. */

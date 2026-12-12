@@ -63,8 +63,9 @@ export type LancamentoParaVerificar = {
   /** `Period`. */
   readonly periodo: number;
   /**
-   * A `TransactionDate` como vem no ficheiro, e não a data efetiva (que, nos períodos de
-   * apuramento, passa a 31/12): como na app.
+   * A `TransactionDate` lida com o `lerDataPrimavera`, antes do ajuste pelo `Period` que dá a data
+   * efetiva (nos períodos de apuramento, 31/12): como na app. Não é o texto literal do ficheiro: um
+   * mês 00 escrito passa a 01/01 e um mês de 13 a 15 passa a 31/12, também como na app.
    */
   readonly dataEscrita: DataCivil;
   readonly descricao: string;
