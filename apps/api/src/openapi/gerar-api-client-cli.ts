@@ -56,9 +56,13 @@ export async function executarGerador(
   pasta = PASTA_DO_CLIENTE,
   escreverErro: (texto: string) => void = console.error,
 ): Promise<number> {
-  if (!argumentos.includes('--verificar')) {
+  if (argumentos.length === 0) {
     await escreverFicheiros(pasta);
     return 0;
+  }
+  if (argumentos.length > 1 || argumentos[0] !== '--verificar') {
+    escreverErro('Uso: gerar-api-client [--verificar]');
+    return 2;
   }
   const desatualizados = await ficheirosDesatualizados(pasta);
   for (const caminho of desatualizados) escreverErro(`Desatualizado: ${caminho}`);

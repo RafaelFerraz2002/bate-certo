@@ -10,7 +10,13 @@ export async function arrancar(
 ): Promise<INestApplication> {
   const configuracao = lerConfiguracao(ambiente);
   const app = await criarApp(configuracao);
-  await app.listen(configuracao.porta, configuracao.endereco);
+  try {
+    await app.listen(configuracao.porta, configuracao.endereco);
+  } catch (erro) {
+    // Porta ocupada ou endereço inválido: fecha a base de dados e os sinais antes de sair.
+    await app.close();
+    throw erro;
+  }
   return app;
 }
 

@@ -1,5 +1,6 @@
-// GET /api/saude (#163): responde se o servidor está de pé. Serve para vigiar o serviço e para os
-// testes confirmarem que a app arranca.
+// GET /api/saude (#163): responde se o servidor está de pé (só o processo, não a base de dados:
+// o pool liga no primeiro pedido). Serve para vigiar o serviço e para os testes confirmarem que a
+// app arranca.
 
 import { Controller, Get } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';

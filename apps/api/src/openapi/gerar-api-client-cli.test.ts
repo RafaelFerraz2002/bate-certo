@@ -41,4 +41,12 @@ describe('executarGerador', () => {
     expect(await verificar()).toBe(1);
     expect(erros[0]).toBe(`Desatualizado: ${join(pasta, 'src/esquema.gen.ts')}`);
   });
+
+  it('recusa outros argumentos, para um engano não reescrever os ficheiros', async () => {
+    const erros: string[] = [];
+    expect(await executarGerador(['--verify'], '/pasta/que/nao/existe', (t) => erros.push(t))).toBe(
+      2,
+    );
+    expect(erros).toEqual(['Uso: gerar-api-client [--verificar]']);
+  });
 });
