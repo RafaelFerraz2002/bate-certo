@@ -22,7 +22,7 @@ import {
   type SaldoInicial,
 } from '@bate-certo/dominio';
 
-import type { PaginaLida } from './linhas.ts';
+import { textoDasPaginas, type PaginaLida } from './linhas.ts';
 import { lerMetadadosExtrato } from './metadados.ts';
 import { numerosDaLinha, type OpcoesMontante } from './montantes.ts';
 import type { LinhasDoExtrato, MovimentoBruto, ValorLido } from './movimentos.ts';
@@ -400,8 +400,7 @@ function comPerdas({ paginas, linhas }: EntradaReconciliacao): boolean {
   if (linhasComNumeros > 0 && linhasComLixoNasDatas / linhasComNumeros > L.fracaoComLixo) {
     return true;
   }
-  const texto = paginas.map((p) => p.linhas.map((l) => l.texto).join('\n')).join('\n');
-  const normalizado = normalizarTexto(texto);
+  const normalizado = normalizarTexto(textoDasPaginas(paginas));
   return L.iban.test(normalizado) && !lerMetadadosExtrato(normalizado).metadados.iban;
 }
 

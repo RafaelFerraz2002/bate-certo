@@ -15,19 +15,15 @@ import {
 import { cents, type Cents } from '@bate-certo/dinheiro';
 import {
   criarDataCivil,
+  paraMovimento,
+  verificarExtrato,
   type ExtratoLido,
   type LadoMovimento,
-  type MovimentoLido,
 } from '@bate-certo/dominio';
 import { describe, expect, it } from 'vitest';
 
 import { ErroDatasExtrato, type DatasDaLinha } from './datas.ts';
-import {
-  ErroExtratoSemMovimentos,
-  LEITURA_EXTRATO,
-  lerExtratoDePaginas,
-  movimentosLidos,
-} from './ler-extrato.ts';
+import { ErroExtratoSemMovimentos, lerExtratoDePaginas, movimentosLidos } from './ler-extrato.ts';
 import { agruparEmLinhas, type ItemDeTexto, type PaginaLida } from './linhas.ts';
 import type { MovimentoBruto, ValorLido } from './movimentos.ts';
 import type { MovimentoReconciliado } from './reconciliacao.ts';
@@ -84,7 +80,7 @@ const CASOS: readonly CasoDeReferencia[] = [
 ];
 
 /** O extrato fictício e as suas páginas, cada caso com o seu gerador (não dependem da ordem). */
-function gerar(caso: CasoDeReferencia): {
+function gerar(caso: Omit<CasoDeReferencia, 'nome'>): {
   extrato: ExtratoFicticio;
   paginas: readonly PaginaFicticia[];
 } {
@@ -105,9 +101,6 @@ const emJson = (extrato: ExtratoLido): unknown => JSON.parse(JSON.stringify(extr
 const referencia = (nome: string): ExtratoLido =>
   JSON.parse(readFileSync(join(REFERENCIA, `${nome}.json`), 'utf8')) as ExtratoLido;
 
-const comSinal = (m: Pick<MovimentoLido, 'valor' | 'lado'>): number =>
-  m.lado === 'C' ? m.valor : 0 - m.valor;
-
 const civil = (d: { ano: number; mes: number; dia: number }) => criarDataCivil(d.ano, d.mes, d.dia);
 
 describe('lerExtratoDePaginas: ficheiros de referência fictícios', () => {
@@ -120,7 +113,12 @@ describe('lerExtratoDePaginas: ficheiros de referência fictícios', () => {
     const { extrato: ficticio, paginas } = gerar(caso);
     const extrato = lerExtratoDePaginas(paginasLidas(paginas));
     expect(
-      extrato.movimentos.map((m) => [m.dataLancamento, m.dataValor, comSinal(m), m.saldoLido]),
+      extrato.movimentos.map((m) => [
+        m.dataLancamento,
+        m.dataValor,
+        paraMovimento(m).valor,
+        m.saldoLido,
+      ]),
     ).toEqual(
       ficticio.movimentos.map((m) => [
         civil(m.dataLancamento),
@@ -137,18 +135,14 @@ describe('lerExtratoDePaginas: ficheiros de referência fictícios', () => {
     expect(extrato.textoComPerdas).toBe(false);
   });
 
-  it.each(CASOS)(
-    'R4 sobre a referência $nome: saldo inicial + Σ movimentos = saldo final',
-    (caso) => {
-      const { saldoInicial, saldoFinal, movimentos } = referencia(caso.nome);
-      if (!saldoInicial || !saldoFinal) throw new Error('A referência devia ter os dois saldos.');
-      const soma = movimentos.reduce(
-        (saldo, m) => saldo + comSinal(m),
-        saldoInicial.valor as number,
-      );
-      expect(soma).toBe(saldoFinal.valor);
-    },
-  );
+  it.each(CASOS)('R4 sobre a referência $nome: a cadeia de saldos confere', (caso) => {
+    // Saldo inicial + Σ movimentos = saldo final, e cada linha com o saldo do extrato.
+    expect(verificarExtrato(referencia(caso.nome))).toMatchObject({
+      linhasComErro: [],
+      saldoFinalBate: true,
+      estado: 'confere',
+    });
+  });
 });
 
 describe('lerExtratoDePaginas: com ruído de OCR (semente fixa)', () => {
@@ -234,9 +228,10 @@ describe('lerExtratoDePaginas: sem movimentos', () => {
       ],
     ],
   ])('%s: dá erro em português', (_, paginas) => {
-    expect(() => lerExtratoDePaginas(paginas)).toThrow(ErroExtratoSemMovimentos);
     expect(() => lerExtratoDePaginas(paginas)).toThrow(
-      'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
+      new ErroExtratoSemMovimentos(
+        'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
+      ),
     );
   });
 });
@@ -244,7 +239,7 @@ describe('lerExtratoDePaginas: sem movimentos', () => {
 describe('lerExtratoDePaginas: opções', () => {
   /** Uma página com datas sem ano, sem período nem datas com ano. */
   function semAno(): PaginaLida[] {
-    const { paginas } = gerar({ nome: 'sem-ano', layout: 'datas-curtas', extrato: {} });
+    const { paginas } = gerar({ layout: 'datas-curtas', extrato: {} });
     return paginasLidas(paginas).map((p) => ({
       ...p,
       linhas: p.linhas.filter((l) => !/Período/.test(l.texto)),
@@ -379,7 +374,6 @@ describe('movimentosLidos: de cada linha reconciliada ao movimento lido', () => 
     const { movimentos, avisos } = movimentosLidos([r, ok], [datas, datas]);
     expect(movimentos.map((m) => m.valor)).toEqual([3000]);
     expect(avisos).toEqual(['Linha sem montante ignorada: 05/03/2026 TRF RECEBIDA']);
-    expect(avisos).toEqual([LEITURA_EXTRATO.avisoLinhaSemMontante('05/03/2026', 'TRF RECEBIDA')]);
   });
 
   it('uma linha sem datas resolvidas é um erro de programação', () => {

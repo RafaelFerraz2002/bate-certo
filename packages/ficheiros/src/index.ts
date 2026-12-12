@@ -31,7 +31,6 @@ export {
   ErroExtratoSemMovimentos,
   LEITURA_EXTRATO,
   lerExtratoDePaginas,
-  movimentosLidos,
   type ExtratoLidoDoPdf,
   type OpcoesLeituraExtrato,
 } from './extratos/ler-extrato.ts';
