@@ -1,5 +1,5 @@
 import { criarGerador, type DataFicticia } from '@bate-certo/dados-ficticios';
-import { cents, somar } from '@bate-certo/dinheiro';
+import { cents, somar, type Cents } from '@bate-certo/dinheiro';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
@@ -35,6 +35,16 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
     });
   });
 
+  it('R6: o mesmo objeto repetido nos "vários" entra no grupo só as vezes que a soma o escolheu', () => {
+    const x = mov(dia(10), -400);
+    const y = mov(dia(10), -600);
+    const [grupo] = emparelharVariosParaUm({
+      movimentos: [x, x, y],
+      linhas: [lin(dia(10), -1000)],
+    }).sugeridos;
+    expect(grupo?.movimentos).toStrictEqual([x, y]);
+  });
+
   it('R6: um movimento = várias linhas (1:n)', () => {
     const movimento = mov(dia(10), 1500);
     const linhas = [lin(dia(10), 1000), lin(dia(11), 500)];
@@ -64,6 +74,19 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
       }).sugeridos;
     expect(grupos(3)).toHaveLength(1);
     expect(grupos(2)).toHaveLength(0);
+  });
+
+  it('R6: os 7 dias contam-se por cima da passagem de ano', () => {
+    const linha = lin(dia(3, 1, 2032), 900);
+    const movimentos = [mov(dia(27, 12, 2031), 400), mov(dia(3, 1, 2032), 500)];
+    expect(emparelharVariosParaUm({ movimentos, linhas: [linha] }).sugeridos).toHaveLength(1);
+  });
+
+  it.each([Number.NaN, -Infinity])('recusa um valor que não é um inteiro seguro (%s)', (valor) => {
+    const estranho = { ...mov(dia(10), 0), valor: valor as Cents };
+    expect(() => emparelharVariosParaUm({ movimentos: [estranho], linhas: [] })).toThrow(
+      RangeError,
+    );
   });
 
   it('R6: até 8 itens num grupo; com 9 já não', () => {
