@@ -62,10 +62,12 @@ const DEPOIS_DO_FIM =
 const SALDO = /^([CD])(\d{6})([A-Z]{3})(\d+,\d{0,2})$/;
 /**
  * A data-valor, a de lançamento (opcional), a marca (RC e RD antes de C e D), a letra da moeda
- * (opcional, ignorada), o montante e o código da transação (`N`, `F` ou `S` e 3 caracteres). O resto
- * (as referências) não se lê.
+ * (opcional: a 3.ª do código, `R` no EUR), o montante e o código da transação (`N`, `F` ou `S` e 3
+ * caracteres). O resto (as referências) não se lê.
  */
-const MOVIMENTO = /^(\d{6})(\d{4})?(RC|RD|C|D)[A-Z]?(\d+,\d{0,2})[NFS][A-Z0-9]{3}/;
+const MOVIMENTO = /^(\d{6})(\d{4})?(RC|RD|C|D)([A-Z])?(\d+,\d{0,2})[NFS][A-Z0-9]{3}/;
+/** O n.º do extrato no `:28C:`: até 5 algarismos e, se vier, a sequência depois de `/` (norma SWIFT). */
+const NUMERO_DO_EXTRATO = /^\d{1,5}(?:\/\d{1,5})?$/;
 const IBAN = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/;
 /** Os campos que só podem aparecer uma vez: mais um é outro extrato. */
 const CAMPOS_UNICOS = new Set(['20', '25', '28C', '60F', '62F']);
@@ -142,15 +144,23 @@ function acabaOExtrato(linhas: readonly string[], i: number, campos: readonly Ca
 function partirEmCampos(texto: string): Campo[] {
   const campos: Campo[] = [];
   let terminou = false;
+  /** O bloco `{5:}` só pode vir uma vez: na linha do `-}` ou na seguinte. */
+  let blocoFinalLido = false;
   const semBom = texto.charCodeAt(0) === BOM ? texto.slice(1) : texto;
   const linhas = semBom.split(/\r\n|\r|\n/);
   linhas.forEach((original, i) => {
     const envelope = campos.length === 0 ? BLOCOS_INICIAIS.exec(original) : null;
     const linha = envelope ? original.slice(envelope[0].length) : original;
-    if (linha.trim() === '' || (terminou && BLOCO_FINAL.test(linha))) return;
+    if (linha.trim() === '') return;
+    if (terminou && !blocoFinalLido && BLOCO_FINAL.test(linha)) {
+      blocoFinalLido = true;
+      return;
+    }
     if (terminou) throw erroNaLinha(i + 1, DEPOIS_DO_FIM);
-    if (acabaOExtrato(linhas, i, campos)) terminou = true;
-    else juntarLinha(campos, linha, i + 1);
+    if (acabaOExtrato(linhas, i, campos)) {
+      terminou = true;
+      blocoFinalLido = linha.startsWith('-}{5:');
+    } else juntarLinha(campos, linha, i + 1);
   });
   return campos;
 }
@@ -237,7 +247,14 @@ function lerSaldo({ etiqueta, linha, linhas }: Campo): SaldoLido {
 function lerMovimento({ linha, linhas }: Campo): MovimentoLido {
   const movimento = MOVIMENTO.exec(linhas[0]);
   if (!movimento) throw erroNaLinha(linha, `o :61: ${MAL_FORMADO_MOVIMENTO}`);
-  const [, aammdd = '', mmdd, marca, montante = ''] = movimento;
+  const [, aammdd = '', mmdd, marca, letraDaMoeda, montante = ''] = movimento;
+  const letraEsperada = LEITURA_MT940.moeda.at(-1);
+  if (letraDaMoeda !== undefined && letraDaMoeda !== letraEsperada) {
+    throw erroNaLinha(
+      linha,
+      `a letra da moeda do :61: (${letraDaMoeda}) não é a do ${LEITURA_MT940.moeda} (${letraEsperada}).`,
+    );
+  }
   const valor = lerMontante(montante, linha, ':61:');
   if (valor <= 0) throw erroNaLinha(linha, 'o montante do :61: tem de ser maior do que zero.');
   const dataValor = lerData(aammdd, linha, 'a data-valor do :61:');
@@ -258,8 +275,8 @@ function lerMovimento({ linha, linhas }: Campo): MovimentoLido {
 
 /**
  * O `:25:`: um IBAN (sem espaços, em maiúsculas, com o controlo conferido) ou um n.º de conta. ⚠️ Das
- * variantes comuns, o BIC antes (`BIC/IBAN`) sai sempre; a moeda depois (`IBAN EUR`) só sai se,
- * sem ela, o IBAN passa no controlo (com ela, não se sabe onde acaba o IBAN).
+ * variantes comuns, o BIC antes (`BIC/IBAN`) sai sempre; a moeda depois (`IBAN EUR`) só sai se o
+ * valor inteiro não passa no controlo e, sem ela, passa (um IBAN completo pode acabar em `EUR`).
  */
 function lerConta({ linha, linhas }: Campo): MetadadosExtrato {
   const conta = linhas[0].trim();
@@ -267,7 +284,9 @@ function lerConta({ linha, linhas }: Campo): MetadadosExtrato {
   const compacta = (conta.split('/').at(-1) ?? '').replace(/\s/g, '').toUpperCase();
   const semMoeda = compacta.slice(0, -LEITURA_MT940.moeda.length);
   const iban =
-    compacta.endsWith(LEITURA_MT940.moeda) && validarIban(semMoeda) ? semMoeda : compacta;
+    compacta.endsWith(LEITURA_MT940.moeda) && !validarIban(compacta) && validarIban(semMoeda)
+      ? semMoeda
+      : compacta;
   return IBAN.test(iban) ? { iban, ibanValido: validarIban(iban) } : { numeroConta: conta };
 }
 
@@ -325,6 +344,12 @@ const LEITORES: Readonly<Record<string, (campo: Campo, leitura: Leitura) => void
   '28C': ({ linha, linhas }, leitura) => {
     const numero = linhas[0].trim();
     if (numero === '') throw erroNaLinha(linha, 'o n.º do extrato (:28C:) está vazio.');
+    if (!NUMERO_DO_EXTRATO.test(numero)) {
+      throw erroNaLinha(
+        linha,
+        'o n.º do extrato (:28C:) está mal formado (algarismos, com a sequência depois de «/» se vier, como 12/1).',
+      );
+    }
     leitura.metadados = { ...leitura.metadados, numeroExtrato: numero };
   },
   '60F': (campo, leitura) => {
@@ -394,9 +419,10 @@ function avisosDeLancamentosDepois(
  * `:60F:` e do `:62F:`, os movimentos dos `:61:` com o descritivo do `:86:` a seguir (as linhas
  * juntas sem separador, porque a app as corta a cada 65 caracteres) e o período (do dia a seguir ao
  * `:60F:` até ao dia do `:62F:`). RC (estorno de crédito) é um débito e RD (estorno de débito) é um
- * crédito, pela norma SWIFT. Dá `ErroMt940`, em português e com o n.º da linha, se um campo falta ou
- * está mal formado, se há mais do que um extrato, se um saldo sai do limite exato, ou se o saldo
- * inicial mais os movimentos não dá o saldo final (R4). Um movimento com a data de lançamento depois
+ * crédito, pela norma SWIFT. Dá `ErroMt940`, em português, se um campo falta, está mal formado ou
+ * fora de ordem, se há mais do que um extrato, se um saldo sai do limite exato, ou se o saldo inicial
+ * mais os movimentos não dá o saldo final (R4); com o n.º da linha, menos quando o campo falta ou o
+ * ficheiro está vazio. Um movimento com a data de lançamento depois
  * do saldo final lê-se na mesma, com um aviso.
  */
 export function lerMt940(texto: string): ExtratoLido {
@@ -422,6 +448,9 @@ export function lerMt940(texto: string): ExtratoLido {
   if (!vistos.has('25')) throw new ErroMt940('Falta a conta (:25:).');
   if (inicial === undefined) throw new ErroMt940('Falta o saldo inicial (:60F:).');
   if (final === undefined) throw new ErroMt940('Falta o saldo final (:62F:).');
+  if (final.linha < inicial.linha) {
+    throw erroNaLinha(final.linha, 'o saldo final (:62F:) vem antes do saldo inicial (:60F:).');
+  }
   conferirSaldos(inicial, movimentos, linhasDosMovimentos, final);
   return {
     metadados,

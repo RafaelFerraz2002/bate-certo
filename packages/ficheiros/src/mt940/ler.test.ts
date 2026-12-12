@@ -636,6 +636,65 @@ describe('lerMt940: erros em português, com o n.º da linha', () => {
   });
 });
 
+describe('lerMt940: casos do 2.º review do CodeRabbit (PR #154)', () => {
+  it('a letra da moeda no :61:, se vem, tem de ser a 3.ª do EUR (R)', () => {
+    const saldos = { final: ':62F:C310228EUR101,00' };
+    expect(lerMt940(mt940([':61:3102010201CR1,00NTRF'], saldos)).movimentos).toHaveLength(1);
+    expect(lerMt940(mt940([':61:3102010201RDR1,00NTRF'], saldos)).movimentos).toHaveLength(1);
+    expect(erroDe(mt940([':61:3102010201CD1,00NTRF'], saldos))).toBe(
+      'Linha 5: a letra da moeda do :61: (D) não é a do EUR (R).',
+    );
+  });
+
+  it('um segundo bloco de fecho {5:} dá erro na sua linha', () => {
+    const blocos = referencia('leitura-blocos-swift.txt');
+    const repetido = blocos.replace('}}\r\n', '}}\r\n{5:{CHK:000000000000}}\r\n');
+    expect(erroDe(repetido)).toBe(
+      'Linha 14: há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.',
+    );
+    const naLinhaSeguinte = blocos.replace('-}{5:', '-}\r\n{5:');
+    expect(erroDe(naLinhaSeguinte.replace('}}\r\n', '}}\r\n{5:{CHK:000000000000}}\r\n'))).toBe(
+      'Linha 15: há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.',
+    );
+  });
+
+  it('um IBAN completo que acaba em EUR não perde o EUR', () => {
+    // IBAN de Malta inventado (31 caracteres), com o controlo certo com e sem as 3 letras finais.
+    const iban = 'MT84ZZZZ99999000000000000079EUR';
+    const extrato = lerMt940(mt940([], { conta: `:25:${iban}` }));
+    expect(extrato.metadados).toEqual({ iban, ibanValido: true, numeroExtrato: '2/1' });
+    // Com a moeda separada por um espaço, sai (o IBAN português dos testes, válido).
+    const pt = ibanPtValido('9999', '000100987654321');
+    expect(lerMt940(mt940([], { conta: `:25:${pt} EUR` })).metadados.iban).toBe(pt);
+  });
+
+  it('o :28C: é um número, com ou sem a sequência a seguir a «/»', () => {
+    for (const numero of ['2', '2/1', '00001/001']) {
+      const texto = mt940([]).replace(':28C:2/1', `:28C:${numero}`);
+      expect(lerMt940(texto).metadados.numeroExtrato).toBe(numero);
+    }
+    for (const numero of ['ABC', '2/', '/1', '2/1/3', '123456']) {
+      expect(erroDe(mt940([]).replace(':28C:2/1', `:28C:${numero}`))).toBe(
+        'Linha 3: o n.º do extrato (:28C:) está mal formado (algarismos, com a sequência depois de «/» se vier, como 12/1).',
+      );
+    }
+  });
+
+  it('o saldo final (:62F:) antes do saldo inicial (:60F:) dá erro', () => {
+    const texto = [
+      ':20:STMT',
+      `:25:${IBAN_FICTICIO}`,
+      ':62F:C310228EUR100,00',
+      ':60F:C310131EUR100,00',
+      '-',
+      '',
+    ].join('\n');
+    expect(erroDe(texto)).toBe(
+      'Linha 3: o saldo final (:62F:) vem antes do saldo inicial (:60F:).',
+    );
+  });
+});
+
 describe('lerMt940: fast-check', () => {
   /** Um movimento qualquer: a data-valor, os dias até ao lançamento, a marca, o valor e o texto. */
   const movimentoQualquer = fc.record({
