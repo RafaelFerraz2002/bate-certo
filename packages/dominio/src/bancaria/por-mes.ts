@@ -106,12 +106,22 @@ function cortarAoMes(periodo: PeriodoExtrato, numero: number): PeriodoExtrato {
   });
 }
 
+/** Os meses de `periodo`, cada um com o número e os dias de `periodo` dentro dele. */
+function* mesesDe(periodo: PeriodoExtrato): Generator<{ numero: number; doMes: PeriodoExtrato }> {
+  for (let numero = numeroDoMes(periodo.inicio); numero <= numeroDoMes(periodo.fim); numero++) {
+    yield { numero, doMes: cortarAoMes(periodo, numero) };
+  }
+}
+
 function cancelada(motivo: MotivoCancelamento, extrato: string, texto: string): AvisoDivisao {
   return Object.freeze({ tipo: 'cancelada', motivo, extrato, texto });
 }
 
+type AvisoQueCancela = Exclude<AvisoContinuidade, { readonly tipo: 'repetido' }>;
+
+/** ⚠️ Provisório: os textos da app (mais curtos do que os de `juntarExtratos`, de propósito). */
 const TEXTO_DO_CANCELAMENTO: Readonly<
-  Record<Exclude<AvisoContinuidade['tipo'], 'repetido'>, (extrato: string) => string>
+  Record<AvisoQueCancela['tipo'], (extrato: string) => string>
 > = {
   sobreposicao: (extrato) => `${extrato} sobrepõe-se ao extrato anterior: retire um deles.`,
   falta: (extrato) => `Falta o extrato entre o anterior e ${extrato}.`,
@@ -137,9 +147,12 @@ function extratosUsados(
       avisos.push(Object.freeze({ tipo: 'ignorado', extrato: extrato.nome, texto }));
       continue;
     }
-    // Um extrato que não está coberto pelos anteriores nunca repete o período de um deles.
-    const problema = juntos.avisos.find((aviso) => aviso.seguinte === posicao);
-    if (problema !== undefined && problema.tipo !== 'repetido') {
+    // Um extrato que não está coberto pelos anteriores nunca repete o período de um deles; numa
+    // sobreposição parcial, o aviso da sobreposição vem antes do do saldo.
+    const problema = juntos.avisos.find(
+      (aviso): aviso is AvisoQueCancela => aviso.seguinte === posicao && aviso.tipo !== 'repetido',
+    );
+    if (problema !== undefined) {
       const texto = TEXTO_DO_CANCELAMENTO[problema.tipo](extrato.nome);
       avisos.push(cancelada(problema.tipo, extrato.nome, texto));
       return undefined;
@@ -200,14 +213,13 @@ function avisosDeEntrada(extratos: readonly ExtratoParaDividir[]): AvisoDivisao[
 function montarMeses(
   periodo: PeriodoExtrato,
   saldoInicial: Cents,
-  porMes: ReadonlyMap<number, readonly Movimento[]>,
+  porMes: ReadonlyMap<number, Movimento[]>,
 ): ExtratoDoMes[] {
   const meses: ExtratoDoMes[] = [];
   let saldo = saldoInicial;
-  for (let numero = numeroDoMes(periodo.inicio); numero <= numeroDoMes(periodo.fim); numero++) {
-    const doMes = cortarAoMes(periodo, numero);
+  for (const { numero, doMes } of mesesDe(periodo)) {
     const { ano, mes } = doMes.inicio;
-    const movimentos = Object.freeze([...(porMes.get(numero) ?? [])]);
+    const movimentos = Object.freeze(porMes.get(numero) ?? []);
     const saldoFinal = somar([saldo, ...movimentos.map((m) => m.valor)]);
     meses.push(
       Object.freeze({
@@ -216,7 +228,7 @@ function montarMeses(
         nome: `${String(ano).padStart(4, '0')}-${String(mes).padStart(2, '0')}`,
         numeroExtrato: String(mes),
         periodo: doMes,
-        parcial: doMes.inicio.dia !== 1 || compararDatas(doMes.fim, fimDoMes(doMes.fim)) !== 0,
+        parcial: doMes.inicio.dia !== 1 || doMes.fim.dia !== fimDoMes(doMes.fim).dia,
         saldoInicial: saldo,
         saldoFinal,
         movimentos,
@@ -315,8 +327,7 @@ export function coberturaPorMes(
   );
   const cobertos = new Map<number, number>();
   for (const periodo of unirPeriodos(contam)) {
-    for (let numero = numeroDoMes(periodo.inicio); numero <= numeroDoMes(periodo.fim); numero++) {
-      const doMes = cortarAoMes(periodo, numero);
+    for (const { numero, doMes } of mesesDe(periodo)) {
       cobertos.set(numero, (cobertos.get(numero) ?? 0) + diasEntre(doMes.inicio, doMes.fim) + 1);
     }
   }
