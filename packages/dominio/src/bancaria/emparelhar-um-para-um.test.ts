@@ -143,7 +143,7 @@ describe('emparelharUmParaUm: exato e provável (R2, R6)', () => {
     expect(r.sugeridos.map((p) => p.movimento)).toStrictEqual([a, b]);
   });
 
-  it('R2: dois movimentos iguais e duas linhas iguais: os quatro pares ficam sugeridos', () => {
+  it('R2: dois movimentos iguais e duas linhas iguais: os quatro pares ficam sugeridos, pela ordem do banco e depois da contabilidade', () => {
     const movimentos = [mov(dia(3, 1), 900), mov(dia(3, 1), 900)];
     const linhas = [lin(dia(3, 1), 900), lin(dia(3, 1), 900)];
     const r = emparelharUmParaUm(movimentos, linhas);
@@ -201,28 +201,15 @@ describe('emparelharUmParaUm: exato e provável (R2, R6)', () => {
     );
     expect(muita.sugeridos[0]?.custo).toBe(-CUSTO_DO_PAR.maximoAfinidade * 1.5);
   });
-
-  it('R6: com o mesmo custo, ordena pela ordem do banco e depois pela da contabilidade', () => {
-    const movimentos = [mov(dia(3, 5), 100), mov(dia(3, 5), 100)];
-    const linhas = [lin(dia(3, 5), 100), lin(dia(3, 5), 100)];
-    const r = emparelharUmParaUm([...movimentos].reverse(), [...linhas].reverse());
-    expect(r.sugeridos.map((p) => p.movimento)).toStrictEqual([
-      movimentos[1],
-      movimentos[1],
-      movimentos[0],
-      movimentos[0],
-    ]);
-  });
 });
 
 // --- Propriedades.
 
-const movimentoArbitrario = fc
+const elementoArbitrario = fc
   .record({ dias: fc.integer({ min: -90, max: 90 }), valor: fc.constantFrom(-500, 100, 250) })
-  .map(({ dias, valor }) => mov(somarDias(dia(6, 1), dias), valor));
-const linhaArbitraria = fc
-  .record({ dias: fc.integer({ min: -90, max: 90 }), valor: fc.constantFrom(-500, 100, 250) })
-  .map(({ dias, valor }) => lin(somarDias(dia(6, 1), dias), valor));
+  .map(({ dias, valor }) => ({ data: somarDias(dia(6, 1), dias), valor }));
+const movimentoArbitrario = elementoArbitrario.map(({ data, valor }) => mov(data, valor));
+const linhaArbitraria = elementoArbitrario.map(({ data, valor }) => lin(data, valor));
 
 describe('emparelharUmParaUm: propriedades', () => {
   it('R7: nenhum movimento nem linha está em dois pares aceites, e cada um está num só dos três grupos', () => {

@@ -5,25 +5,15 @@
 // A afinidade compara o descritivo do banco com a descrição da linha, como a app faz com as linhas do
 // SAF-T (aí o número do documento chega vazio).
 
-import type { Cents } from '@bate-certo/dinheiro';
+import { afinidade, diasEntre, termosDoDescritivo } from '../comum/index.ts';
+import type { LinhaDaConta } from './conta-12.ts';
+import type { Movimento } from './extrato-lido.ts';
 
-import { afinidade, diasEntre, termosDoDescritivo, type DataCivil } from '../comum/index.ts';
+/** O que o emparelhamento usa de um movimento do banco. */
+export type MovimentoAEmparelhar = Pick<Movimento, 'data' | 'valor' | 'descritivo'>;
 
-/** O que o emparelhamento usa de um movimento do banco (por exemplo, um `Movimento`). */
-export interface MovimentoAEmparelhar {
-  readonly data: DataCivil;
-  /** R5: positivo, entrou dinheiro; negativo, saiu. */
-  readonly valor: Cents;
-  readonly descritivo: string;
-}
-
-/** O que o emparelhamento usa de uma linha da conta 12 (por exemplo, uma `LinhaDaConta`). */
-export interface LinhaAEmparelhar {
-  readonly data: DataCivil;
-  /** R5: débito menos crédito, com o mesmo sinal do movimento que lhe corresponde. */
-  readonly valor: Cents;
-  readonly descricao: string;
-}
+/** O que o emparelhamento usa de uma linha da conta 12. */
+export type LinhaAEmparelhar = Pick<LinhaDaConta, 'data' | 'valor' | 'descricao'>;
 
 /**
  * R6 ✅ (decidido a 2026-11-16, com os valores da app): a distância máxima, em dias, entre um
