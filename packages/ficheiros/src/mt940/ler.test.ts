@@ -391,6 +391,43 @@ describe('lerMt940: R4, o saldo inicial mais os movimentos dá o saldo final', (
   });
 });
 
+describe('lerMt940: movimento lançado depois do saldo final (decisão do dono, 2026-12-12)', () => {
+  it('lê o ficheiro e avisa, com a linha e as duas datas', () => {
+    // Saldo final a 28/02; o :61: tem a data-valor de 01/03 e o lançamento de 01/03.
+    const extrato = lerMt940(
+      mt940([':61:3103010301C1,00NTRFNONREF//0001'], { final: ':62F:C310228EUR101,00' }),
+    );
+    expect(extrato.periodo).toEqual({ inicio: d(2031, 2, 1), fim: d(2031, 2, 28) });
+    expect(extrato.movimentos).toHaveLength(1);
+    expect(extrato.avisos).toEqual([
+      'O movimento da linha 5 tem a data de lançamento 01/03/2031, depois do saldo final (:62F:, 28/02/2031): conta para o saldo final, mas fica fora do período do extrato.',
+    ]);
+  });
+
+  it('não avisa com o lançamento no próprio dia do saldo final, mesmo com a data-valor depois', () => {
+    const extrato = lerMt940(
+      mt940([':61:3103010228C1,00NTRFNONREF//0001'], { final: ':62F:C310228EUR101,00' }),
+    );
+    expect(extrato.avisos).toEqual([]);
+  });
+
+  it('dá um aviso por movimento lançado depois, pela ordem do ficheiro', () => {
+    const extrato = lerMt940(
+      mt940(
+        [
+          ':61:3103010301C1,00NTRFNONREF//0001',
+          ':61:3102270227C1,00NTRFNONREF//0002',
+          ':61:3103020302C1,00NTRFNONREF//0003',
+        ],
+        { final: ':62F:C310228EUR103,00' },
+      ),
+    );
+    expect(extrato.avisos).toHaveLength(2);
+    expect(extrato.avisos[0]).toContain('linha 5 ');
+    expect(extrato.avisos[1]).toContain('linha 7 ');
+  });
+});
+
 describe('lerMt940: o :86: e as linhas que não são campos', () => {
   it('um :86: vazio, ou em falta, dá o descritivo vazio', () => {
     const texto = mt940(

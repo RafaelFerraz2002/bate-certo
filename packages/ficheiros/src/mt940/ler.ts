@@ -11,6 +11,7 @@ import {
   compararDatas,
   diaSeguinte,
   diasEntre,
+  formatarData,
   paraMovimento,
   validarIban,
   type DataCivil,
@@ -373,6 +374,27 @@ function periodo(inicial: SaldoLido, final: SaldoLido) {
 }
 
 /**
+ * Um aviso por movimento com a data de lançamento depois do saldo final (`:62F:`), pela ordem do
+ * ficheiro. Conta para o saldo final (R4), mas fica fora do período do extrato, e um saldo pedido
+ * a essa data não o inclui (decisão do dono no #154, 2026-12-12: lê-se na mesma, com aviso).
+ */
+function avisosDeLancamentosDepois(
+  movimentos: readonly MovimentoLido[],
+  linhas: readonly number[],
+  final: SaldoLido,
+): string[] {
+  const avisos: string[] = [];
+  movimentos.forEach((movimento, i) => {
+    if (compararDatas(movimento.dataLancamento, final.data) > 0) {
+      avisos.push(
+        `O movimento da linha ${linhas[i] ?? final.linha} tem a data de lançamento ${formatarData(movimento.dataLancamento)}, depois do saldo final (:62F:, ${formatarData(final.data)}): conta para o saldo final, mas fica fora do período do extrato.`,
+      );
+    }
+  });
+  return avisos;
+}
+
+/**
  * ⚠️ Provisório: lê um MT940 de um só extrato, na forma que o escritor da app Gabinete produz e nas
  * variantes comuns (LF, blocos SWIFT, RC e RD). Dá a conta do `:25:`, o n.º do `:28C:`, os saldos do
  * `:60F:` e do `:62F:`, os movimentos dos `:61:` com o descritivo do `:86:` a seguir (as linhas
@@ -380,7 +402,8 @@ function periodo(inicial: SaldoLido, final: SaldoLido) {
  * `:60F:` até ao dia do `:62F:`). RC (estorno de crédito) é um débito e RD (estorno de débito) é um
  * crédito, pela norma SWIFT. Dá `ErroMt940`, em português e com o n.º da linha, se um campo falta ou
  * está mal formado, se há mais do que um extrato, se um saldo sai do limite exato, ou se o saldo
- * inicial mais os movimentos não dá o saldo final (R4).
+ * inicial mais os movimentos não dá o saldo final (R4). Um movimento com a data de lançamento depois
+ * do saldo final lê-se na mesma, com um aviso.
  */
 export function lerMt940(texto: string): ExtratoLido {
   const campos = partirEmCampos(texto);
@@ -412,6 +435,6 @@ export function lerMt940(texto: string): ExtratoLido {
     saldoInicial: { valor: inicial.valor, origem: 'lido' },
     saldoFinal: { valor: final.valor, origem: 'lido' },
     movimentos,
-    avisos: [],
+    avisos: avisosDeLancamentosDepois(movimentos, linhasDosMovimentos, final),
   };
 }
