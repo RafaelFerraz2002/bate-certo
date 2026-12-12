@@ -195,6 +195,12 @@ describe('explicarDiferencaDeAbertura (R10: a diferença de abertura)', () => {
     expect(explicarDiferencaDeAbertura(aos46.mapa, aos46.dados)).toBe(undefined);
   });
 
+  it('R10 (b): no fim do ano 9999, a janela não passa do último dia que existe', () => {
+    const opcoes = { inicio: dia(12, 1, 9999), referencia: dia(12, 31, 9999) };
+    const { mapa, dados } = cenario(soMovimentos(el(dia(12, 10, 9999), -500)), -500, opcoes);
+    expect(explicarDiferencaDeAbertura(mapa, dados)?.procura).toBe('banco');
+  });
+
   it('recusa saldos de abertura que não são cêntimos inteiros seguros', () => {
     const { mapa, dados } = cenario(soLinhas(el(dia(1, 20), -500)), -500);
     for (const errado of [Number.NaN, Infinity, 0.5]) {

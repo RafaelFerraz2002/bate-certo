@@ -7,11 +7,10 @@
 
 import { cents, somar, type Cents } from '@bate-certo/dinheiro';
 
-import { compararDatas, formatarData, procurarSoma, somarDias } from '../comum/index.ts';
+import { compararDatas, diasEntre, formatarData, procurarSoma } from '../comum/index.ts';
 import type { PeriodoAReconciliar } from './conta-12.ts';
 import {
   antesDe,
-  depoisDe,
   mapaDeReconciliacao,
   porData,
   type AnteriorDoBanco,
@@ -24,7 +23,8 @@ import {
 /**
  * ⚠️ Provisórios (os valores da app, app/recengine.js): até 6 linhas anteriores ao início na procura
  * (a); até 4 movimentos do banco, nos 45 dias depois do início, na procura (b). Nas duas, como o
- * `subset` da app: só os primeiros 22 do pool e até 60 000 passos; uma procura que chega ao limite de
+ * `subset` da app: a soma de vários só olha para os primeiros 22 do pool (o valor exato procura-se
+ * no pool todo) e para ao fim de 60 000 passos; uma procura que chega ao limite de
  * passos conta como sem explicação, como na app.
  */
 export const LIMITES_DIFERENCA_DE_ABERTURA = Object.freeze({
@@ -147,9 +147,12 @@ function peloBanco<M extends ElementoPendente, L extends ElementoPendente>(
   { inicio }: PeriodoAReconciliar,
   difInicio: Cents,
 ): ExplicacaoDaAbertura<M, L> | undefined {
-  const ate = somarDias(inicio, LIMITES_DIFERENCA_DE_ABERTURA.diasDepoisDoInicio);
   const doInicio = mapa.pendentes.banco
-    .filter((p) => p.nota === undefined && !depoisDe(p.movimento.data, ate))
+    .filter(
+      (p) =>
+        p.nota === undefined &&
+        diasEntre(inicio, p.movimento.data) <= LIMITES_DIFERENCA_DE_ABERTURA.diasDepoisDoInicio,
+    )
     .map((p) => p.movimento)
     .sort((a, b) => compararDatas(a.data, b.data));
   const movimentos = procurar(difInicio, doInicio, LIMITES_DIFERENCA_DE_ABERTURA.movimentosDoBanco);
