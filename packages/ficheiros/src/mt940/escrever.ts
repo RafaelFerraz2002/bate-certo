@@ -21,7 +21,7 @@ import {
   type MovimentoLido,
 } from '@bate-certo/dominio';
 
-import { aammdd, ErroMt940, escreverMontante, MT940, textoSwift } from './regras.ts';
+import { aaaammdd, aammdd, ErroMt940, escreverMontante, MT940, textoSwift } from './regras.ts';
 import { validarMt940 } from './validar.ts';
 
 /** Os códigos da transação do `:61:`: `N` e 3 letras. */
@@ -42,7 +42,7 @@ export const CODIGOS_TRANSACAO: readonly (readonly [CodigoTransacao, RegExp])[] 
   ['NINT', /JURO/],
   ['NCHK', /^(LEV|LEVANT)|LEVANTAMENTO|\bATM\b|CHEQUE/],
   ['NTRF', /^(TRF|TRANSF|1\/|TR-|TRECR|TRFCR|IPS)|\bTRF\b|TRANSFER|SEPA CT|SEPA\+/],
-] as const);
+]);
 
 /** O código da transação de um movimento, pelas palavras do descritivo. */
 export function codigoTransacao(descritivo: string): CodigoTransacao {
@@ -94,24 +94,52 @@ function sequencia(numeroExtrato: string | undefined, inicio: DataCivil): string
 const linhaDeSaldo = (valor: Cents, dia: DataCivil): string =>
   `${valor < 0 ? 'D' : 'C'}${aammdd(dia)}${MT940.moeda}${escreverMontante(valor)}`;
 
-const mesEDia = ({ mes, dia }: DataCivil): string => aammdd({ ano: 0, mes, dia }).slice(2);
+const mesEDia = (data: DataCivil): string => aammdd(data).slice(2);
 
-/** As linhas `:61:` e `:86:` de um movimento, e o aviso, se o descritivo foi cortado. */
-function linhasDoMovimento(m: MovimentoLido, i: number, avisos: string[]): string[] {
-  const { larguraDaLinha, linhasDoDescritivo, fimDeLinha } = MT940;
-  const numero = String(i + 1).padStart(4, '0');
-  const pedacos = (textoSwift(m.descritivo) || MT940.descritivoVazio).match(
-    new RegExp(`.{1,${larguraDaLinha}}`, 'g'),
-  ) ?? [MT940.descritivoVazio];
-  if (pedacos.length > linhasDoDescritivo) {
-    avisos.push(
-      `O descritivo do movimento ${i + 1} tem mais de ${larguraDaLinha * linhasDoDescritivo} caracteres e foi cortado no MT940.`,
+/** O IBAN ou, sem ele, o n.º da conta; sem nenhum, não há MT940 nem nome. */
+function contaDoExtrato({ iban, numeroConta }: ExtratoLido['metadados']): string {
+  const conta = iban || numeroConta;
+  if (!conta) throw new ErroMt940('O extrato não tem IBAN nem n.º de conta: indique-o.');
+  return conta;
+}
+
+/** O dia antes do início, para o :60F:. */
+function diaDoSaldoInicial(inicio: DataCivil): DataCivil {
+  try {
+    return diaAnterior(inicio);
+  } catch {
+    throw new ErroMt940(
+      `O extrato começa a ${formatarData(inicio)}: não há dia anterior para o saldo inicial (:60F:).`,
     );
   }
+}
+
+const PEDACOS_DO_DESCRITIVO = new RegExp(`.{1,${MT940.larguraDaLinha}}`, 'g');
+
+/** O descritivo em pedaços de uma linha, todos (o :86: só leva os primeiros). */
+const pedacosDoDescritivo = (descritivo: string): string[] =>
+  (textoSwift(descritivo) || MT940.descritivoVazio).match(PEDACOS_DO_DESCRITIVO) ?? [];
+
+/** As linhas `:61:` e `:86:` de um movimento. */
+function linhasDoMovimento(m: MovimentoLido, i: number): string[] {
+  const numero = String(i + 1).padStart(4, '0');
+  const pedacos = pedacosDoDescritivo(m.descritivo).slice(0, MT940.linhasDoDescritivo);
   return [
     `:61:${aammdd(m.dataValor)}${mesEDia(m.dataLancamento)}${m.lado}${escreverMontante(m.valor)}${codigoTransacao(m.descritivo)}${MT940.referencia}//${numero}`,
-    `:86:${pedacos.slice(0, linhasDoDescritivo).join(fimDeLinha)}`,
+    `:86:${pedacos.join(MT940.fimDeLinha)}`,
   ];
+}
+
+/** Um aviso por descritivo cortado no :86:. */
+function avisosDeCorte(movimentos: readonly MovimentoLido[]): string[] {
+  const { larguraDaLinha, linhasDoDescritivo } = MT940;
+  return movimentos.flatMap((m, i) =>
+    pedacosDoDescritivo(m.descritivo).length > linhasDoDescritivo
+      ? [
+          `O descritivo do movimento ${i + 1} tem mais de ${larguraDaLinha * linhasDoDescritivo} caracteres e foi cortado no MT940.`,
+        ]
+      : [],
+  );
 }
 
 const minusculaInicial = (texto: string): string => texto.charAt(0).toLowerCase() + texto.slice(1);
@@ -139,26 +167,20 @@ function extratoParaExportar(extrato: ExtratoLido, opcoes: OpcoesMt940) {
  * ⚠️ Provisório (como a app): escreve o MT940 de um extrato que se pode exportar (`verificarExtrato`,
  * #84), com as correções da pessoa, e relê-o com `validarMt940`. O `:62F:` e o `:64:` levam o saldo
  * calculado. Dá `ErroMt940` se o extrato não se pode exportar, tem uma linha a zero, não tem datas ou
- * o MT940 não passa a validação (por exemplo, sem IBAN nem conta).
+ * não tem IBAN nem conta, ou o MT940 não passa a validação.
  */
 export function escreverMt940(extrato: ExtratoLido, opcoes: OpcoesMt940 = {}): Mt940Escrito {
   const { corrigido, inicial, final } = extratoParaExportar(extrato, opcoes);
   const { inicio, fim } = datasDoMt940(corrigido);
-  if (inicio.ano === 1 && inicio.mes === 1 && inicio.dia === 1) {
-    throw new ErroMt940(
-      `O extrato começa a ${formatarData(inicio)}: não há dia anterior para o saldo inicial (:60F:).`,
-    );
-  }
-  const { iban, numeroConta, numeroExtrato } = corrigido.metadados;
-  const avisos: string[] = [];
+  const saldoFinal = linhaDeSaldo(final, fim);
   const linhas = [
-    `:20:STMT${String(fim.ano).padStart(4, '0')}${mesEDia(fim)}`,
-    `:25:${iban || numeroConta || ''}`,
-    `:28C:${sequencia(numeroExtrato, inicio)}/1`,
-    `:60F:${linhaDeSaldo(inicial, diaAnterior(inicio))}`,
-    ...corrigido.movimentos.flatMap((m, i) => linhasDoMovimento(m, i, avisos)),
-    `:62F:${linhaDeSaldo(final, fim)}`,
-    `:64:${linhaDeSaldo(final, fim)}`,
+    `:20:STMT${aaaammdd(fim)}`,
+    `:25:${contaDoExtrato(corrigido.metadados)}`,
+    `:28C:${sequencia(corrigido.metadados.numeroExtrato, inicio)}/1`,
+    `:60F:${linhaDeSaldo(inicial, diaDoSaldoInicial(inicio))}`,
+    ...corrigido.movimentos.flatMap(linhasDoMovimento),
+    `:62F:${saldoFinal}`,
+    `:64:${saldoFinal}`,
     MT940.fimDoExtrato,
   ];
   const texto = `${linhas.join(MT940.fimDeLinha)}${MT940.fimDeLinha}`;
@@ -167,7 +189,7 @@ export function escreverMt940(extrato: ExtratoLido, opcoes: OpcoesMt940 = {}): M
     const motivo = validacao.erros[0] ?? 'o n.º de movimentos não confere';
     throw new ErroMt940(`O MT940 gerado não passou a validação: ${minusculaInicial(motivo)}`);
   }
-  return { texto, avisos };
+  return { texto, avisos: avisosDeCorte(corrigido.movimentos) };
 }
 
 /**
@@ -175,14 +197,12 @@ export function escreverMt940(extrato: ExtratoLido, opcoes: OpcoesMt940 = {}): M
  * banco vai sem acentos e com `_` no lugar do que não é letra nem algarismo; sem banco, `BANCO`.
  */
 export function nomeFicheiroMt940(extrato: ExtratoLido): string {
-  const { iban, numeroConta, banco } = extrato.metadados;
-  const conta = iban || numeroConta;
-  if (!conta) throw new ErroMt940('O extrato não tem IBAN nem n.º de conta: indique-o.');
+  const conta = contaDoExtrato(extrato.metadados);
   const { fim } = datasDoMt940(extrato);
-  const semAcentos = (banco || 'BANCO').normalize('NFD').replace(/[̀-ͯ]/g, '');
-  const nomeDoBanco = semAcentos.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
-  const mes = String(fim.mes).padStart(2, '0');
-  return `MT940_${nomeDoBanco}_${conta.slice(-8)}_${String(fim.ano).padStart(4, '0')}${mes}.txt`;
+  const banco = textoSwift(extrato.metadados.banco || 'BANCO')
+    .replace(/[^A-Za-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '');
+  return `MT940_${banco}_${conta.slice(-8)}_${aaaammdd(fim).slice(0, 6)}.txt`;
 }
 
 /** Os nomes de vários MT940 (como a app): um nome repetido leva `_2`, `_3`… antes do `.txt`. */

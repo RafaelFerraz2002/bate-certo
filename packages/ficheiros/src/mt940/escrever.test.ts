@@ -214,9 +214,9 @@ describe('escreverMt940: o que se recusa', () => {
     );
   });
 
-  it('sem IBAN nem conta, não passa a validação', () => {
+  it('sem IBAN nem conta', () => {
     expect(recusa({ ...NORMAL, metadados: {} })).toBe(
-      'O MT940 gerado não passou a validação: falta a referência (:20:) ou o IBAN ou a conta (:25:).',
+      'O extrato não tem IBAN nem n.º de conta: indique-o.',
     );
   });
 

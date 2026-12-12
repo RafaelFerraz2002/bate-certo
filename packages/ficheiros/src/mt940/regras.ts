@@ -1,8 +1,8 @@
 // Portado da app Gabinete 1.10.30: app/parser.js (fmt, yymmdd, ascii e as escolhas fixas de toMT940).
 // Mudanças: as escolhas do formato num só objeto congelado; dinheiro em Cents, com a divisão por 100
-// exata; o montante lido do texto em Cents, sem vírgula flutuante (R5).
+// exata.
 
-import { cents, type Cents } from '@bate-certo/dinheiro';
+import type { Cents } from '@bate-certo/dinheiro';
 import type { DataCivil } from '@bate-certo/dominio';
 
 /**
@@ -34,6 +34,10 @@ const doisAlgarismos = (n: number): string => String(n).padStart(2, '0');
 export const aammdd = ({ ano, mes, dia }: DataCivil): string =>
   `${doisAlgarismos(ano % 100)}${doisAlgarismos(mes)}${doisAlgarismos(dia)}`;
 
+/** O dia em `AAAAMMDD`, com o ano sempre em 4 algarismos. */
+export const aaaammdd = (data: DataCivil): string =>
+  `${String(data.ano).padStart(4, '0')}${aammdd(data).slice(2)}`;
+
 /** `1234,56`: sem milhares e sem sinal (o sinal vai no C/D). */
 export function escreverMontante(valor: Cents): string {
   const absoluto = Math.abs(valor);
@@ -41,23 +45,16 @@ export function escreverMontante(valor: Cents): string {
   return `${(absoluto - centimos) / 100},${doisAlgarismos(centimos)}`;
 }
 
-/**
- * Os cêntimos de um montante já separado em euros e casas decimais (até 2), com contas inteiras;
- * `undefined` se sai do limite exato dos inteiros.
- */
-export function centimosDoTexto(euros: string, decimais: string): Cents | undefined {
-  const total = BigInt(euros) * 100n + BigInt(decimais.padEnd(2, '0'));
-  return total > BigInt(Number.MAX_SAFE_INTEGER)
-    ? undefined
-    : cents(Number.parseInt(total.toString(), 10));
-}
+/** As marcas dos acentos e da cedilha, depois de separadas da letra pela forma NFD. */
+const ACENTOS = /[\u0300-\u036f]/g;
+const FORA_DO_CONJUNTO_SWIFT = new RegExp(MT940.foraDoConjuntoSwift.source, 'g');
 
 /** O texto no conjunto SWIFT da app: sem acentos, o resto passa a espaço, espaços seguidos juntos. */
 export function textoSwift(texto: string): string {
   return texto
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(new RegExp(MT940.foraDoConjuntoSwift.source, 'g'), ' ')
+    .replace(ACENTOS, '')
+    .replace(FORA_DO_CONJUNTO_SWIFT, ' ')
     .replace(/ +/g, ' ')
     .trim();
 }

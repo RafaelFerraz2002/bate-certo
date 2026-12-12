@@ -4,9 +4,9 @@
 // (ADR-004); a regra fica igual, incluindo o sinal de RC e RD, o dia e o mês só por intervalo e as
 // linhas a mais do :86: depois do último movimento.
 
-import { cents, formatar, somar, type Cents } from '@bate-certo/dinheiro';
+import { cents, formatar, lerValor, somar, type Cents } from '@bate-certo/dinheiro';
 
-import { centimosDoTexto, MT940 } from './regras.ts';
+import { MT940 } from './regras.ts';
 
 /** O resultado de reler um MT940. */
 export interface ValidacaoMt940 {
@@ -19,12 +19,13 @@ export interface ValidacaoMt940 {
 
 const SALDO = /^:(60F|62F):([CD])\d{6}EUR([\d,]+)$/;
 const MOVIMENTO = /^:61:\d{2}(\d{2})(\d{2})(?:\d{4})?(C|D|RC|RD)([\d,]+)N[A-Z0-9]{3}/;
-const MONTANTE = /^(\d+),(\d{2})$/;
+const MONTANTE = /^\d+,\d{2}$/;
 const OUTROS_CAMPOS = /^:(20|25|28C|64):/;
 
 function montante(texto: string | undefined): Cents | undefined {
-  const partes = MONTANTE.exec(texto ?? '');
-  return partes ? centimosDoTexto(partes[1] ?? '', partes[2] ?? '') : undefined;
+  if (texto === undefined || !MONTANTE.test(texto)) return undefined;
+  const lido = lerValor(texto);
+  return lido.ok ? lido.valor : undefined;
 }
 
 /** Como a app: o mês de 1 a 12 e o dia de 1 a 31, sem ver o calendário. */
