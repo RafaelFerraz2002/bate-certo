@@ -1,0 +1,157 @@
+// Portado da app Gabinete 1.10.30: app/parser.js (parse, parse0). Mudanças: composição das funções
+// puras portadas nos tickets anteriores (#74–#80), pela mesma ordem (limpar as linhas, metadados,
+// geometria por página, percorrer as linhas, datas, saldos e reconciliação), sem lógica nova; sem a
+// global LEDGER (o modo vem nas opções); o ano por omissão vem de quem chama (do relógio injetado), em
+// vez do ano atual; sem movimentos dá o erro da app (app/template.html, processQueue) aqui, em vez de
+// mais tarde, na interface; devolve um `ExtratoLido` (#73), sem alterar a entrada.
+// Decisões do dono (2026-12-12, #81) na passagem de cada linha reconciliada a `MovimentoLido`, que
+// exige um valor maior do que zero (ganha o modelo; a app deixava passar o zero):
+// - 1A: uma linha com o valor 0 (fica `rever` na reconciliação) leva o montante lido, se for maior
+//   do que 0, e o lado lido (sem ele, o da reconciliação, como a app); sem montante lido, larga-se,
+//   com um aviso. O saldo não muda com essa linha, por isso a cadeia (R4) continua certa.
+// - 2A: a `confianca` de cada movimento é a mais baixa das duas confianças lidas, a do montante e a
+//   do saldo (0 se faltar uma delas); a app não tinha uma confiança por linha.
+//
+// O leitor completo de extratos em PDF (#81): das páginas (as palavras com a sua posição, do texto do
+// PDF ou do OCR) ao extrato lido.
+
+import {
+  formatarData,
+  type ExtratoLido,
+  type LadoMovimento,
+  type MovimentoLido,
+} from '@bate-certo/dominio';
+
+import { resolverDatas, type DatasDaLinha, type OpcoesDatas } from './datas.ts';
+import { geometriasDoExtrato } from './geometria.ts';
+import { limparLinhas, type PaginaLida } from './linhas.ts';
+import { lerMetadadosExtrato } from './metadados.ts';
+import type { ModoMontante } from './montantes.ts';
+import { lerLinhasDoExtrato, type MovimentoBruto } from './movimentos.ts';
+import {
+  reconciliarLeitura,
+  type MovimentoReconciliado,
+  type PesosReconciliacao,
+} from './reconciliacao.ts';
+
+/** ⚠️ Os textos do leitor para a pessoa (o erro é o da app Gabinete 1.10.30). */
+export const LEITURA_EXTRATO = Object.freeze({
+  erroSemMovimentos:
+    'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
+  /** 1A: uma linha com o valor 0 e sem montante lido (decisão do dono, 2026-12-12, #81). */
+  avisoLinhaSemMontante: (data: string, descritivo: string): string =>
+    `Linha sem montante ignorada: ${data} ${descritivo}`,
+});
+
+/** O extrato não tem movimentos que se leiam (por exemplo, não tem coluna de saldo). */
+export class ErroExtratoSemMovimentos extends Error {
+  override readonly name = 'ErroExtratoSemMovimentos';
+}
+
+export interface OpcoesLeituraExtrato extends OpcoesDatas {
+  /** Extrato bancário (por omissão) ou de conta corrente (o débito e o crédito trocam). */
+  readonly modo?: ModoMontante;
+  /** Por omissão, `PESOS_RECONCILIACAO`. */
+  readonly pesos?: PesosReconciliacao;
+}
+
+/** O extrato lido de um PDF, com o que diz da própria leitura (para escolher o texto ou o OCR, #82). */
+export interface ExtratoLidoDoPdf extends ExtratoLido {
+  /** De 0 a 1: as linhas `ok` e se o saldo final calculado bate com o do extrato. */
+  readonly qualidade: number;
+  /** O texto do PDF perdeu-se em parte: convém rever o original (ou ler com OCR). */
+  readonly textoComPerdas: boolean;
+}
+
+/** 2A: a mais baixa das confianças lidas do montante e do saldo; 0 se faltar uma delas. */
+const confiancaDe = ({ montante, saldo }: MovimentoBruto): number =>
+  montante && saldo ? Math.min(montante.confianca, saldo.confianca) : 0;
+
+/** 1A: o valor e o lado da linha; com o valor 0, os lidos; `null` se não houver montante lido. */
+function valorELado({
+  lido,
+  valor,
+  lado,
+}: MovimentoReconciliado): { valor: MovimentoLido['valor']; lado: LadoMovimento } | null {
+  if (valor > 0) return { valor, lado };
+  const montante = lido.montante?.valor;
+  return montante !== undefined && montante > 0
+    ? { valor: montante, lado: lido.lado ?? lado }
+    : null;
+}
+
+/**
+ * Cada linha reconciliada passa a `MovimentoLido`, com as suas datas resolvidas (pela mesma ordem):
+ * o valor, o lado e o saldo pela reconciliação, e a confiança pela regra 2A. Uma linha com o valor 0
+ * segue a regra 1A: fica com o montante e o lado lidos ou larga-se, com um aviso.
+ */
+export function movimentosLidos(
+  reconciliados: readonly MovimentoReconciliado[],
+  datas: readonly DatasDaLinha[],
+): { movimentos: MovimentoLido[]; avisos: string[] } {
+  const movimentos: MovimentoLido[] = [];
+  const avisos: string[] = [];
+  for (const [i, reconciliado] of reconciliados.entries()) {
+    const datasDaLinha = datas[i];
+    if (!datasDaLinha) throw new RangeError(`Faltam as datas da linha ${i + 1}.`);
+    const { lido } = reconciliado;
+    const valorLido = valorELado(reconciliado);
+    if (!valorLido) {
+      const data = formatarData(datasDaLinha.dataLancamento);
+      avisos.push(LEITURA_EXTRATO.avisoLinhaSemMontante(data, lido.descritivo));
+      continue;
+    }
+    movimentos.push({
+      dataLancamento: datasDaLinha.dataLancamento,
+      dataValor: datasDaLinha.dataValor,
+      ...valorLido,
+      descritivo: lido.descritivo,
+      saldoLido: reconciliado.saldo,
+      confianca: confiancaDe(lido),
+      estado: reconciliado.estado,
+      posicao: lido.posicao,
+      dataPreenchida: datasDaLinha.dataPreenchida,
+    });
+  }
+  return { movimentos, avisos };
+}
+
+/** O texto de todas as páginas, uma linha por linha lida (para os metadados). */
+const textoDe = (paginas: readonly PaginaLida[]): string =>
+  paginas.map((p) => p.linhas.map((l) => l.texto).join('\n')).join('\n');
+
+/**
+ * ⚠️ Lê um extrato em PDF a partir das páginas (as linhas do `agruparEmLinhas`), pelas regras da app:
+ * limpa as linhas; lê os metadados e o período do texto todo; encontra a tabela de cada página;
+ * percorre as linhas e monta os movimentos; resolve as datas; escolhe os saldos e reconcilia. Cada
+ * passo é provisório como na sua função. Não altera a entrada.
+ *
+ * Dá `ErroExtratoSemMovimentos` se não houver movimentos, e `ErroDatasExtrato` se precisar do ano e
+ * o extrato não o disser nem houver `anoPorOmissao`.
+ */
+export function lerExtratoDePaginas(
+  paginas: readonly PaginaLida[],
+  opcoes: OpcoesLeituraExtrato = {},
+): ExtratoLidoDoPdf {
+  const modo = opcoes.modo ?? 'banco';
+  const limpas = paginas.map(limparLinhas);
+  const { metadados, periodo: doCabecalho } = lerMetadadosExtrato(textoDe(limpas));
+  const linhas = lerLinhasDoExtrato(limpas, geometriasDoExtrato(limpas), { modo });
+  if (linhas.movimentos.length === 0) {
+    throw new ErroExtratoSemMovimentos(LEITURA_EXTRATO.erroSemMovimentos);
+  }
+  const datas = resolverDatas(linhas.movimentos, doCabecalho, opcoes);
+  const leitura = reconciliarLeitura({ paginas: limpas, linhas }, { ...opcoes, modo });
+  const { movimentos, avisos } = movimentosLidos(leitura.movimentos, datas.linhas);
+  const { inicio, fim } = datas.periodo;
+  return {
+    metadados,
+    ...(inicio && fim && { periodo: { inicio, fim } }),
+    ...(leitura.saldoInicial && { saldoInicial: leitura.saldoInicial }),
+    ...(leitura.saldoFinal && { saldoFinal: leitura.saldoFinal }),
+    movimentos,
+    avisos: [...leitura.avisos, ...avisos],
+    qualidade: leitura.qualidade,
+    textoComPerdas: leitura.textoComPerdas,
+  };
+}
