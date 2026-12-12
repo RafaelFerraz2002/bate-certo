@@ -1,11 +1,36 @@
 #!/usr/bin/env bash
 # Copia o estado de cada issue no GitHub Project para uma etiqueta estado:* (só num sentido: o Project manda).
+# Nos issues fechados, tira as etiquetas estado:* e a-seguir: um ticket fechado não está em nenhum
+# desses estados (#125).
 # Corre na Action «Estado do Project» (de hora a hora). Precisa de:
 #   PROJECT_TOKEN  token com read:project (só para LER o Project; segredo PROJECT_SYNC_TOKEN)
 #   GH_TOKEN       token para editar as etiquetas (o GITHUB_TOKEN da Action, com issues: write)
 #   REPO           dono/repositório
 # DRY_RUN=1 mostra as mudanças sem as fazer.
 set -euo pipefail
+
+# Os issues fechados com estado:* ou a-seguir perdem-nas. Não precisa do Project, por isso corre
+# antes de se ver se há token para o ler.
+limpar_fechados() {
+  local lista nr etiquetas e mudados=0
+  lista=$(gh api --paginate "repos/$REPO/issues?state=closed&per_page=100" \
+    --jq '.[] | select(.pull_request | not)
+      | [.labels[].name | select(startswith("estado:") or . == "a-seguir")] as $e
+      | select($e | length > 0) | "\(.number)\t\($e | join("\u001f"))"')
+  while IFS=$'\t' read -r nr etiquetas; do
+    [ -z "$nr" ] && continue
+    mudados=$((mudados + 1))
+    IFS=$'\x1f' read -r -a tirar <<< "$etiquetas"
+    echo "#$nr: fechado → tira ${tirar[*]}"
+    if [ -z "${DRY_RUN:-}" ]; then
+      for e in "${tirar[@]}"; do
+        gh api -X DELETE "repos/$REPO/issues/$nr/labels/$(jq -rn --arg n "$e" '$n | @uri')" >/dev/null
+      done
+    fi
+  done <<< "$lista"
+  echo "Issues fechados limpos: $mudados"
+}
+limpar_fechados
 
 if [ -z "${PROJECT_TOKEN:-}" ]; then
   echo "::warning::Sem PROJECT_SYNC_TOKEN: o estado do Project não foi copiado."
