@@ -48,6 +48,8 @@ interface Campo {
   readonly linha: number;
   /** O texto depois da etiqueta e, a seguir, as linhas de continuação, como vieram. */
   readonly linhas: [string, ...string[]];
+  /** Os n.ºs das linhas de continuação, pela ordem de `linhas` (sem a primeira). */
+  readonly continuacoes: number[];
 }
 
 /**
@@ -72,6 +74,8 @@ const MOVIMENTO = /^(\d{6})(\d{4})?(RC|RD|C|D)[A-Z]?(\d+,\d{0,2})[NFS][A-Z0-9]{3
 const IBAN = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/;
 /** Os campos que só podem aparecer uma vez: mais um é outro extrato. */
 const CAMPOS_UNICOS = new Set(['20', '25', '28C', '60F', '62F']);
+/** Os campos lidos que só têm uma linha: uma continuação esconderia um campo (um `:61:` com espaço). */
+const CAMPOS_DE_UMA_LINHA = new Set(['25', '28C', '60F', '62F']);
 const MAL_FORMADO_SALDO =
   'está mal formado (C ou D, a data AAMMDD, a moeda e o montante, como C310131EUR1500,00).';
 const MAL_FORMADO_MOVIMENTO =
@@ -93,6 +97,7 @@ function juntarLinha(campos: Campo[], linha: string, n: number): void {
       etiqueta: etiqueta[1] ?? '',
       linha: n,
       linhas: [linha.slice(etiqueta[0].length)],
+      continuacoes: [],
     });
     return;
   }
@@ -100,7 +105,11 @@ function juntarLinha(campos: Campo[], linha: string, n: number): void {
   if (anterior === undefined) {
     throw erroNaLinha(n, 'não se reconhece; um MT940 começa por um campo, como :20:.');
   }
+  if (CAMPOS_DE_UMA_LINHA.has(anterior.etiqueta)) {
+    throw erroNaLinha(n, `não se reconhece; o :${anterior.etiqueta}: só tem uma linha.`);
+  }
   anterior.linhas.push(linha);
+  anterior.continuacoes.push(n);
 }
 
 /** A primeira linha com texto depois da linha `i`, ou `undefined` se não houver. */
@@ -112,10 +121,15 @@ function linhaSeguinte(linhas: readonly string[], i: number): string | undefined
   return undefined;
 }
 
+/** Se o último campo é o `:86:` de um movimento (logo a seguir a um `:61:`). */
+const noDescritivoDeUmMovimento = (campos: readonly Campo[]): boolean =>
+  campos.at(-1)?.etiqueta === '86' && campos.at(-2)?.etiqueta === '61';
+
 /**
  * Se a linha `i` acaba o extrato. `-}` acaba sempre (só com o bloco `{5:}` a seguir). `-` sozinho
- * também, menos no meio de um `:86:` com mais texto a seguir que não seja outro extrato (o `:20:`
- * ou os blocos SWIFT): aí é um pedaço do descritivo, que a app corta a cada 65 caracteres.
+ * também, menos no meio do `:86:` de um movimento (logo a seguir a um `:61:`) com mais texto a seguir
+ * que não seja outro extrato (o `:20:` ou os blocos SWIFT): aí é um pedaço do descritivo, que a app
+ * corta a cada 65 caracteres. Depois de um `:86:` do extrato (a seguir ao `:62F:`…), acaba sempre.
  */
 function acabaOExtrato(linhas: readonly string[], i: number, campos: readonly Campo[]): boolean {
   const linha = linhas[i] ?? '';
@@ -124,7 +138,7 @@ function acabaOExtrato(linhas: readonly string[], i: number, campos: readonly Ca
     return true;
   }
   if (linha.trimEnd() !== '-') return false;
-  if (campos.at(-1)?.etiqueta !== '86') return true;
+  if (!noDescritivoDeUmMovimento(campos)) return true;
   const seguinte = linhaSeguinte(linhas, i);
   return seguinte === undefined || seguinte.startsWith(':20:') || seguinte.startsWith('{');
 }
@@ -264,20 +278,31 @@ function lerConta({ linha, linhas }: Campo): MetadadosExtrato {
 
 /**
  * R4: o saldo inicial mais os movimentos, com o sinal do R5 dado pelo `paraMovimento` do domínio,
- * tem de dar o saldo final. Só a soma: o `verificarExtrato` faz também as contas dos avisos, que
- * podem sair do limite exato mesmo quando a soma não sai.
+ * tem de dar o saldo final. Soma-se linha a linha, como o `verificarExtrato` faz a cadeia de saldos:
+ * um saldo intermédio fora do limite exato dá erro na linha do movimento, mesmo que o total caiba.
  */
-function conferirSaldos(inicial: Cents, movimentos: readonly MovimentoLido[], final: Cents): void {
-  let calculado: Cents;
-  try {
-    calculado = somar([inicial, ...movimentos.map((m) => paraMovimento(m).valor)]);
-  } catch {
-    // Os movimentos lidos aqui são todos válidos: a única falha possível é a da soma exata.
-    throw new ErroMt940('A soma dos movimentos sai do limite exato dos inteiros.');
-  }
-  if (calculado !== final) {
-    throw new ErroMt940(
-      `O saldo inicial mais os movimentos (${formatar(calculado)}) não dá o saldo final (${formatar(final)}).`,
+function conferirSaldos(
+  inicial: SaldoLido,
+  movimentos: readonly MovimentoLido[],
+  linhas: readonly number[],
+  final: SaldoLido,
+): void {
+  let calculado = inicial.valor;
+  movimentos.forEach((movimento, i) => {
+    try {
+      calculado = somar([calculado, paraMovimento(movimento).valor]);
+    } catch {
+      // Os movimentos lidos aqui são todos válidos: a única falha possível é a da soma exata.
+      throw erroNaLinha(
+        linhas[i] ?? final.linha,
+        'o saldo depois deste movimento sai do limite exato dos inteiros.',
+      );
+    }
+  });
+  if (calculado !== final.valor) {
+    throw erroNaLinha(
+      final.linha,
+      `o saldo inicial mais os movimentos (${formatar(calculado)}) não dá o saldo final (${formatar(final.valor)}).`,
     );
   }
 }
@@ -288,6 +313,8 @@ interface Leitura {
   inicial?: SaldoLido;
   final?: SaldoLido;
   readonly movimentos: MovimentoLido[];
+  /** A linha do `:61:` de cada movimento, pela mesma ordem. */
+  readonly linhasDosMovimentos: number[];
   /** A etiqueta do campo anterior: um `:86:` só é de um movimento logo a seguir ao `:61:`. */
   anterior?: string;
 }
@@ -300,9 +327,10 @@ const LEITORES: Readonly<Record<string, (campo: Campo, leitura: Leitura) => void
   '25': (campo, leitura) => {
     leitura.metadados = { ...leitura.metadados, ...lerConta(campo) };
   },
-  '28C': ({ linhas }, leitura) => {
+  '28C': ({ linha, linhas }, leitura) => {
     const numero = linhas[0].trim();
-    if (numero) leitura.metadados = { ...leitura.metadados, numeroExtrato: numero };
+    if (numero === '') throw erroNaLinha(linha, 'o n.º do extrato (:28C:) está vazio.');
+    leitura.metadados = { ...leitura.metadados, numeroExtrato: numero };
   },
   '60F': (campo, leitura) => {
     leitura.inicial = lerSaldo(campo);
@@ -315,6 +343,7 @@ const LEITORES: Readonly<Record<string, (campo: Campo, leitura: Leitura) => void
       throw erroNaLinha(campo.linha, 'o movimento (:61:) vem depois do saldo final (:62F:).');
     }
     leitura.movimentos.push(lerMovimento(campo));
+    leitura.linhasDosMovimentos.push(campo.linha);
   },
   '86': ({ linhas }, { anterior, movimentos }) => {
     const ultimo = movimentos.at(-1);
@@ -350,15 +379,15 @@ function periodo(inicial: SaldoLido, final: SaldoLido) {
  * juntas sem separador, porque a app as corta a cada 65 caracteres) e o período (do dia a seguir ao
  * `:60F:` até ao dia do `:62F:`). RC (estorno de crédito) é um débito e RD (estorno de débito) é um
  * crédito, pela norma SWIFT. Dá `ErroMt940`, em português e com o n.º da linha, se um campo falta ou
- * está mal formado, se há mais do que um extrato, ou se o saldo inicial mais os movimentos não dá o
- * saldo final (R4).
+ * está mal formado, se há mais do que um extrato, se um saldo sai do limite exato, ou se o saldo
+ * inicial mais os movimentos não dá o saldo final (R4).
  */
 export function lerMt940(texto: string): ExtratoLido {
   const campos = partirEmCampos(texto);
   if (campos.length === 0) {
     throw new ErroMt940('O ficheiro está vazio: não tem nenhum campo do MT940.');
   }
-  const leitura: Leitura = { metadados: {}, movimentos: [] };
+  const leitura: Leitura = { metadados: {}, movimentos: [], linhasDosMovimentos: [] };
   const vistos = new Set<string>();
   for (const campo of campos) {
     if (CAMPOS_UNICOS.has(campo.etiqueta)) {
@@ -372,11 +401,11 @@ export function lerMt940(texto: string): ExtratoLido {
     }
     lerCampo(campo, leitura);
   }
-  const { metadados, inicial, final, movimentos } = leitura;
+  const { metadados, inicial, final, movimentos, linhasDosMovimentos } = leitura;
   if (!vistos.has('25')) throw new ErroMt940('Falta a conta (:25:).');
   if (inicial === undefined) throw new ErroMt940('Falta o saldo inicial (:60F:).');
   if (final === undefined) throw new ErroMt940('Falta o saldo final (:62F:).');
-  conferirSaldos(inicial.valor, movimentos, final.valor);
+  conferirSaldos(inicial, movimentos, linhasDosMovimentos, final);
   return {
     metadados,
     periodo: periodo(inicial, final),

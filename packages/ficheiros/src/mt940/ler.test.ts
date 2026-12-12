@@ -197,6 +197,12 @@ describe('lerMt940: a conta e o n.º do extrato', () => {
     const texto = mt940([]).replace(':28C:2/1\n', '');
     expect(lerMt940(texto).metadados).not.toHaveProperty('numeroExtrato');
   });
+
+  it('um :28C: presente mas vazio dá erro com a linha (não é o mesmo que faltar)', () => {
+    expect(erroDe(mt940([]).replace(':28C:2/1', ':28C:   '))).toBe(
+      'Linha 3: o n.º do extrato (:28C:) está vazio.',
+    );
+  });
 });
 
 describe('lerMt940: datas', () => {
@@ -328,11 +334,34 @@ describe('lerMt940: montantes em cêntimos (R5)', () => {
     expect(lerMt940(comZeros).saldoInicial?.valor).toBe(10_000);
   });
 
-  it('uma soma fora do limite exato dá erro', () => {
+  it('uma soma fora do limite exato dá erro, com a linha do movimento', () => {
     const texto = mt940(
       ['C', 'C'].map((l) => `:61:3102010201${l}90071992547409,91NMSCNONREF//0001`),
     );
-    expect(erroDe(texto)).toBe('A soma dos movimentos sai do limite exato dos inteiros.');
+    expect(erroDe(texto)).toBe(
+      'Linha 5: o saldo depois deste movimento sai do limite exato dos inteiros.',
+    );
+  });
+
+  it('um saldo intermédio fora do limite dá erro, mesmo que o total caiba', () => {
+    // O verificarExtrato soma os saldos linha a linha: um saldo intermédio fora do limite fá-lo falhar.
+    const extremos = {
+      inicial: ':60F:C310131EUR90071992547409,91',
+      final: ':62F:C310228EUR90071992547409,91',
+    };
+    const creditoPrimeiro = mt940(
+      [':61:3102010201C0,01NMSCNONREF//0001', ':61:3102010201D0,01NMSCNONREF//0002'],
+      extremos,
+    );
+    expect(erroDe(creditoPrimeiro)).toBe(
+      'Linha 5: o saldo depois deste movimento sai do limite exato dos inteiros.',
+    );
+    // Pela ordem inversa, nenhum saldo intermédio sai do limite.
+    const debitoPrimeiro = mt940(
+      [':61:3102010201D0,01NMSCNONREF//0001', ':61:3102010201C0,01NMSCNONREF//0002'],
+      extremos,
+    );
+    expect(lerMt940(debitoPrimeiro).movimentos).toHaveLength(2);
   });
 
   it('saldos nos extremos que não batem dão o erro do R4, e não o do limite', () => {
@@ -341,16 +370,16 @@ describe('lerMt940: montantes em cêntimos (R5)', () => {
       final: ':62F:C310228EUR90071992547409,91',
     });
     expect(erroDe(texto)).toMatch(
-      /^O saldo inicial mais os movimentos \(-0,01.*não dá o saldo final/,
+      /^Linha 5: o saldo inicial mais os movimentos \(-0,01.*não dá o saldo final/,
     );
   });
 });
 
 describe('lerMt940: R4, o saldo inicial mais os movimentos dá o saldo final', () => {
-  it('se não der, dá erro com os dois saldos', () => {
+  it('se não der, dá erro com os dois saldos e a linha do :62F:', () => {
     const texto = mt940([':61:3102010201D0,01NMSCNONREF//0001']);
     expect(erroDe(texto)).toBe(
-      'O saldo inicial mais os movimentos (99,99\u00a0€) não dá o saldo final (100,00\u00a0€).',
+      'Linha 6: o saldo inicial mais os movimentos (99,99\u00a0€) não dá o saldo final (100,00\u00a0€).',
     );
   });
 
@@ -427,6 +456,13 @@ describe('lerMt940: o :86: e as linhas que não são campos', () => {
     expect(lerMt940(texto).movimentos.map((m) => m.descritivo)).toEqual(descritivos);
   });
 
+  it('um «-» depois de um :86: que não é de um movimento acaba o extrato', () => {
+    const texto = `${mt940([], { final: ':62F:C310228EUR100,00\n:86:FIM DO EXTRATO' })}LIXO\n`;
+    expect(erroDe(texto)).toBe(
+      'Linha 8: há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.',
+    );
+  });
+
   it('o fim («-») pode faltar', () => {
     const texto = mt940([]).replace(/-\n$/, '');
     expect(lerMt940(texto).saldoFinal?.valor).toBe(10_000);
@@ -468,6 +504,23 @@ describe('lerMt940: erros em português, com o n.º da linha', () => {
     );
     expect(erroDe(mt940([], { inicial: ':60F:C310131USD100,00' }))).toBe(
       'Linha 4: o :60F: está em USD; só se leem extratos em EUR.',
+    );
+  });
+
+  it('uma linha a mais num campo de uma só linha (:25:, :28C:, :60F:, :62F:)', () => {
+    // Duas linhas :61: com um espaço à frente: se fossem do :60F:, perdiam-se e o R4 passava.
+    const escondidos = ' :61:3102010201C1,00NMSCNONREF//0001\n :61:3102010201D1,00NMSCNONREF//0002';
+    expect(erroDe(mt940([], { inicial: `:60F:C310131EUR100,00\n${escondidos}` }))).toBe(
+      'Linha 5: não se reconhece; o :60F: só tem uma linha.',
+    );
+    expect(erroDe(mt940([], { final: `:62F:C310228EUR100,00\n${escondidos}` }))).toBe(
+      'Linha 6: não se reconhece; o :62F: só tem uma linha.',
+    );
+    expect(erroDe(mt940([], { conta: `:25:${IBAN_FICTICIO}\n${escondidos}` }))).toBe(
+      'Linha 3: não se reconhece; o :25: só tem uma linha.',
+    );
+    expect(erroDe(mt940([]).replace(':28C:2/1', `:28C:2/1\n\n${escondidos}`))).toBe(
+      'Linha 5: não se reconhece; o :28C: só tem uma linha.',
     );
   });
 
