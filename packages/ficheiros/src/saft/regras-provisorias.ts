@@ -12,8 +12,10 @@
 //
 // ⚠️ Regras provisórias da leitura do SAF-T de contabilidade, todas aqui (tickets #70 e #71):
 // portadas da app como estão, até serem validadas com o gabinete (docs/origem-app-gabinete.md). Fora
-// daqui ficam a do saldo vazio, que conta como zero (em montante.ts, onde se lê cada valor), e as
-// datas do Primavera, com o mês 00 e os meses 13 a 15 escritos na data (no domínio, #64).
+// daqui ficam a do saldo vazio, que conta como zero (em montante.ts, onde se lê cada valor, também
+// nos totais de controlo, onde o número de lançamentos em falta também é zero: lerTotais, em
+// ler-saft-contabilidade.ts, #72), e as datas do Primavera, com o mês 00 e os meses 13 a 15 escritos
+// na data (no domínio, #64).
 
 import {
   criarDataCivil,

@@ -9,6 +9,10 @@
 // contabilidade, mesmo sem lançamentos) e, só se faltar, pela falta de `GeneralLedgerEntries`, como
 // na app. As regras provisórias ⚠️ estão em regras-provisorias.ts.
 //
+// Para as verificações de integridade (#72; app/ccengine.js, saftIntegrity), lê também os totais de
+// controlo do GeneralLedgerEntries, o plano de contas inteiro (com as contas agregadoras) e cada ficha
+// de cliente e de fornecedor, como vem no ficheiro.
+//
 // Lê o cabeçalho, o plano de contas e as fichas de clientes e fornecedores do SAF-T de
 // contabilidade. Os lançamentos lê-os o ler-lancamentos.ts (#71): aqui só se confirma que existem.
 // O parser e a descodificação, partilhados pelos dois, estão em xml-saft.ts.
@@ -77,10 +81,38 @@ export type ContaSaft = {
   readonly folha: boolean;
 };
 
+/** Os totais de controlo do `GeneralLedgerEntries`. ⚠️ Como na app, um total em falta ou vazio é zero. */
+export type TotaisSaft = {
+  /** `NumberOfEntries`: o número de lançamentos. */
+  readonly lancamentos: number;
+  /** `TotalDebit`. */
+  readonly debito: Cents;
+  /** `TotalCredit`. */
+  readonly credito: Cents;
+};
+
+/** Uma ficha de cliente (`Customer`) ou de fornecedor (`Supplier`), como vem no ficheiro. */
+export type FichaSaft = {
+  /** `AccountID`; vazio se faltar. */
+  readonly conta: string;
+  /** `CustomerTaxID` ou `SupplierTaxID`; vazio se faltar. */
+  readonly nif: string;
+};
+
 export type SaftContabilidade = {
   readonly cabecalho: CabecalhoSaft;
+  /** As contas que entram (⚠️ as GM e as sem categoria). */
   readonly contas: readonly ContaSaft[];
+  /**
+   * Todas as contas do plano, de todas as categorias, pela ordem do ficheiro. Uma por `AccountID`:
+   * uma conta repetida fica com os dados da última, no lugar da primeira (como na app).
+   */
+  readonly planoDeContas: readonly ContaSaft[];
+  /** Um NIF e uma morada por conta (regras-provisorias.ts). */
   readonly terceiros: readonly TerceiroSaft[];
+  /** Todas as fichas de clientes e fornecedores, pela ordem do ficheiro. */
+  readonly fichas: readonly FichaSaft[];
+  readonly totais: TotaisSaft;
 };
 
 /**
@@ -118,6 +150,8 @@ class Leitor extends LeitorPorCaminhos {
   private readonly moradaDaEmpresa: Campos = new Map();
   private readonly contas = new Map<string, ContaLida>();
   private readonly terceiros = new Map<string, TerceiroSaft>();
+  private readonly fichas: FichaSaft[] = [];
+  private readonly totais: Campos = new Map();
   private conta: Campos | null = null;
   private ficha: Ficha | null = null;
   private temLancamentos = false;
@@ -144,12 +178,14 @@ class Leitor extends LeitorPorCaminhos {
     exigirSaftDeContabilidade(this.cabecalho, this.temLancamentos);
     const todas = [...this.contas.values()];
     const folhas = contasFolha(todas);
+    const planoDeContas = todas.map((c) => ({ ...c, folha: folhas.has(c.id) }));
     return {
       cabecalho: lerCabecalho(this.cabecalho, this.moradaDaEmpresa),
-      contas: todas
-        .filter((c) => contaEntra(c.categoria))
-        .map((c) => ({ ...c, folha: folhas.has(c.id) })),
+      contas: planoDeContas.filter((c) => contaEntra(c.categoria)),
+      planoDeContas,
       terceiros: [...this.terceiros.values()],
+      fichas: this.fichas,
+      totais: lerTotais(this.totais),
     };
   }
 
@@ -158,6 +194,7 @@ class Leitor extends LeitorPorCaminhos {
     if (pai === CABECALHO) return this.cabecalho;
     if (pai === MORADA_DA_EMPRESA) return this.moradaDaEmpresa;
     if (pai === CONTA) return this.conta;
+    if (pai === LANCAMENTOS) return this.totais;
     if (pai === this.ficha?.caminho) return this.ficha.campos;
     if (pai === this.ficha?.caminhoDaMorada) return this.ficha.moradas.at(-1) ?? null;
     return null;
@@ -166,11 +203,8 @@ class Leitor extends LeitorPorCaminhos {
   private fecharConta(campos: Campos, linha: number): void {
     this.conta = null;
     const id = campos.get('AccountID') ?? '';
-    const montante = (nome: string): Cents => {
-      const valor = lerMontante(campos.get(nome) ?? '');
-      if (valor !== null) return valor;
-      throw erroValorInvalido(nome, `conta ${id}, linha ${linha}`);
-    };
+    const montante = (nome: string): Cents =>
+      montanteOuErro(campos, nome, `conta ${id}, linha ${linha}`);
     const aberturaDebito = montante('OpeningDebitBalance');
     const aberturaCredito = montante('OpeningCreditBalance');
     const fechoDebito = montante('ClosingDebitBalance');
@@ -192,9 +226,11 @@ class Leitor extends LeitorPorCaminhos {
   /** `tipo` é Customer ou Supplier: o NIF está em CustomerTaxID ou SupplierTaxID. */
   private fecharFicha(ficha: Ficha, tipo: string): void {
     this.ficha = null;
+    const conta = ficha.campos.get('AccountID') ?? '';
     const nif = ficha.campos.get(`${tipo}TaxID`) ?? '';
     const moradas = ficha.moradas.map(lerMoradaDeTerceiro);
-    registarTerceiro(this.terceiros, ficha.campos.get('AccountID') ?? '', nif, moradas);
+    registarTerceiro(this.terceiros, conta, nif, moradas);
+    this.fichas.push({ conta, nif });
   }
 }
 
@@ -209,6 +245,28 @@ function lerCabecalho(campos: Campos, morada: Campos): CabecalhoSaft {
     inicio: texto('StartDate'),
     fim: texto('EndDate'),
     morada: juntar([morada.get('AddressDetail'), localidade], ', '),
+  };
+}
+
+/** Um valor em cêntimos; vazio ou em falta é zero (montante.ts) e um que não se lê dá erro. */
+function montanteOuErro(campos: Campos, nome: string, onde: string): Cents {
+  const valor = lerMontante(campos.get(nome) ?? '');
+  if (valor !== null) return valor;
+  throw erroValorInvalido(nome, onde);
+}
+
+/** Os totais de controlo; um valor que não se lê dá erro, como nos saldos das contas. */
+function lerTotais(campos: Campos): TotaisSaft {
+  const onde = 'GeneralLedgerEntries';
+  // ⚠️ Como a app, um número de lançamentos em falta ou vazio é zero (e não se confere, #72).
+  const numero = (campos.get('NumberOfEntries') ?? '') || '0';
+  // Um número que não cabe nos inteiros exatos (Number.MAX_SAFE_INTEGER) seria lido arredondado.
+  const lancamentos = /^\d+$/.test(numero) ? Number.parseInt(numero, 10) : Number.NaN;
+  if (!Number.isSafeInteger(lancamentos)) throw erroValorInvalido('NumberOfEntries', onde);
+  return {
+    lancamentos,
+    debito: montanteOuErro(campos, 'TotalDebit', onde),
+    credito: montanteOuErro(campos, 'TotalCredit', onde),
   };
 }
 

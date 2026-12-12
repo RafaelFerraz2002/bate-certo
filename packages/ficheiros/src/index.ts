@@ -80,8 +80,10 @@ export {
   lerSaftContabilidade,
   type CabecalhoSaft,
   type ContaSaft,
+  type FichaSaft,
   type MoradaTerceiro,
   type SaftContabilidade,
   type TerceiroSaft,
+  type TotaisSaft,
 } from './saft/ler-saft-contabilidade.ts';
 export { abrirXmlDoZip } from './zip/abrir-xml-do-zip.ts';

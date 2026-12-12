@@ -31,6 +31,18 @@ export {
 } from './descritivos.ts';
 export { FORMATO_BBAN_POR_PAIS, validarIban } from './iban.ts';
 export {
+  verificarSaft,
+  VERIFICACOES_SAFT,
+  type CodigoVerificacaoSaft,
+  type ContaDoPlano,
+  type FichaDeTerceiro,
+  type LancamentoParaVerificar,
+  type LinhaParaVerificar,
+  type RegistosSaft,
+  type ResultadoVerificacao,
+  type VerificacaoSaft,
+} from './integridade-saft.ts';
+export {
   compararLinhasDeLancamento,
   lerInteiro,
   type LancamentoContabilistico,

@@ -37,6 +37,11 @@ describe('@bate-certo/dominio', () => {
     expect(typeof dominio.paraMovimento).toBe('function');
   });
 
+  it('exporta as verificações de integridade do SAF-T (#72)', () => {
+    expect(typeof dominio.verificarSaft).toBe('function');
+    expect(dominio.VERIFICACOES_SAFT.categoriaDeMovimento).toBe('GM');
+  });
+
   it('exporta a junção dos extratos de uma conta (#87)', () => {
     expect(typeof dominio.juntarExtratos).toBe('function');
     expect(typeof dominio.sequenciaContinua).toBe('function');

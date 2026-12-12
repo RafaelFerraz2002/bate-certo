@@ -3,7 +3,16 @@
     "diario": "ABE",
     "id": "2025-01-01 ABE 1",
     "periodo": 0,
-    "data": { "ano": 2025, "mes": 1, "dia": 1 },
+    "data": {
+      "ano": 2025,
+      "mes": 1,
+      "dia": 1
+    },
+    "dataEscrita": {
+      "ano": 2025,
+      "mes": 1,
+      "dia": 1
+    },
     "numeroDocumento": "ABE 1",
     "descricao": "Abertura do exercício",
     "apuramento": false,
@@ -30,7 +39,16 @@
     "diario": "BAN",
     "id": "2025-02-03 BAN 2",
     "periodo": 2,
-    "data": { "ano": 2025, "mes": 2, "dia": 3 },
+    "data": {
+      "ano": 2025,
+      "mes": 2,
+      "dia": 3
+    },
+    "dataEscrita": {
+      "ano": 2025,
+      "mes": 2,
+      "dia": 3
+    },
     "numeroDocumento": "BAN 2",
     "descricao": "Recebimento de cliente fictício",
     "apuramento": false,
@@ -57,7 +75,16 @@
     "diario": "BAN",
     "id": "2025-01-20 BAN 1",
     "periodo": 1,
-    "data": { "ano": 2025, "mes": 1, "dia": 20 },
+    "data": {
+      "ano": 2025,
+      "mes": 1,
+      "dia": 20
+    },
+    "dataEscrita": {
+      "ano": 2025,
+      "mes": 1,
+      "dia": 20
+    },
     "numeroDocumento": "BAN 1",
     "descricao": "Juros & comissões",
     "apuramento": false,
@@ -84,7 +111,16 @@
     "diario": "APU",
     "id": "2025-12-15 APU 1",
     "periodo": 14,
-    "data": { "ano": 2025, "mes": 12, "dia": 31 },
+    "data": {
+      "ano": 2025,
+      "mes": 12,
+      "dia": 31
+    },
+    "dataEscrita": {
+      "ano": 2025,
+      "mes": 12,
+      "dia": 15
+    },
     "numeroDocumento": "APU 1",
     "descricao": "Apuramento fictício",
     "apuramento": true,
@@ -111,7 +147,16 @@
     "diario": "APU",
     "id": "2025-12-31 APU 2",
     "periodo": 15,
-    "data": { "ano": 2025, "mes": 12, "dia": 31 },
+    "data": {
+      "ano": 2025,
+      "mes": 12,
+      "dia": 31
+    },
+    "dataEscrita": {
+      "ano": 2025,
+      "mes": 12,
+      "dia": 31
+    },
     "numeroDocumento": "APU 2",
     "descricao": "Resultado líquido fictício",
     "apuramento": true,
