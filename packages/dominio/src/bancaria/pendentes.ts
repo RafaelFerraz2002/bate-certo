@@ -270,6 +270,23 @@ export function classificarPendentes<M extends ElementoPendente, L extends Eleme
   return Object.freeze({ contabilidade, banco, anteriores });
 }
 
+/**
+ * Uma cópia funda e congelada de dados simples (objetos, listas, números, texto): os movimentos e as
+ * linhas não têm funções nem classes próprias.
+ */
+function fotografia<T>(valor: T): T {
+  if (typeof valor !== 'object' || valor === null) return valor;
+  const copia: unknown = Array.isArray(valor)
+    ? (valor as readonly unknown[]).map((dentro) => fotografia(dentro))
+    : Object.fromEntries(
+        Object.entries(valor as Record<string, unknown>).map(([chave, dentro]) => [
+          chave,
+          fotografia(dentro),
+        ]),
+      );
+  return Object.freeze(copia) as T;
+}
+
 const negar = (valor: Cents): Cents => cents(0 - valor);
 
 /** A soma das entradas e a das saídas (em positivo). */
@@ -293,11 +310,12 @@ export function mapaDeReconciliacao<M extends ElementoPendente, L extends Elemen
   { saldoBanco, saldoContab }: SaldosDoMapa,
   recebidos: Pendentes<M, L>,
 ): MapaDeReconciliacao<M, L> {
-  // Uma cópia congelada: o detalhe guardado fica sempre igual ao que deu os totais.
-  const pendentes: Pendentes<M, L> = Object.freeze({
-    contabilidade: Object.freeze([...recebidos.contabilidade]),
-    banco: Object.freeze([...recebidos.banco]),
-    anteriores: Object.freeze([...recebidos.anteriores]),
+  // R10: uma cópia funda e congelada (a fotografia não muda depois): as listas, os pendentes e os
+  // próprios movimentos e linhas. O detalhe guardado fica sempre igual ao que deu os totais.
+  const pendentes = fotografia<Pendentes<M, L>>({
+    contabilidade: recebidos.contabilidade,
+    banco: recebidos.banco,
+    anteriores: recebidos.anteriores,
   });
   const contab = totais(pendentes.contabilidade.map(({ linha }) => cents(linha.valor)));
   const banco = totais(pendentes.banco.map(({ movimento }) => cents(movimento.valor)));

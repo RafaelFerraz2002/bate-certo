@@ -312,6 +312,26 @@ describe('mapaDeReconciliacao (R10: o mapa a uma data)', () => {
     expect(Object.isFrozen(mapa.pendentes.banco)).toBe(true);
   });
 
+  it('R10: mudar um movimento ou uma linha depois não muda a fotografia (o detalhe e os totais)', () => {
+    const movimento = { data: dia(2, 5), valor: cents(-50) };
+    const linha = { data: dia(2, 3), valor: cents(1000) };
+    const pendentes = {
+      contabilidade: [{ linha }],
+      banco: [{ movimento }],
+      anteriores: [],
+    };
+    const mapa = mapaDeReconciliacao({ saldoBanco: cents(0), saldoContab: cents(0) }, pendentes);
+    movimento.valor = cents(-70);
+    movimento.data = dia(2, 9);
+    linha.valor = cents(5);
+    expect(mapa.pendentes.banco[0]?.movimento).toEqual({ data: dia(2, 5), valor: -50 });
+    expect(mapa.pendentes.contabilidade[0]?.linha).toEqual({ data: dia(2, 3), valor: 1000 });
+    expect(mapa.pendBancoD).toBe(50);
+    expect(mapa.pendContabD).toBe(1000);
+    expect(Object.isFrozen(mapa.pendentes.banco[0]?.movimento)).toBe(true);
+    expect(Object.isFrozen(mapa.pendentes.banco[0]?.movimento.data)).toBe(true);
+  });
+
   it('R10: recusa saldos que não são cêntimos inteiros seguros', () => {
     for (const errado of [Number.NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
       expect(() =>
