@@ -54,6 +54,17 @@ export {
   type MotivoCancelamento,
 } from './por-mes.ts';
 export {
+  PALAVRAS_DOS_BANCOS,
+  PONTOS_DA_SUGESTAO,
+  sugerirConta,
+  type ContaParaSugerir,
+  type ExtratoSemConta,
+  type PontuacaoDaConta,
+  type RazaoDosPontos,
+  type SaldosNaReferencia,
+  type SugestaoDeConta,
+} from './sugerir-conta.ts';
+export {
   aplicarCorrecoes,
   desfazerMarcacao,
   marcarTodasVerificadas,
