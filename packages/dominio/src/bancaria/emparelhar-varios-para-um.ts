@@ -57,6 +57,10 @@ export interface EmparelhamentoVariosParaUm<M, L> {
  * menor e a ±`dias` dias, do mais perto para o mais longe; a procura é a de `procurarSoma`, com os
  * limites dados. Um elemento que entra num grupo já não entra noutro.
  *
+ * **Contrato (R15):** os movimentos e as linhas de `semPar` são de **uma só empresa e uma só
+ * conta**, e quem as monta garante-o. Os elementos não trazem a empresa nem a conta, por isso esta
+ * função não o confere: a verificação aqui fica para um ticket próprio.
+ *
  * @throws RangeError se `dias` ou um limite não for um inteiro ≥ 0, ou um valor não for um inteiro
  * seguro de cêntimos.
  */

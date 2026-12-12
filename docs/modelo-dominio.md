@@ -329,6 +329,7 @@ Um emparelhamento só liga movimentos e linhas da mesma empresa e da mesma conta
 
 - **Porquê:** é a separação dos dados (R3) dentro de cada operação, e o Primavera importa um TXT para uma empresa de cada vez.
 - **Como se prova:** unitário (ligar elementos de empresas diferentes é recusado), logo na lógica de negócio, além da integração do R3.
+  ⚠️ Por agora (#90, #91), as funções do emparelhamento (`emparelharUmParaUm` e `emparelharVariosParaUm`) não o conferem: recebem listas de **uma só empresa e uma só conta**, e quem as monta garante-o (é o contrato que o JSDoc delas diz). A verificação nas próprias funções, com este teste, fica para um ticket próprio.
 - **Requisitos:** GL-01, GL-03.
 
 ### R16. As propostas de lançamento agrupam-se por dia do extrato ✅

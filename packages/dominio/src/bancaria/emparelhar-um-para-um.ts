@@ -105,6 +105,11 @@ function contar(posicoes: readonly number[]): Map<number, number> {
  * exato e aceite pelo sistema (R2); os outros ficam sugeridos, ordenados pelo custo, depois pela
  * ordem dos movimentos e depois pela das linhas.
  *
+ * **Contrato (R15):** `movimentos` e `linhas` são de **uma só empresa e uma só conta**, e quem as
+ * monta garante-o (por exemplo, `linhasDaConta` filtra pelo número exato da conta). Os elementos
+ * não trazem a empresa nem a conta, por isso esta função não o confere: a verificação aqui fica
+ * para um ticket próprio.
+ *
  * @throws RangeError se a janela não for um inteiro de dias ≥ 0, ou um valor não for um inteiro
  * seguro de cêntimos.
  */
