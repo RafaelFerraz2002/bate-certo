@@ -292,6 +292,9 @@ export default tseslint.config(
       '**/dist/**',
       '**/coverage/**',
       '**/node_modules/**',
+      // Código gerado (os tipos do @bate-certo/api-client, #163): confere-se pelo teste que o
+      // compara com a API, não pelo lint.
+      '**/*.gen.ts',
       '.superpowers/**',
       '.claude/**',
     ],
