@@ -66,6 +66,9 @@ describe('sugerirConta', () => {
       expect(pontos('Outro Banco', 'BANCO')).toBe(0);
       expect(pontos(undefined, 'BPI')).toBe(0);
       expect(pontos('   ', 'BPI')).toBe(0);
+      // Um nome que é também o de uma propriedade dos objetos não vem da tabela.
+      expect(pontos('constructor', 'CONSTRUCTOR')).toBe(5);
+      expect(pontos('toString', 'BPI')).toBe(0);
     });
 
     it(`o saldo da conta igual ao do banco na data de referência dá ${PONTOS_DA_SUGESTAO.saldo}`, () => {

@@ -97,8 +97,7 @@ export interface SugestaoDeConta {
 /** As palavras do banco: as da tabela ou, fora dela, o próprio nome (vazio, nenhuma). */
 function palavrasDoBanco(banco: string | undefined): readonly string[] {
   if (banco === undefined) return [];
-  const daTabela = PALAVRAS_DOS_BANCOS[banco];
-  if (daTabela !== undefined) return daTabela;
+  if (Object.hasOwn(PALAVRAS_DOS_BANCOS, banco)) return PALAVRAS_DOS_BANCOS[banco] ?? [];
   const nome = normalizarTexto(banco).trim();
   return nome === '' ? [] : [nome];
 }
