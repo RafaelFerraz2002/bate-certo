@@ -14,7 +14,8 @@ export function urlDaBaseDeTeste(ligacao: Ligacao): string {
   url.hostname = ligacao.host ?? 'localhost';
   url.port = String(ligacao.port ?? 5432);
   url.username = ligacao.user ?? '';
-  if (typeof ligacao.password === 'string') url.password = ligacao.password;
+  // O setter do URL não codifica o %, e o pg descodifica a senha: codifica-se aqui.
+  if (typeof ligacao.password === 'string') url.password = encodeURIComponent(ligacao.password);
   url.pathname = `/${ligacao.database ?? ''}`;
   return url.href;
 }
