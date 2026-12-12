@@ -12,7 +12,7 @@ import {
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { ErroMt940, LEITURA_MT940, lerMt940 } from './ler.ts';
+import { CAMPO_MT940, ErroMt940, LEITURA_MT940, lerMt940 } from './ler.ts';
 
 // Leitor de MT940 (#86). Os ficheiros de referência têm a forma que o escritor da app Gabinete
 // produz (CRLF, sem blocos SWIFT, NONREF//nnnn, :86: até 6 linhas, EUR) e as variantes comuns (LF,
@@ -170,6 +170,22 @@ describe('lerMt940: a conta e o n.º do extrato', () => {
     const impresso = iban.toLowerCase().replace(/(.{4})/g, '$1 ');
     const extrato = lerMt940(mt940([], { conta: `:25:${impresso}` }));
     expect(extrato.metadados).toEqual({ iban, ibanValido: true, numeroExtrato: '2/1' });
+  });
+
+  it('lê o IBAN com o BIC antes («BIC/IBAN») ou com a moeda depois', () => {
+    const iban = ibanPtValido('0033', '000011112222333');
+    for (const conta of [`FICTPTPL/${iban}`, `${iban}EUR`, `${iban} EUR`, `FICTPTPL/${iban} EUR`]) {
+      expect(lerMt940(mt940([], { conta: `:25:${conta}` })).metadados, conta).toEqual({
+        iban,
+        ibanValido: true,
+        numeroExtrato: '2/1',
+      });
+    }
+    // Sem o controlo certo, não se adivinha onde acaba o IBAN: fica como veio, sem o BIC.
+    expect(lerMt940(mt940([], { conta: `:25:${IBAN_FICTICIO}EUR` })).metadados).toMatchObject({
+      iban: `${IBAN_FICTICIO}EUR`,
+      ibanValido: false,
+    });
   });
 
   it('uma conta que não é um IBAN fica como n.º de conta', () => {
@@ -371,6 +387,29 @@ describe('lerMt940: o :86: e as linhas que não são campos', () => {
     expect(extrato.movimentos.map((m) => m.descritivo)).toEqual(['TRF FICTICIA']);
   });
 
+  it('a app corta o :86: a cada 65 caracteres: uma linha só com «-» ou a começar por «:30:» é do descritivo', () => {
+    const inicio = 'PAGAMENTO FICTICIO COM UMA REFERENCIA QUE ACABA NUM TRACO NO FIM'.padEnd(
+      65,
+      'X',
+    );
+    const descritivos = [`${inicio}-`, `${inicio}:30:45 HORAS`, `${inicio}-`];
+    const texto = mt940(
+      [
+        ':61:3102010201C1,00NMSCNONREF//0001',
+        `:86:${inicio}`,
+        '-',
+        ':61:3102020202C1,00NMSCNONREF//0002',
+        `:86:${inicio}`,
+        ':30:45 HORAS',
+        ':61:3102030203C1,00NMSCNONREF//0003',
+        `:86:${inicio}`,
+        '-',
+      ],
+      { final: ':62F:C310228EUR103,00' },
+    );
+    expect(lerMt940(texto).movimentos.map((m) => m.descritivo)).toEqual(descritivos);
+  });
+
   it('o fim («-») pode faltar', () => {
     const texto = mt940([]).replace(/-\n$/, '');
     expect(lerMt940(texto).saldoFinal?.valor).toBe(10_000);
@@ -484,11 +523,14 @@ describe('lerMt940: fast-check', () => {
     diasAteAoLancamento: fc.integer({ min: -170, max: 170 }),
     marca: fc.constantFrom('C', 'D', 'RC', 'RD'),
     valor: fc.integer({ min: 1, max: 10_000_000_000 }),
-    // Como o escritor da app: o conjunto SWIFT, sem espaços seguidos nem nas pontas. Sem «:» nem
-    // «-», para nenhuma linha do :86: parecer um campo ou o fim (o escritor do #85 já o evita).
+    // Como o escritor da app: o conjunto SWIFT, sem espaços seguidos nem nas pontas, com «:» e «-»
+    // (uma linha do :86: pode ser só «-» ou começar por «:30:»). Fica de fora só o caso que não se
+    // distingue de um campo do MT940 (uma linha a começar por «:20:», «:61:», «:62F:»…), que o
+    // escritor do #85 já evita.
     descritivo: fc
-      .stringMatching(/^[A-Z0-9/?().,'+ ]{0,390}$/)
-      .map((texto) => texto.replace(/ +/g, ' ').trim()),
+      .stringMatching(/^[A-Z0-9/?:().,'+ -]{0,390}$/)
+      .map((texto) => texto.replace(/ +/g, ' ').trim())
+      .filter((texto) => !(texto.match(/.{1,65}/g) ?? []).some((linha) => CAMPO_MT940.test(linha))),
   });
 
   const aammdd = ({ ano, mes, dia }: DataCivil): string =>

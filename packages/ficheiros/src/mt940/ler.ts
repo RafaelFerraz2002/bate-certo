@@ -48,7 +48,11 @@ interface Campo {
   readonly linhas: [string, ...string[]];
 }
 
-const ETIQUETA = /^:(\d{2}[A-Z]?):/;
+/**
+ * O início de um campo do MT940, só com as etiquetas da norma. Uma linha que comece por outra
+ * (`:30:`…) é a continuação do campo anterior: a app corta o `:86:` a cada 65 caracteres, sem olhar.
+ */
+export const CAMPO_MT940 = /^:(13D|20|21|25P?|28C|34F|60[FM]|61|62[FM]|64|65|86|90[CD]):/;
 /** Os blocos SWIFT antes do texto da mensagem: `{1:…}{2:…}{3:{…}}` e o `{4:` que a abre. */
 const BLOCOS_INICIAIS = /^(?:\{[1-3]:(?:[^{}]|\{[^{}]*\})*\})*\{4:/;
 /** O bloco de fecho SWIFT, que pode vir numa linha a seguir ao fim do texto. */
@@ -78,7 +82,7 @@ const BOM = 0xfeff;
 
 /** Uma linha de texto dentro do extrato: começa um campo novo ou continua o anterior. */
 function juntarLinha(campos: Campo[], linha: string, n: number): void {
-  const etiqueta = ETIQUETA.exec(linha);
+  const etiqueta = CAMPO_MT940.exec(linha);
   if (etiqueta) {
     campos.push({
       etiqueta: etiqueta[1] ?? '',
@@ -94,12 +98,27 @@ function juntarLinha(campos: Campo[], linha: string, n: number): void {
   anterior.linhas.push(linha);
 }
 
+/**
+ * Se a linha `i` acaba o extrato: `-}` acaba sempre; `-` sozinho também, menos no meio de um `:86:`
+ * com outro campo a seguir (que não o `:20:` de outro extrato), porque aí é um pedaço do descritivo
+ * que a app cortou a cada 65 caracteres.
+ */
+function acabaOExtrato(linhas: readonly string[], i: number, campos: readonly Campo[]): boolean {
+  const linha = linhas[i] ?? '';
+  if (linha.startsWith('-}')) return true;
+  if (linha.trimEnd() !== '-') return false;
+  if (campos.at(-1)?.etiqueta !== '86') return true;
+  const seguinte = linhas.slice(i + 1).find((outra) => outra.trim() !== '') ?? '';
+  return !CAMPO_MT940.test(seguinte) || seguinte.startsWith(':20:');
+}
+
 /** Parte o texto nos campos do extrato, sem os blocos SWIFT, as linhas em branco e o fim. */
 function partirEmCampos(texto: string): Campo[] {
   const campos: Campo[] = [];
   let terminou = false;
   const semBom = texto.charCodeAt(0) === BOM ? texto.slice(1) : texto;
-  semBom.split(/\r\n|\r|\n/).forEach((original, i) => {
+  const linhas = semBom.split(/\r\n|\r|\n/);
+  linhas.forEach((original, i) => {
     const envelope = campos.length === 0 ? BLOCOS_INICIAIS.exec(original) : null;
     const linha = envelope ? original.slice(envelope[0].length) : original;
     if (linha.trim() === '' || (terminou && BLOCO_FINAL.test(linha))) return;
@@ -109,7 +128,7 @@ function partirEmCampos(texto: string): Campo[] {
         'há texto depois do fim do extrato («-»); um ficheiro só pode ter um extrato.',
       );
     }
-    if (linha.trimEnd() === '-' || linha.startsWith('-}')) terminou = true;
+    if (acabaOExtrato(linhas, i, campos)) terminou = true;
     else juntarLinha(campos, linha, i + 1);
   });
   return campos;
@@ -216,14 +235,19 @@ function lerMovimento({ linha, linhas }: Campo): MovimentoLido {
   };
 }
 
-/** O `:25:`: um IBAN (sem espaços, em maiúsculas, com o controlo conferido) ou um n.º de conta. */
+/**
+ * O `:25:`: um IBAN (sem espaços, em maiúsculas, com o controlo conferido) ou um n.º de conta. ⚠️ Das
+ * variantes comuns, o BIC antes (`BIC/IBAN`) sai sempre; a moeda depois (`IBAN EUR`) só sai se,
+ * sem ela, o IBAN passa no controlo (com ela, não se sabe onde acaba o IBAN).
+ */
 function lerConta({ linha, linhas }: Campo): MetadadosExtrato {
   const conta = linhas[0].trim();
   if (conta === '') throw erroNaLinha(linha, 'a conta (:25:) está vazia.');
-  const compacta = conta.replace(/\s/g, '').toUpperCase();
-  return IBAN.test(compacta)
-    ? { iban: compacta, ibanValido: validarIban(compacta) }
-    : { numeroConta: conta };
+  const compacta = (conta.split('/').at(-1) ?? '').replace(/\s/g, '').toUpperCase();
+  const semMoeda = compacta.slice(0, -LEITURA_MT940.moeda.length);
+  const iban =
+    compacta.endsWith(LEITURA_MT940.moeda) && validarIban(semMoeda) ? semMoeda : compacta;
+  return IBAN.test(iban) ? { iban, ibanValido: validarIban(iban) } : { numeroConta: conta };
 }
 
 /** R4, pela cadeia de saldos do domínio: o saldo inicial mais os movimentos tem de dar o final. */
