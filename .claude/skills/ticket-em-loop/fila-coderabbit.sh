@@ -97,6 +97,11 @@ for TENTATIVA in 1 2 3; do
     echo "$(hora "$(date -u +%s)") nenhum PR aberto precisa de review do CodeRabbit."
     exit 0
   fi
+  # A fila agendada (fila-agendada.sh) passa o ficheiro de pausa: um `pausar` durante a espera conta.
+  if [ -n "${BATE_CERTO_FILA_PAUSA:-}" ] && [ -e "$BATE_CERTO_FILA_PAUSA" ]; then
+    echo "$(hora "$(date -u +%s)") fila agendada posta em pausa durante a espera; não peço nada."
+    exit 0
+  fi
   PEDIDO=$(date -u +%s)
   gh pr comment "$NN" -R "$R" --body "@coderabbitai review" >/dev/null || exit 2
   echo "$(hora "$PEDIDO") pedido o review do #$NN."
