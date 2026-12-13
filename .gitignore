@@ -1,6 +1,10 @@
 node_modules
 dist
 coverage
+# Logs técnicos da API em desenvolvimento (BATE_CERTO_LOG_FICHEIRO, por omissão logs/api.log,
+# relativo à pasta de onde a API corre). Só estas pastas: apps/api/src/modules/logs/ é código.
+/logs/
+/apps/api/logs/
 .env
 .env.*
 !.env.example
