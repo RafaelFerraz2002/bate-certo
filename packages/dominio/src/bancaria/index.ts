@@ -107,6 +107,17 @@ export {
   type SugestaoDeConta,
 } from './sugerir-conta.ts';
 export {
+  digitosTrocados,
+  LIMITES_DAS_SUGESTOES,
+  sugerirParaPendentes,
+  type LinhaParaSugerir,
+  type MovimentoParaSugerir,
+  type SugestaoDeDuplicado,
+  type SugestaoDeSinal,
+  type SugestaoDeValor,
+  type SugestaoParaPendente,
+} from './sugerir-para-pendentes.ts';
+export {
   aplicarCorrecoes,
   desfazerMarcacao,
   marcarTodasVerificadas,
