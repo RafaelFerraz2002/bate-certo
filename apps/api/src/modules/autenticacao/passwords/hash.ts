@@ -7,17 +7,19 @@
 // que foi calculada, para se poderem subir mais tarde e continuar a confirmar as passwords antigas.
 // A password entra na forma NFKC (`normalizarPassword`).
 
-import { argon2, randomBytes, timingSafeEqual } from 'node:crypto';
+import * as nodeCrypto from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 import { normalizarPassword } from './normalizar.ts';
 
-// O `engines` do package.json ainda aceita o Node 24.2: sem o argon2, para-se o arranque com uma
-// mensagem clara, em vez de um erro do `promisify`.
-if (typeof argon2 !== 'function') {
+// O `engines` do package.json ainda aceita o Node 24.2, que não exporta o argon2: lê-se do
+// namespace (um import com nome falharia antes deste código) e para-se o arranque com uma mensagem
+// clara.
+if (!('argon2' in nodeCrypto) || typeof nodeCrypto.argon2 !== 'function') {
   throw new Error('As passwords precisam do crypto.argon2, que só existe a partir do Node 24.7.');
 }
-const argon2Async = promisify(argon2);
+const argon2Async = promisify(nodeCrypto.argon2);
 
 /** Os mínimos da OWASP (ADR-004, secção 1): 19 MiB de memória, 2 passagens, 1 fio. */
 const PARAMETROS_ARGON2 = Object.freeze({
