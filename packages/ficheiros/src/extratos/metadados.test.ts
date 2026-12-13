@@ -528,13 +528,17 @@ describe('lerMetadadosExtrato: o n.º do extrato', () => {
     });
   });
 
-  it('o n.º do extrato lê-se como na app quando não continua numa data', () => {
+  it('o n.º do extrato lê-se como na app quando não começa uma data', () => {
     expect(lerMetadadosExtrato('NR EXT 2026/04512').metadados.numeroExtrato).toBe('2026/0451');
     expect(lerMetadadosExtrato('EXTRATO 3/20261').metadados.numeroExtrato).toBe('3/2026');
     expect(lerMetadadosExtrato('EXTRATO 3/2026-X').metadados.numeroExtrato).toBe('3/2026');
     expect(lerMetadadosExtrato('EXTRATO 3/2026.').metadados.numeroExtrato).toBe('3/2026');
     expect(lerMetadadosExtrato('EXTRATO N.º 15.').metadados.numeroExtrato).toBe('15');
     expect(lerMetadadosExtrato('EXTRATO N.º 15/X').metadados.numeroExtrato).toBe('15');
+    expect(lerMetadadosExtrato('EXTRATO 3/2026-1').metadados.numeroExtrato).toBe('3/2026');
+    expect(lerMetadadosExtrato('EXTRATO N.º 15/26').metadados.numeroExtrato).toBe('15');
+    expect(lerMetadadosExtrato('EXTRATO N.º 3-1').metadados.numeroExtrato).toBe('3');
+    expect(lerMetadadosExtrato('EXTRATO N.º 12345/2026').metadados.numeroExtrato).toBe('12345');
   });
 });
 
@@ -564,6 +568,7 @@ describe('lerMetadadosExtrato: um cabeçalho inteiro', () => {
 
   it('um texto vazio não tem metadados', () => {
     expect(lerMetadadosExtrato('')).toEqual({ metadados: {}, periodo: {}, avisos: [] });
+    expect(lerMetadadosExtrato(' \n\t ')).toEqual({ metadados: {}, periodo: {}, avisos: [] });
   });
 });
 
