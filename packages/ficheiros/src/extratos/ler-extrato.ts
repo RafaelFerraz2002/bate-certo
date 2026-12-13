@@ -14,9 +14,9 @@
 // - 1A: uma linha com o valor 0 (fica `rever` na reconciliação) leva o montante lido, se for maior
 //   do que 0, e o lado lido (sem ele, o da reconciliação, como a app), em `rever`, com o saldo
 //   reconciliado (que não muda): a cadeia (R4) parte-se de propósito nessa linha, e a verificação
-//   (#84) mostra-a como erro, para uma pessoa a corrigir. Sem montante lido, larga-se, com um aviso;
-//   como o saldo não muda com ela, a cadeia continua certa. A qualidade é a da reconciliação, como
-//   na app, que contava a linha a 0 (já `rever`).
+//   (#84) mostra-a como erro, para uma pessoa a corrigir. Sem montante lido, ou com ele a 0,
+//   larga-se, com um aviso; como o saldo não muda com ela, a cadeia continua certa. A qualidade é a
+//   da reconciliação, como na app, que contava a linha a 0 (já `rever`).
 // - 2A: a `confianca` de cada movimento é a mais baixa das duas confianças lidas, a do montante e a
 //   do saldo (0 se faltar uma delas); a app não tinha uma confiança por linha.
 //

@@ -282,6 +282,10 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     const doFicticio = ficticio.movimentos.map((m) => [m.valor, m.saldo]);
     expect(lidos.length).toBeGreaterThanOrEqual(doFicticio.length - 1);
     expect(lidos).toEqual(doFicticio.slice(-lidos.length));
+    // O 1.º sem montante lido fica a 0 e larga-se (1A), mas nunca em silêncio: cada movimento que
+    // falta tem o seu aviso. Recuperá-lo é uma pergunta ao dono (2.ª ronda do review, PR #162).
+    const ignoradas = extrato.avisos.filter((a) => a.startsWith('Linha sem montante ignorada'));
+    expect(lidos.length + ignoradas.length).toBe(doFicticio.length);
   });
 
   it('com Débito e Crédito, mas sem Saldo, lê-se como a app (decisão do dono, #81)', () => {
