@@ -77,4 +77,33 @@ describe('LoggerDoNest', () => {
     logger.log('aparece');
     expect(linhas.map(({ msg }) => msg)).toEqual(['aparece']);
   });
+
+  it('um valor que não é um erro, lançado e apanhado pelo filtro base, fica só com o tipo', () => {
+    const { logger, linhas } = loggerDoNestDeTeste();
+    logger.error(SEGREDO, 'ExceptionsHandler');
+    expect(JSON.stringify(linhas[0])).not.toContain('4321');
+    expect(linhas[0]).toMatchObject({
+      msg: 'string',
+      context: 'ExceptionsHandler',
+      err: { tipo: 'string' },
+    });
+  });
+
+  it('com a forma (mensagem, stack, contexto) e sem stack, deixa a mensagem de fora', () => {
+    const { logger, linhas } = loggerDoNestDeTeste();
+    logger.error(SEGREDO, undefined, 'Importacao');
+    logger.error(SEGREDO, `Error: ${SEGREDO}`);
+    for (const linha of linhas) expect(JSON.stringify(linha)).not.toContain('4321');
+    expect(linhas[0]).toMatchObject({ msg: 'Error', context: 'Importacao' });
+    expect(linhas[1]).not.toHaveProperty('context');
+  });
+
+  it('nos outros níveis, uma mensagem com contexto escreve-se como está', () => {
+    const { logger, linhas } = loggerDoNestDeTeste();
+    logger.warn('Ligação lenta à base de dados', 'BaseDeDados');
+    expect(linhas[0]).toMatchObject({
+      msg: 'Ligação lenta à base de dados',
+      context: 'BaseDeDados',
+    });
+  });
 });

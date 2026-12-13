@@ -69,6 +69,13 @@ class ControladorDoTeste {
     pedido.log.info({ empresa: { id: 12, nif: corpo.nif, nome: corpo.nome } }, 'por engano');
     this.logger.log({ conta: { iban: corpo.iban }, movimentos: corpo.movimentos });
     this.logger.debug(corpo);
+    // Erros fora do `err` e sem uma mensagem nossa: o pino punha a mensagem deles em `msg`.
+    pedido.log.error({ err: new Error(`NIF ${corpo.nif}`) });
+    const daBase = Object.assign(new Error(`Falhou: ${corpo.nif}`), {
+      detail: `Key (nif)=(${corpo.nif}) already exists.`,
+      params: [corpo.nif, corpo.nome],
+    });
+    pedido.log.warn({ erro: daBase, empresa: { id: 12 } }, 'a gravação falhou');
     return { id: 345 };
   }
 
@@ -80,6 +87,13 @@ class ControladorDoTeste {
   @Get('falhar')
   falhar(@Query('nif') nif: string): never {
     throw new Error(`Empresa com o NIF ${nif}`, { cause: new TypeError(`IBAN ${conta.iban}`) });
+  }
+
+  @Get('lancar-texto')
+  lancarTexto(@Query('nif') nif: string): never {
+    // Lançar um texto e não um Error: o filtro base passa-o ao logger tal como está.
+    // eslint-disable-next-line @typescript-eslint/only-throw-error -- é o caso que se testa
+    throw `Empresa com o NIF ${nif}`;
   }
 
   @Get('indisponivel')
@@ -175,6 +189,7 @@ async function pedidosComDados(endereco: string): Promise<void> {
     }),
     await fetch(`${base}/mt940`, json({ texto: MT940_QUE_NAO_BATE })),
     await fetch(`${base}/falhar?nif=${empresa.nif}&iban=${conta.iban}`),
+    await fetch(`${base}/lancar-texto?nif=${empresa.nif}`),
     await fetch(`${base}/indisponivel?nif=${empresa.nif}`),
     await fetch(`${base}/depois-de-responder`),
     await fetch(`${base}/erro-registado`, json(CORPO)),
@@ -186,11 +201,11 @@ async function pedidosComDados(endereco: string): Promise<void> {
     await fetch(`${endereco}/api/nao-existe?nif=${empresa.nif}`),
   ];
   expect(respostas.map((resposta) => resposta.status)).toEqual([
-    201, 500, 500, 503, 200, 201, 400, 404,
+    201, 500, 500, 500, 503, 200, 201, 400, 404,
   ]);
   expect(await respostas[1]?.json()).toEqual({ statusCode: 500, message: 'Internal server error' });
-  expect(await respostas[3]?.json()).toEqual({ statusCode: 503, message: 'Service Unavailable' });
-  expect(await respostas[4]?.text()).toBe('meia resposta');
+  expect(await respostas[4]?.json()).toEqual({ statusCode: 503, message: 'Service Unavailable' });
+  expect(await respostas[5]?.text()).toBe('meia resposta');
 }
 
 describe('os logs técnicos', () => {
@@ -219,6 +234,7 @@ describe('os logs técnicos', () => {
       [30, 'POST', '/api/teste-dos-logs/importar', 201],
       [50, 'POST', '/api/teste-dos-logs/mt940', 500],
       [50, 'GET', '/api/teste-dos-logs/falhar', 500],
+      [50, 'GET', '/api/teste-dos-logs/lancar-texto', 500],
       [50, 'GET', '/api/teste-dos-logs/indisponivel', 503],
       [50, 'GET', '/api/teste-dos-logs/depois-de-responder', 200],
       [30, 'POST', '/api/teste-dos-logs/erro-registado', 201],
@@ -235,6 +251,7 @@ describe('os logs técnicos', () => {
     expect(erros.map(({ tipo, causa }) => [tipo, causa?.tipo])).toEqual([
       ['ErroMt940', undefined],
       ['Error', 'TypeError'],
+      ['string', undefined],
       ['Error', undefined],
       ['Error', undefined],
     ]);

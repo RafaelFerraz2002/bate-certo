@@ -54,6 +54,11 @@ describe('dadosNosLogs', () => {
     expect(encontrados).toEqual([`forma de NIF ${empresa.nif}`, `forma de IBAN ${iban}`]);
   });
 
+  it('encontra um texto com aspas, barras ou mudanças de linha, que o JSON escapa', () => {
+    const texto = 'movimento "inventado" \\ C:\\pasta\nsegunda linha';
+    expect(dadosNosLogs(linha({ msg: texto }), { textos: [texto] })).toEqual([`texto «${texto}»`]);
+  });
+
   it('não conta textos vazios ou só com espaços', () => {
     expect(dadosNosLogs(linha({ msg: 'ok' }), { textos: ['', '   '], nifs: [''] })).toEqual([]);
   });

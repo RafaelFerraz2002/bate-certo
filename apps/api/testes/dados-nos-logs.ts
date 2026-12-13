@@ -72,8 +72,9 @@ export function dadosNosLogs(logs: string, dados: DadosDosPedidos): string[] {
     ...(dados.valores ?? [])
       .filter((valor) => formasDoValor(valor).test(texto))
       .map((valor) => `valor ${valor} cêntimos`),
+    // As linhas são JSON: um texto com aspas, barras ou mudanças de linha está lá escapado.
     ...naoVazios(dados.textos)
-      .filter((t) => texto.includes(t))
+      .filter((t) => texto.includes(t) || texto.includes(JSON.stringify(t).slice(1, -1)))
       .map((t) => `texto «${t}»`),
     ...[...texto.matchAll(FORMA_DE_NIF)].map(([nif]) => `forma de NIF ${nif}`),
     ...[...texto.matchAll(FORMA_DE_IBAN)].map(([iban]) => `forma de IBAN ${iban}`),

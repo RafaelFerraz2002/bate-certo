@@ -26,6 +26,12 @@ describe('opcoesDoPinoHttp: redact', () => {
     });
   });
 
+  it('apaga também no 5.º nível (o LoggerDoNest acrescenta um, `objeto`)', () => {
+    const { logger, linhas } = loggerDeTeste();
+    logger.info({ objeto: { importacao: { extrato: { conta: { iban: SEGREDO } } } } });
+    expect(JSON.stringify(linhas[0])).not.toContain('4321');
+  });
+
   it('apaga cada um dos campos conhecidos', () => {
     const { logger, linhas } = loggerDeTeste();
     logger.info({ objeto: Object.fromEntries(CAMPOS_COM_DADOS.map((campo) => [campo, SEGREDO])) });
@@ -63,6 +69,37 @@ describe('opcoesDoPinoHttp: erros', () => {
     logger.error({ err: new TypeError(SEGREDO), empresa: { id: 12 } }, 'falhou');
     expect(JSON.stringify(linhas[0])).not.toContain('4321');
     expect(linhas[0]).toMatchObject({ err: { tipo: 'TypeError' }, empresa: { id: 12 } });
+  });
+});
+
+describe('opcoesDoPinoHttp: erros sem mensagem nossa e erros noutros campos', () => {
+  it('{ err } sem mensagem fica com o tipo como mensagem (o pino usava a do erro)', () => {
+    const { logger, linhas } = loggerDeTeste();
+    logger.error({ err: new TypeError(SEGREDO), empresa: { id: 12 } });
+    expect(JSON.stringify(linhas[0])).not.toContain('4321');
+    expect(linhas[0]).toMatchObject({ msg: 'TypeError', err: { tipo: 'TypeError' } });
+  });
+
+  it('um erro noutro campo, a qualquer profundidade, fica só com o tipo e o sítio', () => {
+    const { logger, linhas } = loggerDeTeste();
+    // Como os erros do pg e do drizzle: a mensagem, o detail e os params têm os dados.
+    const daBase = Object.assign(new Error(SEGREDO), { detail: SEGREDO, params: [SEGREDO] });
+    logger.error({ erro: daBase, pedido: { passos: [{ falha: new RangeError(SEGREDO) }] } }, 'x');
+    expect(JSON.stringify(linhas[0])).not.toContain('4321');
+    expect(linhas[0]).toMatchObject({
+      erro: { tipo: 'Error' },
+      pedido: { passos: [{ falha: { tipo: 'RangeError' } }] },
+    });
+  });
+
+  it('não mexe no que não é um erro nem nos objetos que não são simples', () => {
+    const { logger, linhas } = loggerDeTeste();
+    logger.info({ empresa: { id: 12 }, ids: [1, 2], quando: new Date(0) }, 'ok');
+    expect(linhas[0]).toMatchObject({
+      empresa: { id: 12 },
+      ids: [1, 2],
+      quando: '1970-01-01T00:00:00.000Z',
+    });
   });
 });
 

@@ -15,25 +15,53 @@ export const DESTINO_VAZIO: Destino = Object.freeze({
   fechar: () => Promise.resolve(),
 });
 
+/** Onde se avisa que os logs deixaram de se escrever: a consola, que o serviço guarda (#54). */
+type Avisar = (texto: string) => void;
+
+const avisarNaConsola: Avisar = (texto) => {
+  process.stderr.write(`${texto}\n`);
+};
+
 /**
  * Abre `ficheiro` para acrescentar, e cria as pastas que faltam. A escrita é síncrona: com o volume
  * de um gabinete não pesa, e a última linha antes de o processo cair fica sempre no ficheiro.
+ *
+ * Se a escrita falhar (o disco cheio, o ficheiro apagado), a API continua: os logs param, e avisa-se
+ * uma vez em `avisar`, só com o código do erro.
  */
-export function abrirDestino(ficheiro: string): Destino {
-  const aberto = destination({ dest: ficheiro, mkdir: true, sync: true });
-  let fechado = false;
+export function abrirDestino(ficheiro: string, avisar: Avisar = avisarNaConsola): Destino {
+  return destinoDe(destination({ dest: ficheiro, mkdir: true, sync: true }), avisar);
+}
+
+/** O `Destino` de um ficheiro já aberto pelo pino. Separado do `abrirDestino` para os testes. */
+export function destinoDe(
+  aberto: ReturnType<typeof destination>,
+  avisar: Avisar = avisarNaConsola,
+): Destino {
+  let parado = false;
+  aberto.on('error', (erro: NodeJS.ErrnoException) => {
+    if (parado) return;
+    parado = true;
+    avisar(`Os logs técnicos deixaram de se escrever (${erro.code ?? erro.name}).`);
+  });
+  const fechado = new Promise<void>((fechou) => aberto.once('close', () => fechou()));
+  let pedidoDeFecho: Promise<void> | undefined;
   return {
     write(linha: string): void {
       // Um pedido que acaba depois de a app parar ainda escreve a sua linha: perde-se.
-      if (!fechado) aberto.write(linha);
+      if (!parado && pedidoDeFecho === undefined) aberto.write(linha);
     },
-    async fechar(): Promise<void> {
-      if (fechado) return;
-      fechado = true;
-      await new Promise((fechou) => {
-        aberto.once('close', fechou);
+    fechar(): Promise<void> {
+      if (pedidoDeFecho === undefined && parado) {
+        // Depois de uma falha, o que ficou por escrever não se escreve, e o fecho pode falhar também
+        // (vai para o mesmo aviso, já dado): não se espera por ele.
+        aberto.destroy();
+        pedidoDeFecho = Promise.resolve();
+      } else if (pedidoDeFecho === undefined) {
         aberto.end();
-      });
+        pedidoDeFecho = fechado;
+      }
+      return pedidoDeFecho;
     },
   };
 }

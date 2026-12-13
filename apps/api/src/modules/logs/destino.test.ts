@@ -1,8 +1,10 @@
+import fs from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { abrirDestino, DESTINO_VAZIO } from './destino.ts';
+import { destination } from 'pino';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { abrirDestino, DESTINO_VAZIO, destinoDe } from './destino.ts';
 
 let pasta: string;
 
@@ -42,6 +44,46 @@ describe('abrirDestino', () => {
     segundo.write('2\n');
     await segundo.fechar();
     expect(await readFile(ficheiro, 'utf8')).toBe('1\n2\n');
+  });
+});
+
+describe('abrirDestino: se a escrita falhar', () => {
+  it('a API continua: avisa uma vez, só com o código, deixa de escrever e fecha', async () => {
+    const ficheiro = join(pasta, 'api.log');
+    const avisos: string[] = [];
+    const aberto = destination({ dest: ficheiro, sync: true });
+    const destino = destinoDe(aberto, (texto) => avisos.push(texto));
+    destino.write('antes\n');
+    // O disco enche: a escrita seguinte falha com ENOSPC.
+    const discoCheio = vi.spyOn(fs, 'writeSync').mockImplementation(() => {
+      throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+    });
+    try {
+      expect(() => destino.write('falha\n')).not.toThrow();
+      expect(() => destino.write('já parado\n')).not.toThrow();
+    } finally {
+      discoCheio.mockRestore();
+    }
+    expect(avisos).toEqual(['Os logs técnicos deixaram de se escrever (ENOSPC).']);
+    await destino.fechar();
+    await destino.fechar();
+    expect(await readFile(ficheiro, 'utf8')).toBe('antes\n');
+  });
+
+  it('por omissão, avisa na consola (stderr), que o serviço guarda', () => {
+    const consola = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const discoCheio = vi.spyOn(fs, 'writeSync').mockImplementation(() => {
+      throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' });
+    });
+    try {
+      const aberto = destination({ dest: join(pasta, 'api.log'), sync: true });
+      destinoDe(aberto).write('falha\n');
+      expect(consola).toHaveBeenCalledWith('Os logs técnicos deixaram de se escrever (ENOSPC).\n');
+      aberto.destroy();
+    } finally {
+      discoCheio.mockRestore();
+      consola.mockRestore();
+    }
   });
 });
 

@@ -1,7 +1,8 @@
 // As opções do pino e do pino-http da API (ADR-004, secção 4; #50). Os logs levam identificadores
 // (empresa 12, importação 345), nunca os dados. Três barreiras, da mais forte para a mais fraca:
 // - os serializadores do pedido, da resposta e dos erros só deixam passar o que está na lista deles;
-// - um erro passado ao logger nunca leva a mensagem, que vai para `msg` se ninguém a escrever;
+// - um erro passado ao logger, em qualquer campo, fica só com o tipo e o sítio, e a sua mensagem
+//   nunca vai para `msg`;
 // - o `redact` apaga os campos conhecidos com dados e os cabeçalhos com segredos, se alguém os
 //   registar por engano.
 
@@ -13,7 +14,8 @@ import { serializarErro, serializarPedido, serializarResposta } from './serializ
 
 /**
  * Os nomes dos campos que levam dados de clientes no Bate Certo (modelo de domínio, esquema da base
- * de dados), mais os corpos e as queries dos pedidos e as passwords (#51).
+ * de dados), mais os corpos e as queries dos pedidos, as passwords (#51) e os campos dos erros do pg
+ * e do drizzle que citam os valores da consulta (`detail`, `params`, `where`).
  */
 export const CAMPOS_COM_DADOS = [
   'nif',
@@ -35,6 +37,9 @@ export const CAMPOS_COM_DADOS = [
   'numeroDocumento',
   'body',
   'query',
+  'params',
+  'detail',
+  'where',
   'password',
   'palavraPasse',
 ] as const;
@@ -45,10 +50,15 @@ const CABECALHOS_COM_SEGREDOS = ['cookie', 'authorization', '["set-cookie"]'] as
 /** O que fica no lugar de um campo apagado. */
 const APAGADO = '[apagado]';
 
-/** O campo em qualquer sítio até ao 4.º nível: `nif`, `*.nif`, `*.*.nif`, `*.*.*.nif`. */
+/** Até que nível se procuram os campos com dados e os erros: `nif`, `*.nif`, …, `*.*.*.*.nif`. */
+const NIVEIS = 5;
+
+/** O campo em qualquer sítio até ao 5.º nível (o LoggerDoNest põe os objetos em `objeto`). */
 function emQualquerNivel(campo: string): string[] {
   const separador = campo.startsWith('[') ? '' : '.';
-  return [campo, `*${separador}${campo}`, `*.*${separador}${campo}`, `*.*.*${separador}${campo}`];
+  return Array.from({ length: NIVEIS }, (_, nivel) =>
+    nivel === 0 ? campo : `${'*.'.repeat(nivel - 1)}*${separador}${campo}`,
+  );
 }
 
 /** Os caminhos do `redact`: os campos com dados e os cabeçalhos com segredos, em qualquer nível. */
@@ -56,18 +66,45 @@ const CAMINHOS_APAGADOS = [...CAMPOS_COM_DADOS, ...CABECALHOS_COM_SEGREDOS].flat
   emQualquerNivel,
 );
 
+/** Um objeto literal (`{ … }`), e não uma instância de uma classe (uma data, uma resposta HTTP). */
+function eObjetoSimples(valor: unknown): valor is Record<string, unknown> {
+  if (typeof valor !== 'object' || valor === null) return false;
+  const prototipo: unknown = Object.getPrototypeOf(valor);
+  return prototipo === Object.prototype || prototipo === null;
+}
+
 /**
- * Um erro passado sozinho ao logger (`logger.error(erro)`) ia ter a mensagem dele como `msg`: passa a
- * ir em `err`, que só guarda o tipo e o sítio, com o tipo como `msg`.
+ * O valor com cada erro lá dentro trocado pelo tipo e o sítio. O pino só serializa o `err`; um erro
+ * noutro campo (`{ erro }`) ia inteiro, com os campos próprios: o `detail` do pg, os `params` do
+ * drizzle.
+ */
+function semErrosDentro(valor: unknown, nivel = 0): unknown {
+  if (valor instanceof Error) return serializarErro(valor);
+  if (nivel >= NIVEIS) return valor;
+  if (Array.isArray(valor)) return valor.map((item) => semErrosDentro(item, nivel + 1));
+  if (!eObjetoSimples(valor)) return valor;
+  return Object.fromEntries(
+    Object.entries(valor).map(([campo, item]) => [campo, semErrosDentro(item, nivel + 1)]),
+  );
+}
+
+/**
+ * Antes de cada linha: os erros fora do `err` ficam só com o tipo e o sítio, e um erro sem uma
+ * mensagem nossa (`logger.error(erro)` ou `logger.error({ err })`) fica com o tipo como `msg`; o
+ * pino punha lá a mensagem do erro. O `err` fica para o serializador, que também recebe o erro do
+ * pedido (`res.err`) pelo pino-http.
  */
 function semMensagemDoErro(this: Logger, argumentos: Parameters<LogFn>, metodo: LogFn): void {
   const [primeiro, ...resto] = argumentos as unknown[];
-  if (!(primeiro instanceof Error)) {
+  const objeto = primeiro instanceof Error ? { err: primeiro } : primeiro;
+  if (!eObjetoSimples(objeto)) {
     metodo.apply(this, argumentos);
     return;
   }
-  const [mensagem = primeiro.name, ...valores] = resto;
-  metodo.call(this, { err: primeiro }, mensagem as string, ...valores);
+  const { err, ...outros } = objeto;
+  const limpo = { ...(semErrosDentro(outros) as object), ...(err === undefined ? {} : { err }) };
+  const mensagem = resto.length > 0 || err === undefined ? resto : [serializarErro(err).tipo];
+  metodo.apply(this, [limpo, ...mensagem] as Parameters<LogFn>);
 }
 
 /**
