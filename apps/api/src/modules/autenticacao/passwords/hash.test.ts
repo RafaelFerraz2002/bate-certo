@@ -1,8 +1,8 @@
 import { argon2Sync, timingSafeEqual } from 'node:crypto';
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { calcularHash, confirmarPassword, PARAMETROS_ARGON2 } from './hash.ts';
+import { calcularHash, confirmarPassword } from './hash.ts';
 
 // A comparação tem de ser a de tempo constante do Node: espia-se a função verdadeira.
 vi.mock('node:crypto', async (original) => {
@@ -33,24 +33,26 @@ function hashAntigo(password: string, m: number, t: number, p: number): string {
   return `$argon2id$v=19$m=${m},t=${t},p=${p}$${b64(sal)}$${b64(chave)}`;
 }
 
+// Um só hash com os parâmetros do ADR-004 para os testes que só o leem (cada um leva ~40 ms).
+let hash: string;
+beforeAll(async () => {
+  hash = await calcularHash(PASSWORD);
+});
+
 describe('calcularHash', () => {
-  it('devolve uma cadeia PHC Argon2id com os parâmetros do ADR-004 (19 MiB, 2 passagens, 1 fio)', async () => {
-    const hash = await calcularHash(PASSWORD);
+  it('devolve uma cadeia PHC Argon2id com os parâmetros do ADR-004 (19 MiB, 2 passagens, 1 fio)', () => {
     const partes = /^\$argon2id\$v=19\$m=19456,t=2,p=1\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/.exec(
       hash,
     );
     expect(partes).not.toBeNull();
     expect(Buffer.from(partes?.[1] ?? '', 'base64')).toHaveLength(16);
     expect(Buffer.from(partes?.[2] ?? '', 'base64')).toHaveLength(32);
-    expect(PARAMETROS_ARGON2).toEqual({ memoria: 19 * 1024, passagens: 2, fios: 1 });
   });
 
-  it('só guarda o hash, nunca a password (ADR-004, secção 9)', async () => {
-    const hash = await calcularHash(PASSWORD);
+  it('só guarda o hash, nunca a password (ADR-004, secção 9)', () => {
     const emBytes = Buffer.from(PASSWORD, 'utf8');
     for (const forma of [
       PASSWORD,
-      PASSWORD.toUpperCase(),
       emBytes.toString('hex'),
       b64(emBytes),
       emBytes.toString('base64url'),
@@ -60,31 +62,34 @@ describe('calcularHash', () => {
   });
 
   it('usa um sal novo em cada hash: a mesma password dá cadeias diferentes', async () => {
-    const [a, b] = await Promise.all([calcularHash(PASSWORD), calcularHash(PASSWORD)]);
-    expect(a).not.toBe(b);
-    expect(await confirmarPassword(PASSWORD, a)).toBe(true);
-    expect(await confirmarPassword(PASSWORD, b)).toBe(true);
+    const outro = await calcularHash(PASSWORD);
+    expect(outro).not.toBe(hash);
+    expect(await confirmarPassword(PASSWORD, outro)).toBe(true);
   });
 
   it('aceita texto com acentos e emojis (a password vai em UTF-8)', async () => {
     const password = 'coração-de-ouro-ção-🔑-2026';
-    const hash = await calcularHash(password);
-    expect(await confirmarPassword(password, hash)).toBe(true);
-    expect(await confirmarPassword(password.normalize('NFD'), hash)).toBe(false);
+    const comAcentos = await calcularHash(password);
+    expect(
+      await Promise.all([
+        confirmarPassword(password, comAcentos),
+        confirmarPassword(password.normalize('NFD'), comAcentos),
+      ]),
+    ).toEqual([true, false]);
   });
 });
 
 describe('confirmarPassword', () => {
   it('aceita a password certa e recusa a errada (ADR-004, secção 9)', async () => {
-    const hash = await calcularHash(PASSWORD);
-    expect(await confirmarPassword(PASSWORD, hash)).toBe(true);
-    expect(await confirmarPassword(OUTRA, hash)).toBe(false);
-    expect(await confirmarPassword(PASSWORD.toUpperCase(), hash)).toBe(false);
-    expect(await confirmarPassword('', hash)).toBe(false);
+    const resultados = await Promise.all(
+      [PASSWORD, OUTRA, PASSWORD.toUpperCase(), ''].map((tentativa) =>
+        confirmarPassword(tentativa, hash),
+      ),
+    );
+    expect(resultados).toEqual([true, false, false, false]);
   });
 
   it('compara em tempo constante (timingSafeEqual)', async () => {
-    const hash = await calcularHash(PASSWORD);
     vi.mocked(timingSafeEqual).mockClear();
     await confirmarPassword(OUTRA, hash);
     expect(timingSafeEqual).toHaveBeenCalledTimes(1);
@@ -92,25 +97,35 @@ describe('confirmarPassword', () => {
 
   it('confirma um hash com outros parâmetros, para se poderem subir mais tarde', async () => {
     const antigo = hashAntigo(PASSWORD, 8192, 1, 1);
-    expect(await confirmarPassword(PASSWORD, antigo)).toBe(true);
-    expect(await confirmarPassword(OUTRA, antigo)).toBe(false);
+    expect(
+      await Promise.all([confirmarPassword(PASSWORD, antigo), confirmarPassword(OUTRA, antigo)]),
+    ).toEqual([true, false]);
   });
 
   it('dá erro com um valor guardado que não é uma cadeia PHC Argon2id', async () => {
-    const certo = await calcularHash(PASSWORD);
+    const certo = hashAntigo(PASSWORD, 64, 1, 1);
     const invalidos = [
       '',
       '   ',
       PASSWORD,
       certo.replace('$argon2id$', '$argon2i$'),
       certo.replace('$v=19$', '$v=16$'),
-      certo.replace('m=19456', 'm=abc'),
-      certo.replace('m=19456', 'm=-1'),
-      certo.replace('m=19456', 'm=1e4'),
-      certo.replace(',t=2,p=1', ',p=1,t=2'),
+      certo.replace('m=64', 'm=abc'),
+      certo.replace('m=64', 'm=-1'),
+      certo.replace('m=64', 'm=1e4'),
+      certo.replace('m=64', 'm=064'),
+      certo.replace('m=64', 'm=7'), // menos de 8 blocos por fio
+      certo.replace('m=64', 'm=4294967296'), // acima de 2^32 − 1
+      certo.replace('t=1', 't=0'),
+      certo.replace('p=1', 'p=0'),
+      certo.replace('p=1', 'p=16777216'), // acima de 2^24 − 1
+      certo.replace(',t=1,p=1', ',p=1,t=1'),
+      certo.replace(/\$[^$]+(\$[^$]+)$/, (_, hashFinal: string) => `$AAAAAAAAAA${hashFinal}`), // sal de 7 bytes
       `${certo}$extra`,
       certo.slice(0, certo.lastIndexOf('$')),
       certo.replace(/\$[^$]+$/, '$***'),
+      certo.replace(/\$[^$]+$/, '$AAA='), // base64 com `=`
+      certo.replace(/\$[^$]+$/, '$AAB'), // base64 fora da forma canónica
     ];
     for (const valor of invalidos) {
       await expect(confirmarPassword(PASSWORD, valor), valor).rejects.toThrow(

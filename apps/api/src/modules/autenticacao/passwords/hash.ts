@@ -12,7 +12,7 @@ import { promisify } from 'node:util';
 const argon2Async = promisify(argon2);
 
 /** Os mínimos da OWASP (ADR-004, secção 1): 19 MiB de memória, 2 passagens, 1 fio. */
-export const PARAMETROS_ARGON2 = Object.freeze({
+const PARAMETROS_ARGON2 = Object.freeze({
   /** Memória, em blocos de 1 KiB. */
   memoria: 19 * 1024,
   passagens: 2,
@@ -21,9 +21,10 @@ export const PARAMETROS_ARGON2 = Object.freeze({
 
 const BYTES_DO_SAL = 16;
 const BYTES_DO_HASH = 32;
-const VERSAO = 19; // Argon2 1.3 (0x13), a do RFC 9106.
 
-const PHC = /^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/;
+// `v=19` é o Argon2 1.3 (0x13), o do RFC 9106. Os números são decimais sem zeros à esquerda.
+const PHC =
+  /^\$argon2id\$v=19\$m=([1-9]\d*),t=([1-9]\d*),p=([1-9]\d*)\$([A-Za-z0-9+/]+)\$([A-Za-z0-9+/]+)$/;
 const MENSAGEM_HASH_INVALIDO = 'O hash guardado não é uma cadeia PHC Argon2id válida.';
 
 type Argon2id = {
@@ -49,10 +50,10 @@ function deB64(texto: string, minimo: number): Buffer {
   return paraB64(bytes) === texto && bytes.length >= minimo ? bytes : hashInvalido();
 }
 
-/** Inteiro decimal sem zeros à esquerda, dentro dos limites do Argon2 (RFC 9106, secção 3.1). */
+/** Inteiro dentro dos limites do Argon2 (RFC 9106, secção 3.1). */
 function inteiroEntre(texto: string, minimo: number, maximo: number): number {
   const valor = Number.parseInt(texto, 10);
-  return /^[1-9]\d*$/.test(texto) && valor >= minimo && valor <= maximo ? valor : hashInvalido();
+  return valor >= minimo && valor <= maximo ? valor : hashInvalido();
 }
 
 function lerPhc(valor: string): Argon2id {
@@ -85,8 +86,8 @@ function derivar(password: string, parametros: Omit<Argon2id, 'hash'>, bytes: nu
 export async function calcularHash(password: string): Promise<string> {
   const sal = randomBytes(BYTES_DO_SAL);
   const { memoria, passagens, fios } = PARAMETROS_ARGON2;
-  const hash = await derivar(password, { memoria, passagens, fios, sal }, BYTES_DO_HASH);
-  return `$argon2id$v=${VERSAO}$m=${memoria},t=${passagens},p=${fios}$${paraB64(sal)}$${paraB64(hash)}`;
+  const hash = await derivar(password, { ...PARAMETROS_ARGON2, sal }, BYTES_DO_HASH);
+  return `$argon2id$v=19$m=${memoria},t=${passagens},p=${fios}$${paraB64(sal)}$${paraB64(hash)}`;
 }
 
 /**
