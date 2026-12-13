@@ -50,8 +50,12 @@
           "name": "conta_bancaria_empresa_id_empresa_id_fk",
           "tableFrom": "conta_bancaria",
           "tableTo": "empresa",
-          "columnsFrom": ["empresa_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "empresa_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -61,17 +65,26 @@
         "conta_bancaria_empresa_e_id_unico": {
           "name": "conta_bancaria_empresa_e_id_unico",
           "nullsNotDistinct": false,
-          "columns": ["empresa_id", "id"]
+          "columns": [
+            "empresa_id",
+            "id"
+          ]
         },
         "conta_bancaria_empresa_iban_unico": {
           "name": "conta_bancaria_empresa_iban_unico",
           "nullsNotDistinct": false,
-          "columns": ["empresa_id", "iban"]
+          "columns": [
+            "empresa_id",
+            "iban"
+          ]
         },
         "conta_bancaria_empresa_conta_contabilistica_unica": {
           "name": "conta_bancaria_empresa_conta_contabilistica_unica",
           "nullsNotDistinct": false,
-          "columns": ["empresa_id", "conta_contabilistica"]
+          "columns": [
+            "empresa_id",
+            "conta_contabilistica"
+          ]
         }
       },
       "policies": {},
@@ -133,8 +146,12 @@
           "name": "empresa_gabinete_id_gabinete_id_fk",
           "tableFrom": "empresa",
           "tableTo": "gabinete",
-          "columnsFrom": ["gabinete_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "gabinete_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -144,7 +161,10 @@
         "empresa_gabinete_nif_unico": {
           "name": "empresa_gabinete_nif_unico",
           "nullsNotDistinct": false,
-          "columns": ["gabinete_id", "nif"]
+          "columns": [
+            "gabinete_id",
+            "nif"
+          ]
         }
       },
       "policies": {},
