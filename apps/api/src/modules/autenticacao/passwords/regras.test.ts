@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+
+import { PASSWORDS_CONHECIDAS } from './passwords-conhecidas.ts';
+import { COMPRIMENTO_MINIMO, validarPasswordNova } from './regras.ts';
+
+// Passwords fictícias, inventadas para os testes. As "conhecidas" vêm da lista pública (SecLists).
+const BOA = 'gato-laranja-no-telhado-azul';
+const CONHECIDA = 'password123456789';
+
+const MENSAGEM_CURTA = 'A password tem de ter pelo menos 15 caracteres.';
+const MENSAGEM_CONHECIDA =
+  'Esta password está numa lista de passwords conhecidas e fáceis de adivinhar. Escolha outra.';
+
+describe('validarPasswordNova', () => {
+  it('aceita uma password com 15 ou mais caracteres que não está na lista', () => {
+    expect(COMPRIMENTO_MINIMO).toBe(15);
+    expect(validarPasswordNova(BOA)).toEqual({ valida: true });
+    expect(validarPasswordNova('abcdefghij-1234')).toEqual({ valida: true });
+  });
+
+  it('recusa menos de 15 caracteres, com a mensagem em português (ADR-004, secção 9)', () => {
+    for (const curta of ['', 'a', 'abcdefghij-123', ' '.repeat(14)]) {
+      expect(validarPasswordNova(curta)).toEqual({
+        valida: false,
+        motivo: 'curta',
+        mensagem: MENSAGEM_CURTA,
+      });
+    }
+  });
+
+  it('sem regras de composição: só letras minúsculas ou só algarismos servem (NIST)', () => {
+    expect(validarPasswordNova('cavaloazulnocampo')).toEqual({ valida: true });
+    expect(validarPasswordNova('739184620573918')).toEqual({ valida: true });
+  });
+
+  it('conta caracteres e não unidades de UTF-16: um emoji conta como um', () => {
+    const quatorzeComEmoji = `${'a'.repeat(13)}🔑`; // 14 caracteres, 15 unidades de UTF-16
+    expect(quatorzeComEmoji).toHaveLength(15);
+    expect(validarPasswordNova(quatorzeComEmoji)).toMatchObject({ valida: false, motivo: 'curta' });
+    expect(validarPasswordNova(`${quatorzeComEmoji}🔑`)).toEqual({ valida: true });
+    expect(validarPasswordNova('ção-ção-ção-ção')).toEqual({ valida: true });
+  });
+
+  it('não corta os espaços: contam como caracteres', () => {
+    expect(validarPasswordNova(`  ${'a'.repeat(13)}`)).toEqual({ valida: true });
+  });
+
+  it('recusa as passwords da lista de conhecidas (ADR-004, secção 9)', () => {
+    expect(validarPasswordNova(CONHECIDA)).toEqual({
+      valida: false,
+      motivo: 'conhecida',
+      mensagem: MENSAGEM_CONHECIDA,
+    });
+  });
+
+  it('recusa as da lista também com maiúsculas diferentes', () => {
+    for (const variante of ['PASSWORD123456789', 'Password123456789', 'pAsSwOrD123456789']) {
+      expect(validarPasswordNova(variante)).toMatchObject({ valida: false, motivo: 'conhecida' });
+    }
+  });
+
+  it('só recusa a entrada inteira, não um texto que a contenha', () => {
+    expect(validarPasswordNova(`${CONHECIDA}-gato-azul`)).toEqual({ valida: true });
+  });
+});
+
+describe('PASSWORDS_CONHECIDAS', () => {
+  it('tem só entradas com 15 ou mais caracteres, em minúsculas e sem repetidas', () => {
+    expect(PASSWORDS_CONHECIDAS.length).toBeGreaterThan(300);
+    expect(new Set(PASSWORDS_CONHECIDAS).size).toBe(PASSWORDS_CONHECIDAS.length);
+    for (const entrada of PASSWORDS_CONHECIDAS) {
+      expect([...entrada].length, entrada).toBeGreaterThanOrEqual(COMPRIMENTO_MINIMO);
+      expect(entrada, entrada).toBe(entrada.toLowerCase());
+    }
+  });
+
+  it('cada entrada da lista é recusada', () => {
+    for (const entrada of PASSWORDS_CONHECIDAS) {
+      expect(validarPasswordNova(entrada), entrada).toMatchObject({ motivo: 'conhecida' });
+    }
+  });
+});
