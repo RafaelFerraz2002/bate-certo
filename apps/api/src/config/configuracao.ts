@@ -50,8 +50,11 @@ const esquemaConfiguracao = z.object({
 /** Os logs técnicos (#50): o nível e o ficheiro onde se escrevem. */
 export interface ConfiguracaoDosLogs {
   readonly nivel: NivelDeLog;
-  /** Relativo à pasta de onde a API corre, se não for absoluto. */
-  readonly ficheiro: string;
+  /**
+   * Relativo à pasta de onde a API corre, se não for absoluto. Sem ficheiro, os logs não se escrevem
+   * (o gerador do OpenAPI, os testes que não os leem); a configuração do ambiente tem sempre um.
+   */
+  readonly ficheiro?: string;
 }
 
 /** A configuração já validada. */

@@ -11,9 +11,15 @@ import { Body, Controller, Get, Logger, Module, Post, Query, Req, Res } from '@n
 import { criarGerador, SEMENTE_DOS_TESTES } from '@bate-certo/dados-ficticios';
 import { lerMt940 } from '@bate-certo/ficheiros';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { AppModule } from '../../app.module.ts';
 import { criarApp } from '../../app.ts';
 import type { Configuracao, NivelDeLog } from '../../config/index.ts';
-import { dadosNosLogs, type DadosDosPedidos } from '../../../testes/dados-nos-logs.ts';
+import {
+  dadosNosLogs,
+  emEuros,
+  linhasDosLogs,
+  type DadosDosPedidos,
+} from '../../../testes/dados-nos-logs.ts';
 import { urlDaBaseDeTeste } from '../../../testes/url-da-base.ts';
 
 const gerador = criarGerador(SEMENTE_DOS_TESTES);
@@ -32,12 +38,6 @@ const DADOS: DadosDosPedidos = {
   valores: [movimento.valor, extrato.saldoFinal],
   textos: [empresa.nome, movimento.descritivo],
 };
-
-/** `1234,56`: um valor em cêntimos como o MT940 o escreve. */
-function emEuros(cents: number): string {
-  const absoluto = Math.abs(cents);
-  return `${Math.trunc(absoluto / 100)},${String(absoluto % 100).padStart(2, '0')}`;
-}
 
 /** Um MT940 cujo saldo final não bate (R4): a mensagem do erro diz os dois saldos. */
 const MT940_QUE_NAO_BATE = [
@@ -108,7 +108,7 @@ class ControladorDoTeste {
   }
 }
 
-@Module({ controllers: [ControladorDoTeste] })
+@Module({})
 class ModuloDoTeste {}
 
 const CORPO: CorpoDoTeste = {
@@ -140,7 +140,11 @@ async function logsDe(
     endereco: '127.0.0.1',
     logs: { nivel, ficheiro },
   };
-  const app = await criarApp(configuracao, ModuloDoTeste);
+  const app = await criarApp(configuracao, {
+    module: ModuloDoTeste,
+    imports: [AppModule.com(configuracao)],
+    controllers: [ControladorDoTeste],
+  });
   try {
     await app.listen(0, '127.0.0.1');
     await pedidos(await app.getUrl());
@@ -195,10 +199,7 @@ describe('os logs técnicos', () => {
 
   beforeAll(async () => {
     logs = await logsDe('trace', join(pasta, 'trace', 'api.log'), pedidosComDados);
-    linhas = logs
-      .split('\n')
-      .filter((linha) => linha !== '')
-      .map((linha) => JSON.parse(linha) as Record<string, unknown>);
+    linhas = linhasDosLogs(logs);
   });
 
   it('não têm nenhum NIF, IBAN, valor ou texto dos pedidos (ADR-004, secção 4)', () => {
@@ -264,17 +265,12 @@ describe('os logs técnicos', () => {
 describe('o nível dos logs', () => {
   it('com warn, ficam só os pedidos com erro', async () => {
     const logs = await logsDe('warn', join(pasta, 'warn', 'api.log'), pedidosComDados);
-    const niveis = logs
-      .split('\n')
-      .filter((linha) => linha !== '')
-      .map((linha) => (JSON.parse(linha) as { level: number }).level);
+    const niveis = linhasDosLogs(logs).map((linha) => linha['level'] as number);
     expect(niveis.length).toBeGreaterThan(0);
     expect(niveis.every((nivel) => nivel >= 40)).toBe(true);
   });
 
-  it('com silent, nem se cria o ficheiro', async () => {
-    const ficheiro = join(pasta, 'silent', 'api.log');
-    expect(await logsDe('silent', ficheiro, pedidosComDados)).toBe('');
-    expect(existsSync(join(pasta, 'silent'))).toBe(false);
+  it('com silent, não se escreve nada', async () => {
+    expect(await logsDe('silent', join(pasta, 'silent', 'api.log'), pedidosComDados)).toBe('');
   });
 });

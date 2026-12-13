@@ -2,7 +2,11 @@
 // OpenAPI usam todos esta mesma função.
 
 import 'reflect-metadata';
-import { StandardSchemaValidationPipe, type INestApplication, type Type } from '@nestjs/common';
+import {
+  StandardSchemaValidationPipe,
+  type DynamicModule,
+  type INestApplication,
+} from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.ts';
 import type { Configuracao } from './config/index.ts';
@@ -13,13 +17,13 @@ export const PREFIXO_DAS_ROTAS = 'api';
 
 /**
  * Monta a app. Os logs, do Nest e dos pedidos, vão para o ficheiro e com o nível da configuração
- * (#50); com o nível `silent`, não se escrevem. `extras`: módulos a mais, só para os testes.
+ * (#50). `raiz`: o módulo a montar; os testes juntam-lhe controladores seus.
  */
 export async function criarApp(
   configuracao: Configuracao,
-  ...extras: Type[]
+  raiz: DynamicModule = AppModule.com(configuracao),
 ): Promise<INestApplication> {
-  const app = await NestFactory.create(AppModule.com(configuracao, ...extras), {
+  const app = await NestFactory.create(raiz, {
     abortOnError: false,
     bufferLogs: true,
   });

@@ -22,22 +22,31 @@ const FORMA_DE_IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,}(?: ?[A-Z0-9]{1,3})?/
 /** O que pode separar os milhares de um valor escrito: espaço, ponto ou os espaços do Intl. */
 const MILHARES = '[ .\\u00a0\\u202f]?';
 
-/** Um valor em cêntimos em todas as formas em que um texto o pode escrever. */
-function formasDoValor(cents: number): RegExp {
+/** `1234,56`: o valor absoluto em euros, sem milhares (como o MT940 o escreve). */
+export function emEuros(cents: number): string {
   const absoluto = Math.abs(cents);
-  const euros = String(Math.trunc(absoluto / 100));
-  const centimos = String(absoluto % 100).padStart(2, '0');
-  const comSeparadores = [...euros].join(MILHARES);
-  return new RegExp(`(?<!\\d)(?:${comSeparadores}[,.]${centimos}|${absoluto})(?!\\d)`);
+  return `${Math.trunc(absoluto / 100)},${String(absoluto % 100).padStart(2, '0')}`;
 }
 
-/** As linhas JSON dos logs, sem os campos técnicos de cada linha. */
-function semCamposTecnicos(logs: string): string {
+/** Um valor em cêntimos em todas as formas em que um texto o pode escrever. */
+function formasDoValor(cents: number): RegExp {
+  const [euros = '', centimos = ''] = emEuros(cents).split(',');
+  const comSeparadores = [...euros].join(MILHARES);
+  return new RegExp(`(?<!\\d)(?:${comSeparadores}[,.]${centimos}|${Math.abs(cents)})(?!\\d)`);
+}
+
+/** As linhas dos logs (JSON, uma por linha), já lidas. */
+export function linhasDosLogs(logs: string): Record<string, unknown>[] {
   return logs
     .split('\n')
     .filter((linha) => linha.trim() !== '')
-    .map((linha) => {
-      const entrada = JSON.parse(linha) as Record<string, unknown>;
+    .map((linha) => JSON.parse(linha) as Record<string, unknown>);
+}
+
+/** As linhas dos logs, sem os campos técnicos de cada linha. */
+function semCamposTecnicos(logs: string): string {
+  return linhasDosLogs(logs)
+    .map((entrada) => {
       for (const campo of CAMPOS_TECNICOS) delete entrada[campo];
       return JSON.stringify(entrada);
     })

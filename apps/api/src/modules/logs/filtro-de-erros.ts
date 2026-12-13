@@ -1,7 +1,7 @@
-// Os erros que chegam ao Nest sem ser uma HttpException (ADR-004, secção 4; #50). O filtro base do
-// Nest responde 500 e escreve o erro num log à parte; este responde da mesma maneira, mas entrega o
-// erro ao pino-http, que o junta à linha do pedido (com o id, o caminho e o estado), só com o tipo e
-// o sítio (serializarErro).
+// Os erros que chegam ao Nest sem ser uma HttpException (ADR-004, secção 4; #50). Responde como o
+// filtro base do Nest, mas antes entrega o erro ao pino-http, que o junta à linha do pedido (com o
+// id, o caminho e o estado), só com o tipo e o sítio (serializarErro). O filtro base também o
+// escreve numa linha sua, pelo LoggerDoNest, que deixa a mensagem de fora.
 
 import { Catch, type ArgumentsHost, type HttpServer } from '@nestjs/common';
 import { BaseExceptionFilter } from '@nestjs/core';
@@ -18,17 +18,7 @@ export class FiltroDeErros extends BaseExceptionFilter {
     host: ArgumentsHost,
     applicationRef: HttpServer,
   ): void {
-    const resposta = host.getArgByIndex<RespostaComErro>(1);
-    resposta.err = excecao;
-    // O mesmo corpo do filtro base: o estado e a mensagem de um erro HTTP de uma biblioteca (o JSON
-    // mal formado é um 400), senão um 500 sem pormenores.
-    const corpo = this.isHttpError(excecao)
-      ? { statusCode: excecao.statusCode, message: this.getHttpErrorMessage(excecao) }
-      : { statusCode: 500, message: 'Internal server error' };
-    if (applicationRef.isHeadersSent(resposta)) {
-      applicationRef.end(resposta);
-    } else {
-      applicationRef.reply(resposta, corpo, corpo.statusCode);
-    }
+    host.getArgByIndex<RespostaComErro>(1).err = excecao;
+    super.handleUnknownError(excecao, host, applicationRef);
   }
 }

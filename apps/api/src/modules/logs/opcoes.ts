@@ -51,6 +51,11 @@ function emQualquerNivel(campo: string): string[] {
   return [campo, `*${separador}${campo}`, `*.*${separador}${campo}`, `*.*.*${separador}${campo}`];
 }
 
+/** Os caminhos do `redact`: os campos com dados e os cabeçalhos com segredos, em qualquer nível. */
+const CAMINHOS_APAGADOS = [...CAMPOS_COM_DADOS, ...CABECALHOS_COM_SEGREDOS].flatMap(
+  emQualquerNivel,
+);
+
 /**
  * Um erro passado sozinho ao logger (`logger.error(erro)`) ia ter a mensagem dele como `msg`: passa a
  * ir em `err`, que só guarda o tipo e o sítio, com o tipo como `msg`.
@@ -84,10 +89,7 @@ export function opcoesDoPinoHttp(nivel: NivelDeLog): Options {
   return {
     level: nivel,
     timestamp: stdTimeFunctions.isoTime,
-    redact: {
-      paths: [...CAMPOS_COM_DADOS, ...CABECALHOS_COM_SEGREDOS].flatMap(emQualquerNivel),
-      censor: APAGADO,
-    },
+    redact: { paths: CAMINHOS_APAGADOS, censor: APAGADO },
     // Os nossos serializadores recebem o pedido, a resposta e o erro tal como são, e não a versão do
     // pino-std-serializers, que já traz os cabeçalhos, a query e a mensagem.
     wrapSerializers: false,

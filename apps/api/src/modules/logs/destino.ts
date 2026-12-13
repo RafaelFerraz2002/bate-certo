@@ -9,7 +9,7 @@ export interface Destino extends DestinationStream {
   fechar(): Promise<void>;
 }
 
-/** O destino do nível `silent`: não abre nenhum ficheiro (o gerador do OpenAPI, os testes). */
+/** O destino sem ficheiro: não escreve nada (o gerador do OpenAPI, os testes que não leem os logs). */
 export const DESTINO_VAZIO: Destino = Object.freeze({
   write: () => undefined,
   fechar: () => Promise.resolve(),

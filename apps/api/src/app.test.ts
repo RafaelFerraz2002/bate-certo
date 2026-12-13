@@ -13,7 +13,7 @@ beforeAll(async () => {
     baseDeDados: urlDaBaseDeTeste(inject('pgApp')),
     porta: 0,
     endereco: '127.0.0.1',
-    logs: { nivel: 'silent', ficheiro: 'nao-se-escreve.log' },
+    logs: { nivel: 'silent' },
   });
   await app.listen(0, '127.0.0.1');
   endereco = await app.getUrl();

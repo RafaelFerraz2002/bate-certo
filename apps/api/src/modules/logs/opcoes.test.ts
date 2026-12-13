@@ -1,18 +1,8 @@
-import { pinoHttp } from 'pino-http';
 import { describe, expect, it } from 'vitest';
-import type { NivelDeLog } from '../../config/index.ts';
-import { CAMPOS_COM_DADOS, opcoesDoPinoHttp } from './opcoes.ts';
+import { loggerDeTeste } from './logger-de-teste.ts';
+import { CAMPOS_COM_DADOS } from './opcoes.ts';
 
 const SEGREDO = 'conta inventada 4321,09';
-
-/** Um logger com as opções da API que escreve para uma lista, uma linha JSON por entrada. */
-function loggerDeTeste(nivel: NivelDeLog = 'trace') {
-  const linhas: Record<string, unknown>[] = [];
-  const destino = {
-    write: (linha: string) => linhas.push(JSON.parse(linha) as Record<string, unknown>),
-  };
-  return { logger: pinoHttp(opcoesDoPinoHttp(nivel), destino).logger, linhas };
-}
 
 describe('opcoesDoPinoHttp: redact', () => {
   it('apaga os campos com dados até quatro níveis, e deixa os identificadores', () => {

@@ -32,7 +32,7 @@ interface Logs {
 const LOGS = Symbol('Logs');
 
 function criarLogs({ nivel, ficheiro }: ConfiguracaoDosLogs): Logs {
-  const destino = nivel === 'silent' ? DESTINO_VAZIO : abrirDestino(ficheiro);
+  const destino = ficheiro === undefined ? DESTINO_VAZIO : abrirDestino(ficheiro);
   return { http: pinoHttp(opcoesDoPinoHttp(nivel), destino), destino };
 }
 

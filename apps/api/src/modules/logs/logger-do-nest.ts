@@ -52,6 +52,7 @@ export class LoggerDoNest implements LoggerService {
    * Os outros parâmetros não se escrevem.
    */
   private escrever(nivel: Level, mensagem: unknown, resto: readonly unknown[]): void {
+    if (!this.pino.isLevelEnabled(nivel)) return;
     const stack = resto.find(
       (parametro): parametro is string =>
         typeof parametro === 'string' && PARECE_STACK.test(parametro),

@@ -7,12 +7,12 @@ import openapiTS, { astToString } from 'openapi-typescript';
 import { criarApp } from '../app.ts';
 
 // Para montar a app basta uma configuração válida: o pool do PostgreSQL só liga no primeiro pedido,
-// e o gerador não faz nenhum. Com o nível `silent`, os logs não abrem nenhum ficheiro.
+// e o gerador não faz nenhum. Sem ficheiro, os logs não se escrevem.
 const CONFIGURACAO_SO_PARA_O_DOCUMENTO = {
   baseDeDados: 'postgres://localhost:5432/bate_certo_sem_ligacao',
   porta: 0,
   endereco: '127.0.0.1',
-  logs: { nivel: 'silent', ficheiro: 'nao-se-escreve.log' },
+  logs: { nivel: 'silent' },
 } as const;
 
 export async function gerarDocumentoOpenApi(): Promise<OpenAPIObject> {
