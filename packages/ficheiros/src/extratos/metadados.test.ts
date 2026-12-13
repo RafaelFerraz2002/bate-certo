@@ -514,6 +514,8 @@ describe('lerMetadadosExtrato: o n.º do extrato', () => {
     'Extrato de 2026/03/01 a 2026/03/31',
     'EXTRATO DE 2026/3/1 A 2026/3/31',
     'NR EXT 2026/03-01',
+    'EXTRATO N.º 2026/03/01',
+    'EXTRATO NO 2026.03.01 A 2026.03.31',
   ])('um período AAAA/MM/DD não passa por n.º do extrato (erro da app, #141): «%s»', (texto) => {
     expect(lerMetadadosExtrato(texto).metadados.numeroExtrato).toBeUndefined();
   });
@@ -531,6 +533,8 @@ describe('lerMetadadosExtrato: o n.º do extrato', () => {
     expect(lerMetadadosExtrato('EXTRATO 3/20261').metadados.numeroExtrato).toBe('3/2026');
     expect(lerMetadadosExtrato('EXTRATO 3/2026-X').metadados.numeroExtrato).toBe('3/2026');
     expect(lerMetadadosExtrato('EXTRATO 3/2026.').metadados.numeroExtrato).toBe('3/2026');
+    expect(lerMetadadosExtrato('EXTRATO N.º 15.').metadados.numeroExtrato).toBe('15');
+    expect(lerMetadadosExtrato('EXTRATO N.º 15/X').metadados.numeroExtrato).toBe('15');
   });
 });
 

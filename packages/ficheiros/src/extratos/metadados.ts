@@ -79,10 +79,14 @@ export const BANCOS_POR_PALAVRAS: readonly PalavrasDoBanco[] = Object.freeze(
   ).map(([palavras, banco]) => Object.freeze({ palavras, banco })),
 );
 
-/** Uma data completa DD-MM-AAAA, com `-`, `/` ou `.`, como no `meta` da app. */
-const DATA_DIA_PRIMEIRO = String.raw`\d{1,2}[-/.]\d{1,2}[-/.]\d{4}`;
+/** O separador das partes de uma data: `-`, `/` ou `.`, como no `meta` da app. */
+const SEPARADOR_DATA = '[-/.]';
+/** Uma data completa DD-MM-AAAA, como no `meta` da app. */
+const DATA_DIA_PRIMEIRO = String.raw`\d{1,2}${SEPARADOR_DATA}\d{1,2}${SEPARADOR_DATA}\d{4}`;
 /** Uma data completa, AAAA-MM-DD ou DD-MM-AAAA, como no `meta` da app (um grupo). */
-const DATA = String.raw`(\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|${DATA_DIA_PRIMEIRO})`;
+const DATA = String.raw`(\d{4}${SEPARADOR_DATA}\d{1,2}${SEPARADOR_DATA}\d{1,2}|${DATA_DIA_PRIMEIRO})`;
+/** O número não continua numa data: a seguir, não há um separador da data e um algarismo (#141). */
+const SEM_CONTINUAR_NUMA_DATA = String.raw`(?!${SEPARADOR_DATA}\d)`;
 
 /** «DATA (DO) EXTRATO ANTERIOR» ou «… ATUAL» e a data, DD-MM-AAAA, até 20 caracteres depois. */
 const dataDoExtrato = (qual: 'ANTERIOR' | 'ATUAL'): RegExp =>
@@ -131,14 +135,16 @@ export const METADADOS_EXTRATO = Object.freeze({
   dataDoExtratoAnterior: dataDoExtrato('ANTERIOR'),
   dataDoExtratoAtual: dataDoExtrato('ATUAL'),
   /**
-   * O n.º do extrato: «EXTRATO» ou «NR EXT» e `n/AAAA` ou `AAAA/n`; senão, «EXTRATO N.º n». O
-   * `n/AAAA` ou `AAAA/n` não conta se continuar numa data (`-`, `/` ou `.` e um algarismo), como
-   * «2026/03» em «2026/03/01» (na app, contava; #141). O `(?=(…))\1` lê o número de uma vez, como a
+   * O n.º do extrato: «EXTRATO» ou «NR EXT» e `n/AAAA` ou `AAAA/n`; senão, «EXTRATO N.º n». O número
+   * não conta se continuar numa data (`-`, `/` ou `.` e um algarismo), como «2026/03» ou «2026» em
+   * «2026/03/01» (na app, contava; #141). O `(?=(…))\1` lê o `n/AAAA` ou `AAAA/n` de uma vez, como a
    * app (o maior possível), sem voltar atrás para um mais curto que escapasse à data («2026/0»).
    */
   numeroExtrato: Object.freeze([
-    /(?:EXTRA[C]?TO|NR\.?\s*EXT\.?)[^\n\d]{0,14}(?=(\d{1,4}\s*\/\s*\d{4}|\d{4}\s*\/\s*\d{1,4}))\1(?![-/.]\d)/,
-    /EXTRA[C]?TO\s+N[.ºO°]*\s*:?\s*(\d{1,5})\b/,
+    new RegExp(
+      String.raw`(?:EXTRA[C]?TO|NR\.?\s*EXT\.?)[^\n\d]{0,14}(?=(\d{1,4}\s*\/\s*\d{4}|\d{4}\s*\/\s*\d{1,4}))\1${SEM_CONTINUAR_NUMA_DATA}`,
+    ),
+    new RegExp(String.raw`EXTRA[C]?TO\s+N[.ºO°]*\s*:?\s*(\d{1,5})\b${SEM_CONTINUAR_NUMA_DATA}`),
   ]),
   /** O aviso de um período ao contrário (o início depois do fim), que não se usa (#141). */
   avisoPeriodoAoContrario: (inicio: DataCivil, fim: DataCivil): string =>
@@ -210,10 +216,7 @@ function diaAnteriorSeExistir(data: DataCivil): DataCivil | undefined {
   return primeiroDia ? undefined : diaAnterior(data);
 }
 
-interface PeriodoLido {
-  readonly periodo: PeriodoDoCabecalho;
-  readonly avisos: readonly string[];
-}
+type PeriodoLido = Pick<MetadadosLidos, 'periodo' | 'avisos'>;
 
 /**
  * O período com as pontas que se leram. Ao contrário (o início depois do fim), não se usa e dá um
