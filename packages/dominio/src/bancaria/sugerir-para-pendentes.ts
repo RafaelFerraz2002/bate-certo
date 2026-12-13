@@ -131,7 +131,8 @@ function sinalOuValor<M extends MovimentoParaSugerir, L extends LinhaParaSugerir
  *   afinidade. A gémea é a primeira pela ordem de `emparelhados`.
  *
  * Cada movimento fica com a primeira linha que dá sinal ou valor, pela ordem dos pendentes, e cada
- * linha só entra numa dessas sugestões; uma linha pode, além disso, ser um provável duplicado. Saem
+ * linha só entra numa dessas sugestões; uma linha pode, além disso, ser um provável duplicado. Um
+ * movimento ou uma linha que apareça repetido nos pendentes (a mesma referência) conta uma vez. Saem
  * primeiro as de sinal e valor, pela ordem dos movimentos, e depois os duplicados, pela ordem das
  * linhas. R2: são sugestões, para uma pessoa ver; não mudam nada.
  *
@@ -157,8 +158,14 @@ export function sugerirParaPendentes<M extends MovimentoParaSugerir, L extends L
     },
     { 'a linha emparelhada': emparelhados },
   );
-  const movimentos = banco.filter((p) => p.nota === undefined).map((p) => p.movimento);
-  const linhas = contabilidade.filter((p) => p.nota === undefined).map((p) => p.linha);
+  // Um elemento repetido nos pendentes (a mesma referência) conta uma vez: uma sugestão por
+  // elemento. Dois objetos diferentes com a mesma data e o mesmo valor contam os dois.
+  const movimentos = [
+    ...new Set(banco.filter((p) => p.nota === undefined).map((p) => p.movimento)),
+  ];
+  const linhas = [
+    ...new Set(contabilidade.filter((p) => p.nota === undefined).map((p) => p.linha)),
+  ];
   // Os valores podem chegar de fora (JSON, base de dados): só cêntimos inteiros seguros.
   for (const elemento of [...movimentos, ...linhas, ...emparelhados]) cents(elemento.valor);
   const { diasSinalOuValor, diasDuplicado, afinidadeMinima } = LIMITES_DAS_SUGESTOES;

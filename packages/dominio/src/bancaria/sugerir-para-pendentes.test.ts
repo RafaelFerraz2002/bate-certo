@@ -199,6 +199,39 @@ describe('sugerirParaPendentes: uma sugestão por elemento (R6 ⚠️, como a ap
       ),
     ).toStrictEqual([]);
   });
+
+  it('R6: o mesmo movimento repetido nos pendentes só recebe uma sugestão de sinal ou de valor', () => {
+    const movimento = mov(dia(2, 10), 3000);
+    const a = lin(dia(2, 10), -3000);
+    const b = lin(dia(2, 10), -3000);
+    expect(sugerirParaPendentes(pendentes([movimento, movimento], [a, b]), [])).toStrictEqual([
+      expect.objectContaining({ tipo: 'sinal', movimento, linha: a }),
+    ]);
+  });
+
+  it('R6: a mesma linha repetida nos pendentes só é um provável duplicado uma vez', () => {
+    const gemea = lin(dia(2, 8), -7500, 'Seguro frota');
+    const linha = lin(dia(2, 10), -7500, 'Seguro frota');
+    expect(sugerirParaPendentes(pendentes([], [linha, linha]), [gemea])).toStrictEqual([
+      expect.objectContaining({ tipo: 'duplicado', linha, gemea }),
+    ]);
+  });
+
+  it('R6: dois movimentos diferentes com a mesma data e o mesmo valor recebem uma sugestão cada um', () => {
+    const a = mov(dia(2, 10), 3000);
+    const b = mov(dia(2, 10), 3000);
+    const x = lin(dia(2, 10), -3000);
+    const y = lin(dia(2, 10), -3000);
+    expect(
+      sugerirParaPendentes(pendentes([a, b], [x, y]), []).map((s) => [
+        'movimento' in s ? s.movimento : undefined,
+        s.linha,
+      ]),
+    ).toStrictEqual([
+      [a, x],
+      [b, y],
+    ]);
+  });
 });
 
 describe('sugerirParaPendentes: duplicados (R6 ⚠️)', () => {
