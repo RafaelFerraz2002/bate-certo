@@ -14,6 +14,7 @@ import {
   LIMITES_VARIOS_PARA_UM,
   type EmparelhamentoVariosParaUm,
   type GrupoSugerido,
+  type LimitesVariosParaUm,
 } from './emparelhar-varios-para-um.ts';
 
 // Movimentos e linhas inventados aqui, com valores pequenos, ou do gerador de dados fictícios (#63).
@@ -44,13 +45,17 @@ const lin = (data: DataCivil, valor: number): LinhaAEmparelhar => ({
   ...ORIGEM,
 });
 
+/** As listas da empresa e conta de `ORIGEM`. */
+const agrupar = <M extends MovimentoAEmparelhar, L extends LinhaAEmparelhar>(
+  semPar: { readonly movimentos: readonly M[]; readonly linhas: readonly L[] },
+  opcoes?: Partial<LimitesVariosParaUm>,
+) => emparelharVariosParaUm({ ...ORIGEM, ...semPar }, opcoes);
+
 describe('emparelharVariosParaUm (R6, nível 3)', () => {
   it('R6: uma linha = vários movimentos (n:1), com os movimentos pela ordem recebida', () => {
     const linha = lin(dia(10), -1000);
     const [a, b] = [mov(dia(12), -400), mov(dia(9), -600)];
-    expect(
-      emparelharVariosParaUm({ ...ORIGEM, movimentos: [a, b], linhas: [linha] }),
-    ).toStrictEqual({
+    expect(agrupar({ movimentos: [a, b], linhas: [linha] })).toStrictEqual({
       sugeridos: [{ tipo: 'n:1', movimentos: [a, b], linhas: [linha] }],
       limiteAtingido: false,
     });
@@ -59,8 +64,7 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
   it('R6: o mesmo objeto repetido nos "vários" entra no grupo só as vezes que a soma o escolheu', () => {
     const x = mov(dia(10), -400);
     const y = mov(dia(10), -600);
-    const [grupo] = emparelharVariosParaUm({
-      ...ORIGEM,
+    const [grupo] = agrupar({
       movimentos: [x, x, y],
       linhas: [lin(dia(10), -1000)],
     }).sugeridos;
@@ -70,28 +74,23 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
   it('R6: o mesmo objeto repetido não se soma a si próprio; dois objetos iguais sim', () => {
     const x = mov(dia(10), 400);
     const linha = lin(dia(10), 800);
-    expect(
-      emparelharVariosParaUm({ ...ORIGEM, movimentos: [x, x], linhas: [linha] }).sugeridos,
-    ).toHaveLength(0);
+    expect(agrupar({ movimentos: [x, x], linhas: [linha] }).sugeridos).toHaveLength(0);
     const outro = mov(dia(10), 400);
-    expect(
-      emparelharVariosParaUm({ ...ORIGEM, movimentos: [x, outro], linhas: [linha] }).sugeridos,
-    ).toHaveLength(1);
+    expect(agrupar({ movimentos: [x, outro], linhas: [linha] }).sugeridos).toHaveLength(1);
   });
 
   it('R6: um movimento = várias linhas (1:n)', () => {
     const movimento = mov(dia(10), 1500);
     const linhas = [lin(dia(10), 1000), lin(dia(11), 500)];
-    expect(
-      emparelharVariosParaUm({ ...ORIGEM, movimentos: [movimento], linhas }).sugeridos,
-    ).toStrictEqual([{ tipo: '1:n', movimentos: [movimento], linhas }]);
+    expect(agrupar({ movimentos: [movimento], linhas }).sugeridos).toStrictEqual([
+      { tipo: '1:n', movimentos: [movimento], linhas },
+    ]);
   });
 
   it('R6: primeiro n:1 e depois 1:n, como a app; o que entrou num grupo não entra noutro (R7)', () => {
     const linhaPequena = lin(dia(10), 200);
     const movimentos = [mov(dia(10), 500), mov(dia(10), 120), mov(dia(10), 80)];
-    const r = emparelharVariosParaUm({
-      ...ORIGEM,
+    const r = agrupar({
       movimentos,
       linhas: [linhaPequena, lin(dia(10), 300)],
     });
@@ -103,8 +102,7 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
   it('R6: os itens a 7 dias entram no pool; a 8 dias já não', () => {
     const linha = lin(dia(10), -1000);
     const grupos = (diaDoMaior: number) =>
-      emparelharVariosParaUm({
-        ...ORIGEM,
+      agrupar({
         movimentos: [mov(dia(diaDoMaior), -600), mov(dia(17), -400)],
         linhas: [linha],
       }).sugeridos;
@@ -115,22 +113,17 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
   it('R6: os 7 dias contam-se por cima da passagem de ano', () => {
     const linha = lin(dia(3, 1, 2032), 900);
     const movimentos = [mov(dia(27, 12, 2031), 400), mov(dia(3, 1, 2032), 500)];
-    expect(
-      emparelharVariosParaUm({ ...ORIGEM, movimentos, linhas: [linha] }).sugeridos,
-    ).toHaveLength(1);
+    expect(agrupar({ movimentos, linhas: [linha] }).sugeridos).toHaveLength(1);
   });
 
   it.each([Number.NaN, -Infinity])('recusa um valor que não é um inteiro seguro (%s)', (valor) => {
     const estranho = { ...mov(dia(10), 0), valor: valor as Cents };
-    expect(() => emparelharVariosParaUm({ ...ORIGEM, movimentos: [estranho], linhas: [] })).toThrow(
-      RangeError,
-    );
+    expect(() => agrupar({ movimentos: [estranho], linhas: [] })).toThrow(RangeError);
   });
 
   it('R6: até 8 itens num grupo; com 9 já não', () => {
     const grupos = (itens: number) =>
-      emparelharVariosParaUm({
-        ...ORIGEM,
+      agrupar({
         movimentos: Array.from({ length: itens }, () => mov(dia(10), 100)),
         linhas: [lin(dia(10), itens * 100)],
       }).sugeridos;
@@ -139,8 +132,7 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
   });
 
   it('R6: o sinal diferente e o valor igual ou maior ficam fora do pool', () => {
-    const r = emparelharVariosParaUm({
-      ...ORIGEM,
+    const r = agrupar({
       movimentos: [mov(dia(10), 700), mov(dia(10), -200), mov(dia(10), 500), mov(dia(10), 0)],
       linhas: [lin(dia(10), 500)],
     });
@@ -149,20 +141,18 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
 
   it('R6: diz quando o limite de passos foi atingido, sem grupo', () => {
     const semPar = {
-      ...ORIGEM,
       movimentos: [mov(dia(10), 100), mov(dia(10), 100), mov(dia(10), 100)],
       linhas: [lin(dia(10), 300)],
     };
-    expect(emparelharVariosParaUm(semPar, { maxPassos: 2 })).toStrictEqual({
+    expect(agrupar(semPar, { maxPassos: 2 })).toStrictEqual({
       sugeridos: [],
       limiteAtingido: true,
     });
-    expect(emparelharVariosParaUm(semPar).limiteAtingido).toBe(false);
+    expect(agrupar(semPar).limiteAtingido).toBe(false);
   });
 
   it('R2: nenhum grupo sai como aceite, só como sugerido', () => {
-    const r = emparelharVariosParaUm({
-      ...ORIGEM,
+    const r = agrupar({
       movimentos: [mov(dia(10), 100), mov(dia(10), 200)],
       linhas: [lin(dia(10), 300)],
     });
@@ -170,7 +160,7 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
   });
 
   it('sem nada sem par, não há grupos', () => {
-    expect(emparelharVariosParaUm({ ...ORIGEM, movimentos: [], linhas: [] })).toStrictEqual({
+    expect(agrupar({ movimentos: [], linhas: [] })).toStrictEqual({
       sugeridos: [],
       limiteAtingido: false,
     });
@@ -200,9 +190,9 @@ describe('emparelharVariosParaUm (R6, nível 3)', () => {
   });
 
   it.each([Number.NaN, Infinity, -1, 2.5])('recusa uns dias ou limites inválidos (%s)', (valor) => {
-    const semPar = { ...ORIGEM, movimentos: [], linhas: [] };
-    expect(() => emparelharVariosParaUm(semPar, { dias: valor })).toThrow(RangeError);
-    expect(() => emparelharVariosParaUm(semPar, { maxItens: valor })).toThrow(RangeError);
+    const semPar = { movimentos: [], linhas: [] };
+    expect(() => agrupar(semPar, { dias: valor })).toThrow(RangeError);
+    expect(() => agrupar(semPar, { maxItens: valor })).toThrow(RangeError);
   });
 });
 
@@ -219,6 +209,24 @@ const ladosDoGrupo = <M, L>(g: GrupoSugerido<M, L>) =>
     ? { um: g.linhas, varios: g.movimentos }
     : { um: g.movimentos, varios: g.linhas };
 
+/** O resultado com cada elemento trocado pela sua posição nas listas (para comparar cópias). */
+function porPosicoes(
+  r: EmparelhamentoVariosParaUm<MovimentoAEmparelhar, LinhaAEmparelhar>,
+  listas: {
+    readonly movimentos: readonly MovimentoAEmparelhar[];
+    readonly linhas: readonly LinhaAEmparelhar[];
+  },
+) {
+  return {
+    limiteAtingido: r.limiteAtingido,
+    sugeridos: r.sugeridos.map((g) => [
+      g.tipo,
+      g.movimentos.map((m) => listas.movimentos.indexOf(m)),
+      g.linhas.map((l) => listas.linhas.indexOf(l)),
+    ]),
+  };
+}
+
 describe('emparelharVariosParaUm: propriedades', () => {
   it('R6 e R7: cada grupo soma o valor do "um", a ±7 dias, até 8 itens, e nenhum elemento está em dois', () => {
     fc.assert(
@@ -228,7 +236,7 @@ describe('emparelharVariosParaUm: propriedades', () => {
         (ms, ls) => {
           const movimentos = ms.map(({ dias, valor }) => mov(somarDias(dia(1), dias), valor));
           const linhas = ls.map(({ dias, valor }) => lin(somarDias(dia(1), dias), valor));
-          const { sugeridos } = emparelharVariosParaUm({ ...ORIGEM, movimentos, linhas });
+          const { sugeridos } = agrupar({ movimentos, linhas });
           const todos = sugeridos.flatMap((g) => [...g.movimentos, ...g.linhas]);
           expect(new Set(todos).size).toBe(todos.length);
           for (const grupo of sugeridos) {
@@ -264,21 +272,10 @@ describe('emparelharVariosParaUm: propriedades', () => {
           const linhas = ls.map(({ dias, valor }) => lin(somarDias(dia(1), dias), valor));
           const mudar = <T extends DaEmpresaEConta>(x: T): T => ({ ...x, ...outra });
           const outros = { movimentos: movimentos.map(mudar), linhas: linhas.map(mudar) };
-          const porPosicoes = (
-            r: EmparelhamentoVariosParaUm<MovimentoAEmparelhar, LinhaAEmparelhar>,
-            listas: typeof outros,
-          ) => ({
-            limiteAtingido: r.limiteAtingido,
-            sugeridos: r.sugeridos.map((g) => [
-              g.tipo,
-              g.movimentos.map((m) => listas.movimentos.indexOf(m)),
-              g.linhas.map((l) => listas.linhas.indexOf(l)),
-            ]),
-          });
           expect(
             porPosicoes(emparelharVariosParaUm({ ...outra, ...outros }), outros),
           ).toStrictEqual(
-            porPosicoes(emparelharVariosParaUm({ ...ORIGEM, movimentos, linhas }), {
+            porPosicoes(agrupar({ movimentos, linhas }), {
               movimentos,
               linhas,
             }),
@@ -303,7 +300,7 @@ describe('emparelharVariosParaUm: propriedades', () => {
         fc.pre(a !== b && Math.sign(a.valor) === Math.sign(b.valor));
         fc.pre(Math.abs(diasEntre(a.data, b.data)) <= LIMITES_VARIOS_PARA_UM.dias);
         const linha = lin(a.data, somar([a.valor, b.valor]));
-        const { sugeridos } = emparelharVariosParaUm({ ...ORIGEM, movimentos, linhas: [linha] });
+        const { sugeridos } = agrupar({ movimentos, linhas: [linha] });
         expect(sugeridos.map((g) => g.linhas)).toStrictEqual([[linha]]);
       }),
     );
