@@ -70,6 +70,28 @@ describe('abrirDestino: se a escrita falhar', () => {
     expect(await readFile(ficheiro, 'utf8')).toBe('antes\n');
   });
 
+  it('se o fecho do ficheiro falhar, o fechar() acaba na mesma (a app não fica à espera)', async () => {
+    const ficheiro = join(pasta, 'api.log');
+    const avisos: string[] = [];
+    const aberto = destination({ dest: ficheiro, sync: true });
+    const destino = destinoDe(aberto, (texto) => avisos.push(texto));
+    const fecharDeVerdade = fs.close.bind(fs);
+    const fechoFalha = vi.spyOn(fs, 'close').mockImplementation(((
+      descritor: number,
+      depois: (erro: NodeJS.ErrnoException | null) => void,
+    ) => {
+      fecharDeVerdade(descritor, () => {
+        depois(Object.assign(new Error('i/o error'), { code: 'EIO' }));
+      });
+    }) as typeof fs.close);
+    try {
+      await destino.fechar();
+    } finally {
+      fechoFalha.mockRestore();
+    }
+    expect(avisos).toEqual(['Os logs técnicos deixaram de se escrever (EIO).']);
+  });
+
   it('por omissão, avisa na consola (stderr), que o serviço guarda', () => {
     const consola = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     const discoCheio = vi.spyOn(fs, 'writeSync').mockImplementation(() => {

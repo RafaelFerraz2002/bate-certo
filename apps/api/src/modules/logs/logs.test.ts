@@ -199,9 +199,11 @@ async function pedidosComDados(endereco: string): Promise<void> {
       body: `{"nif":"${empresa.nif}","iban":"${conta.iban}",`,
     }),
     await fetch(`${endereco}/api/nao-existe?nif=${empresa.nif}`),
+    // Um NIF e um IBAN no caminho de uma rota que não existe.
+    await fetch(`${endereco}/api/empresas/${empresa.nif}/contas/${conta.iban}`),
   ];
   expect(respostas.map((resposta) => resposta.status)).toEqual([
-    201, 500, 500, 500, 503, 200, 201, 400, 404,
+    201, 500, 500, 500, 503, 200, 201, 400, 404, 404,
   ]);
   expect(await respostas[1]?.json()).toEqual({ statusCode: 500, message: 'Internal server error' });
   expect(await respostas[4]?.json()).toEqual({ statusCode: 503, message: 'Service Unavailable' });
@@ -240,6 +242,7 @@ describe('os logs técnicos', () => {
       [30, 'POST', '/api/teste-dos-logs/erro-registado', 201],
       [40, 'POST', '/api/teste-dos-logs/importar', 400],
       [40, 'GET', '/api/nao-existe', 404],
+      [40, 'GET', '/api/empresas/…/contas/…', 404],
     ]);
   });
 

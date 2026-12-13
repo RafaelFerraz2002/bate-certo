@@ -91,6 +91,30 @@ describe('serializarPedido', () => {
   });
 });
 
+describe('serializarPedido: o caminho', () => {
+  const caminho = (url: string) =>
+    serializarPedido({ id: 1, method: 'GET', url } as unknown as IncomingMessage).url;
+
+  it('guarda os nomes das rotas e os identificadores numéricos', () => {
+    expect(caminho('/api/empresas/12/extratos/345')).toBe('/api/empresas/12/extratos/345');
+    expect(caminho('/api/teste-dos-logs/importar')).toBe('/api/teste-dos-logs/importar');
+    expect(caminho('/api/ficheiros/mt940/saf-t2')).toBe('/api/ficheiros/mt940/saf-t2');
+    expect(caminho('/')).toBe('/');
+    expect(caminho('/api/saude/')).toBe('/api/saude/');
+  });
+
+  it('troca por … o que pode ser um dado: um NIF, um IBAN, um nome, um valor', () => {
+    expect(caminho('/api/empresas/123456780')).toBe('/api/empresas/…');
+    expect(caminho('/api/contas/PT50000000000000000000000/movimentos')).toBe(
+      '/api/contas/…/movimentos',
+    );
+    expect(caminho('/api/contas/pt50000000000000000000000')).toBe('/api/contas/…');
+    expect(caminho('/api/x/Empresa%20Inventada%20Lda')).toBe('/api/x/…');
+    expect(caminho('/api/valores/1234,56')).toBe('/api/valores/…');
+    expect(caminho('/api/Extratos')).toBe('/api/…');
+  });
+});
+
 describe('serializarResposta', () => {
   it('guarda só o código do estado', () => {
     const resposta = {

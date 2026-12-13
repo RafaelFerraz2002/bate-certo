@@ -53,13 +53,21 @@ function semCamposTecnicos(logs: string): string {
     .join('\n');
 }
 
+/** Todos os textos de um valor lido do JSON, já sem os escapes (aspas, barras, mudanças de linha). */
+function textosDe(valor: unknown): string[] {
+  if (typeof valor === 'string') return [valor];
+  if (typeof valor !== 'object' || valor === null) return [];
+  return Object.values(valor).flatMap(textosDe);
+}
+
 /**
  * O que os logs têm e não deviam ter: cada dado dos pedidos que lá aparece e cada NIF ou IBAN que
  * lá esteja, venha de onde vier. Uma lista vazia é o que se espera.
  */
 export function dadosNosLogs(logs: string, dados: DadosDosPedidos): string[] {
   const texto = semCamposTecnicos(logs);
-  const semEspacos = texto.replace(/\s/g, '');
+  const descodificado = linhasDosLogs(logs).flatMap(textosDe).join('\n');
+  const semEspacos = descodificado.replace(/\s/g, '');
   // Um texto vazio estaria em todo o lado: não conta.
   const naoVazios = (valores: readonly string[] = []) => valores.filter((v) => v.trim() !== '');
   const encontrados = [
@@ -72,9 +80,9 @@ export function dadosNosLogs(logs: string, dados: DadosDosPedidos): string[] {
     ...(dados.valores ?? [])
       .filter((valor) => formasDoValor(valor).test(texto))
       .map((valor) => `valor ${valor} cêntimos`),
-    // As linhas são JSON: um texto com aspas, barras ou mudanças de linha está lá escapado.
+    // Nos textos já descodificados: no JSON, as aspas, as barras e as mudanças de linha vêm escapadas.
     ...naoVazios(dados.textos)
-      .filter((t) => texto.includes(t) || texto.includes(JSON.stringify(t).slice(1, -1)))
+      .filter((t) => descodificado.includes(t))
       .map((t) => `texto «${t}»`),
     ...[...texto.matchAll(FORMA_DE_NIF)].map(([nif]) => `forma de NIF ${nif}`),
     ...[...texto.matchAll(FORMA_DE_IBAN)].map(([iban]) => `forma de IBAN ${iban}`),

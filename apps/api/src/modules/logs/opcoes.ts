@@ -80,9 +80,11 @@ function eObjetoSimples(valor: unknown): valor is Record<string, unknown> {
  */
 function semErrosDentro(valor: unknown, nivel = 0): unknown {
   if (valor instanceof Error) return serializarErro(valor);
-  if (nivel >= NIVEIS) return valor;
-  if (Array.isArray(valor)) return valor.map((item) => semErrosDentro(item, nivel + 1));
-  if (!eObjetoSimples(valor)) return valor;
+  const lista = Array.isArray(valor);
+  if (!lista && !eObjetoSimples(valor)) return valor;
+  // Os campos de um objeto mais fundo ficavam fora do alcance do redact: apaga-se o objeto todo.
+  if (nivel >= NIVEIS) return APAGADO;
+  if (lista) return valor.map((item) => semErrosDentro(item, nivel + 1));
   return Object.fromEntries(
     Object.entries(valor).map(([campo, item]) => [campo, semErrosDentro(item, nivel + 1)]),
   );
@@ -103,7 +105,11 @@ function semMensagemDoErro(this: Logger, argumentos: Parameters<LogFn>, metodo: 
   }
   const { err, ...outros } = objeto;
   const limpo = { ...(semErrosDentro(outros) as object), ...(err === undefined ? {} : { err }) };
-  const mensagem = resto.length > 0 || err === undefined ? resto : [serializarErro(err).tipo];
+  // Sem mensagem (ou com `undefined`), o pino usava a do erro.
+  const mensagem =
+    resto[0] === undefined && err !== undefined
+      ? [serializarErro(err).tipo, ...resto.slice(1)]
+      : resto;
   metodo.apply(this, [limpo, ...mensagem] as Parameters<LogFn>);
 }
 

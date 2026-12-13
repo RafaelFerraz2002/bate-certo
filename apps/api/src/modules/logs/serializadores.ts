@@ -37,14 +37,34 @@ export function serializarErro(valor: unknown, causas = 0): ErroNosLogs {
   return { ...resultado, causa: serializarErro(valor.cause, causas + 1) };
 }
 
-/** Um pedido nos logs: o id, o método e o caminho, sem a query (pode ter uma pesquisa) nem os cabeçalhos. */
+/**
+ * ⚠️ Um pedaço do caminho que se guarda: o nome de uma rota (minúsculas, algarismos e hífenes, como
+ * as nossas, `mt940`) ou um identificador (um número até 8 algarismos; um NIF tem 9), e nunca com 5
+ * ou mais algarismos seguidos dentro de um nome (um IBAN em minúsculas). O resto pode ser um dado (um
+ * NIF, um IBAN, um nome), mesmo num pedido a uma rota que não existe, e fica `…`.
+ */
+const PEDACO_SEGURO = /^(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*|\d{1,8})$/;
+const ALGARISMOS_SEGUIDOS = /\d{5}/;
+
+/**
+ * Um pedido nos logs: o id, o método e o caminho, sem a query (pode ter uma pesquisa), sem os
+ * cabeçalhos e sem os pedaços do caminho que podem ser dados.
+ */
 export function serializarPedido(pedido: IncomingMessage & { originalUrl?: string }): {
   id: unknown;
   method: string | undefined;
   url: string;
 } {
-  const url = pedido.originalUrl ?? pedido.url ?? '';
-  return { id: pedido.id, method: pedido.method, url: url.split('?', 1)[0] ?? '' };
+  const caminho = (pedido.originalUrl ?? pedido.url ?? '').split('?', 1)[0] ?? '';
+  const seguro = caminho
+    .split('/')
+    .map((pedaco) =>
+      pedaco === '' || (PEDACO_SEGURO.test(pedaco) && !ALGARISMOS_SEGUIDOS.test(pedaco))
+        ? pedaco
+        : '…',
+    )
+    .join('/');
+  return { id: pedido.id, method: pedido.method, url: seguro };
 }
 
 /** Uma resposta nos logs: só o código do estado (os cabeçalhos podem ter o cookie da sessão). */

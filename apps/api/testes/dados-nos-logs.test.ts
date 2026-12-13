@@ -59,6 +59,13 @@ describe('dadosNosLogs', () => {
     expect(dadosNosLogs(linha({ msg: texto }), { textos: [texto] })).toEqual([`texto «${texto}»`]);
   });
 
+  it('encontra um IBAN partido por mudanças de linha numa mensagem', () => {
+    const partido = iban.replace(/(.{4})/g, '$1\n').trim();
+    expect(dadosNosLogs(linha({ msg: `conta ${partido}` }), { ibans: [iban] })).toContain(
+      `IBAN ${iban}`,
+    );
+  });
+
   it('não conta textos vazios ou só com espaços', () => {
     expect(dadosNosLogs(linha({ msg: 'ok' }), { textos: ['', '   '], nifs: [''] })).toEqual([]);
   });

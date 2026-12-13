@@ -92,6 +92,27 @@ describe('opcoesDoPinoHttp: erros sem mensagem nossa e erros noutros campos', ()
     });
   });
 
+  it('{ err } ou um erro com a mensagem undefined também fica com o tipo como mensagem', () => {
+    const { logger, linhas } = loggerDeTeste();
+    logger.error(new RangeError(SEGREDO), undefined);
+    logger.error({ err: new TypeError(SEGREDO) }, undefined);
+    expect(JSON.stringify(linhas)).not.toContain('4321');
+    expect(linhas.map(({ msg }) => msg)).toEqual(['RangeError', 'TypeError']);
+  });
+
+  it('depois do 5.º nível, os objetos e as listas apagam-se (o redact não chega lá)', () => {
+    const { logger, linhas } = loggerDeTeste();
+    logger.info({
+      objeto: { importacao: { extrato: { conta: { titular: { nif: SEGREDO } } } } },
+      a: { b: { c: { d: { lista: [SEGREDO], id: 7 } } } },
+    });
+    expect(JSON.stringify(linhas[0])).not.toContain('4321');
+    expect(linhas[0]).toMatchObject({
+      objeto: { importacao: { extrato: { conta: { titular: '[apagado]' } } } },
+      a: { b: { c: { d: { lista: '[apagado]', id: 7 } } } },
+    });
+  });
+
   it('não mexe no que não é um erro nem nos objetos que não são simples', () => {
     const { logger, linhas } = loggerDeTeste();
     logger.info({ empresa: { id: 12 }, ids: [1, 2], quando: new Date(0) }, 'ok');

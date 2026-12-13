@@ -39,12 +39,19 @@ export function destinoDe(
   avisar: Avisar = avisarNaConsola,
 ): Destino {
   let parado = false;
+  let fechou: () => void = () => undefined;
+  // Acaba com o `close` ou com um erro: se o próprio fecho falhar, o pino não emite o `close`, e a
+  // app ficava à espera dele ao parar.
+  const fechado = new Promise<void>((resolver) => {
+    fechou = resolver;
+  });
+  aberto.once('close', () => fechou());
   aberto.on('error', (erro: NodeJS.ErrnoException) => {
+    fechou();
     if (parado) return;
     parado = true;
     avisar(`Os logs técnicos deixaram de se escrever (${erro.code ?? erro.name}).`);
   });
-  const fechado = new Promise<void>((fechou) => aberto.once('close', () => fechou()));
   let pedidoDeFecho: Promise<void> | undefined;
   return {
     write(linha: string): void {
