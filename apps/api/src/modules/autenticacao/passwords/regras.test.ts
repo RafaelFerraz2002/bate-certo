@@ -41,6 +41,12 @@ describe('validarPasswordNova', () => {
     expect(validarPasswordNova('ção-ção-ção-ção')).toEqual({ valida: true });
   });
 
+  it('conta os caracteres na forma NFKC: um acento decomposto não conta a mais', () => {
+    const quatorze = 'ção-ção-ção-çã'; // 14 caracteres
+    expect([...quatorze.normalize('NFD')].length).toBeGreaterThanOrEqual(15);
+    expect(validarPasswordNova(quatorze.normalize('NFD'))).toMatchObject({ motivo: 'curta' });
+  });
+
   it('não corta os espaços: contam como caracteres', () => {
     expect(validarPasswordNova(`  ${'a'.repeat(13)}`)).toEqual({ valida: true });
   });
@@ -54,7 +60,12 @@ describe('validarPasswordNova', () => {
   });
 
   it('recusa as da lista também com maiúsculas diferentes', () => {
-    for (const variante of ['PASSWORD123456789', 'Password123456789', 'pAsSwOrD123456789']) {
+    for (const variante of [
+      'PASSWORD123456789',
+      'Password123456789',
+      'pAsSwOrD123456789',
+      'ｐａｓｓｗｏｒｄ１２３４５６７８９', // a mesma, em caracteres de largura total (NFKC)
+    ]) {
       expect(validarPasswordNova(variante)).toMatchObject({ valida: false, motivo: 'conhecida' });
     }
   });
@@ -65,12 +76,12 @@ describe('validarPasswordNova', () => {
 });
 
 describe('PASSWORDS_CONHECIDAS', () => {
-  it('tem só entradas com 15 ou mais caracteres, em minúsculas e sem repetidas', () => {
+  it('tem só entradas com 15 ou mais caracteres, em minúsculas, na forma NFKC e sem repetidas', () => {
     expect(PASSWORDS_CONHECIDAS.length).toBeGreaterThan(300);
     expect(new Set(PASSWORDS_CONHECIDAS).size).toBe(PASSWORDS_CONHECIDAS.length);
     for (const entrada of PASSWORDS_CONHECIDAS) {
       expect([...entrada].length, entrada).toBeGreaterThanOrEqual(COMPRIMENTO_MINIMO);
-      expect(entrada, entrada).toBe(entrada.toLowerCase());
+      expect(entrada, entrada).toBe(entrada.normalize('NFKC').toLowerCase());
     }
   });
 

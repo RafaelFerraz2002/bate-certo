@@ -5,10 +5,18 @@
 //
 // Guarda-se a cadeia PHC (`$argon2id$v=19$m=19456,t=2,p=1$<sal>$<hash>`): leva os parâmetros com
 // que foi calculada, para se poderem subir mais tarde e continuar a confirmar as passwords antigas.
+// A password entra na forma NFKC (`normalizarPassword`).
 
 import { argon2, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
+import { normalizarPassword } from './normalizar.ts';
+
+// O `engines` do package.json ainda aceita o Node 24.2: sem o argon2, para-se o arranque com uma
+// mensagem clara, em vez de um erro do `promisify`.
+if (typeof argon2 !== 'function') {
+  throw new Error('As passwords precisam do crypto.argon2, que só existe a partir do Node 24.7.');
+}
 const argon2Async = promisify(argon2);
 
 /** Os mínimos da OWASP (ADR-004, secção 1): 19 MiB de memória, 2 passagens, 1 fio. */
@@ -21,6 +29,21 @@ const PARAMETROS_ARGON2 = Object.freeze({
 
 const BYTES_DO_SAL = 16;
 const BYTES_DO_HASH = 32;
+
+type Limites = { minimo: number; maximo: number };
+
+/**
+ * Os limites de um hash guardado. Os mínimos são os do Argon2 (RFC 9106, secção 3.1). Os máximos
+ * são de defesa ⚠️: um valor adulterado na base de dados (por exemplo, 2^32 passagens) prenderia a
+ * API; ficam muito acima dos parâmetros de hoje, para se poderem subir.
+ */
+const LIMITES_DO_HASH_GUARDADO = Object.freeze({
+  memoriaMaxima: 1024 * 1024, // 1 GiB; o mínimo é de 8 blocos por fio
+  passagens: { minimo: 1, maximo: 10 },
+  fios: { minimo: 1, maximo: 16 },
+  bytesDoSal: { minimo: 8, maximo: 64 },
+  bytesDoHash: { minimo: 16, maximo: 64 },
+} satisfies Record<string, Limites | number>);
 
 // `v=19` é o Argon2 1.3 (0x13), o do RFC 9106. Os números são decimais sem zeros à esquerda.
 const PHC =
@@ -44,33 +67,37 @@ function hashInvalido(): never {
   throw new Error(MENSAGEM_HASH_INVALIDO);
 }
 
-/** Lê um bloco em base64 do PHC, na forma canónica e com pelo menos `minimo` bytes. */
-function deB64(texto: string, minimo: number): Buffer {
-  const bytes = Buffer.from(texto, 'base64');
-  return paraB64(bytes) === texto && bytes.length >= minimo ? bytes : hashInvalido();
+function dentro(valor: number, { minimo, maximo }: Limites): boolean {
+  return valor >= minimo && valor <= maximo;
 }
 
-/** Inteiro dentro dos limites do Argon2 (RFC 9106, secção 3.1). */
-function inteiroEntre(texto: string, minimo: number, maximo: number): number {
+/** Lê um bloco em base64 do PHC, na forma canónica e com o tamanho dentro dos limites. */
+function deB64(texto: string, limites: Limites): Buffer {
+  const bytes = Buffer.from(texto, 'base64');
+  return paraB64(bytes) === texto && dentro(bytes.length, limites) ? bytes : hashInvalido();
+}
+
+function inteiroEntre(texto: string, limites: Limites): number {
   const valor = Number.parseInt(texto, 10);
-  return valor >= minimo && valor <= maximo ? valor : hashInvalido();
+  return dentro(valor, limites) ? valor : hashInvalido();
 }
 
 function lerPhc(valor: string): Argon2id {
   const [, m = '', t = '', p = '', sal = '', hash = ''] = PHC.exec(valor) ?? hashInvalido();
-  const fios = inteiroEntre(p, 1, 2 ** 24 - 1);
+  const limites = LIMITES_DO_HASH_GUARDADO;
+  const fios = inteiroEntre(p, limites.fios);
   return {
-    memoria: inteiroEntre(m, 8 * fios, 2 ** 32 - 1),
-    passagens: inteiroEntre(t, 1, 2 ** 32 - 1),
+    memoria: inteiroEntre(m, { minimo: 8 * fios, maximo: limites.memoriaMaxima }),
+    passagens: inteiroEntre(t, limites.passagens),
     fios,
-    sal: deB64(sal, 8),
-    hash: deB64(hash, 4),
+    sal: deB64(sal, limites.bytesDoSal),
+    hash: deB64(hash, limites.bytesDoHash),
   };
 }
 
 function derivar(password: string, parametros: Omit<Argon2id, 'hash'>, bytes: number) {
   return argon2Async('argon2id', {
-    message: password,
+    message: normalizarPassword(password),
     nonce: parametros.sal,
     memory: parametros.memoria,
     passes: parametros.passagens,

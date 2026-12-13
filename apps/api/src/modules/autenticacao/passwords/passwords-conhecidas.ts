@@ -7,8 +7,9 @@
 //
 // Como o mínimo é de 15 caracteres, só ficam as entradas com 15 ou mais caracteres (pontos de
 // código Unicode), em minúsculas (`toLowerCase`), sem repetidas e pela ordem do ficheiro de
-// origem. Tiram-se as que pareçam um NIF ou um IBAN com o dígito de controlo válido
-// (`pnpm verificar:dados-reais`). Os textos estranhos (`$hex[…]`, caracteres trocados) ficam como
+// origem; todas ficam iguais na forma NFKC, a das passwords (um teste confere-o). Tiram-se as que
+// pareçam um NIF ou um IBAN com o dígito de controlo válido (`pnpm verificar:dados-reais`; não
+// havia nenhuma). Os textos estranhos (`$hex[…]`, caracteres trocados) ficam como
 // estão na origem. A escolha desta lista é provisória ⚠️.
 //
 // MIT License

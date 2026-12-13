@@ -67,15 +67,16 @@ describe('calcularHash', () => {
     expect(await confirmarPassword(PASSWORD, outro)).toBe(true);
   });
 
-  it('aceita texto com acentos e emojis (a password vai em UTF-8)', async () => {
+  it('aceita texto com acentos e emojis, na forma NFKC: o mesmo texto noutra forma Unicode confirma', async () => {
     const password = 'coração-de-ouro-ção-🔑-2026';
-    const comAcentos = await calcularHash(password);
+    const comAcentos = await calcularHash(password.normalize('NFD'));
     expect(
       await Promise.all([
-        confirmarPassword(password, comAcentos),
+        confirmarPassword(password.normalize('NFC'), comAcentos),
         confirmarPassword(password.normalize('NFD'), comAcentos),
+        confirmarPassword('coracao-de-ouro-cao-🔑-2026', comAcentos),
       ]),
-    ).toEqual([true, false]);
+    ).toEqual([true, true, false]);
   });
 });
 
@@ -97,9 +98,14 @@ describe('confirmarPassword', () => {
 
   it('confirma um hash com outros parâmetros, para se poderem subir mais tarde', async () => {
     const antigo = hashAntigo(PASSWORD, 8192, 1, 1);
+    const noLimite = hashAntigo(PASSWORD, 128, 10, 16); // 10 passagens e 16 fios: os máximos
     expect(
-      await Promise.all([confirmarPassword(PASSWORD, antigo), confirmarPassword(OUTRA, antigo)]),
-    ).toEqual([true, false]);
+      await Promise.all([
+        confirmarPassword(PASSWORD, antigo),
+        confirmarPassword(OUTRA, antigo),
+        confirmarPassword(PASSWORD, noLimite),
+      ]),
+    ).toEqual([true, false, true]);
   });
 
   it('dá erro com um valor guardado que não é uma cadeia PHC Argon2id', async () => {
@@ -115,10 +121,18 @@ describe('confirmarPassword', () => {
       certo.replace('m=64', 'm=1e4'),
       certo.replace('m=64', 'm=064'),
       certo.replace('m=64', 'm=7'), // menos de 8 blocos por fio
-      certo.replace('m=64', 'm=4294967296'), // acima de 2^32 − 1
+      // Limites de defesa: um valor adulterado não pode prender a API (memória, tempo ou fios).
+      certo.replace('m=64', 'm=1048577'), // acima de 1 GiB
       certo.replace('t=1', 't=0'),
+      certo.replace('t=1', 't=11'),
+      certo.replace('t=1', 't=4294967295'),
       certo.replace('p=1', 'p=0'),
-      certo.replace('p=1', 'p=16777216'), // acima de 2^24 − 1
+      certo.replace('p=1', 'p=17'),
+      certo.replace(/\$[^$]+$/, `$${'A'.repeat(88)}`), // hash de 66 bytes
+      certo.replace(
+        /\$[^$]+(\$[^$]+)$/,
+        (_, hashFinal: string) => `$${'A'.repeat(88)}${hashFinal}`,
+      ), // sal de 66 bytes
       certo.replace(',t=1,p=1', ',p=1,t=1'),
       certo.replace(/\$[^$]+(\$[^$]+)$/, (_, hashFinal: string) => `$AAAAAAAAAA${hashFinal}`), // sal de 7 bytes
       `${certo}$extra`,
