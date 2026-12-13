@@ -8,14 +8,15 @@ import { cents, formatar, percentagem, type Cents } from '@bate-certo/dinheiro';
 
 import { afinidade, diasEntre, formatarData, termosDoDescritivo } from '../comum/index.ts';
 import type { LinhaDaConta } from './conta-12.ts';
+import { conferirEmpresaEConta, type DaEmpresaEConta } from './emparelhar-um-para-um.ts';
 import type { Movimento } from './extrato-lido.ts';
 import type { Pendentes } from './pendentes.ts';
 
 /** O que as sugestões usam de um movimento do banco. */
-export type MovimentoParaSugerir = Pick<Movimento, 'data' | 'valor'>;
+export type MovimentoParaSugerir = Pick<Movimento, 'data' | 'valor'> & DaEmpresaEConta;
 
 /** O que as sugestões usam de uma linha da conta 12. */
-export type LinhaParaSugerir = Pick<LinhaDaConta, 'data' | 'valor' | 'descricao'>;
+export type LinhaParaSugerir = Pick<LinhaDaConta, 'data' | 'valor' | 'descricao'> & DaEmpresaEConta;
 
 /**
  * R6 ⚠️ Provisórios (os valores da app, app/recengine.js, passo 7 de `reconcile`):
@@ -134,14 +135,30 @@ function sinalOuValor<M extends MovimentoParaSugerir, L extends LinhaParaSugerir
  * primeiro as de sinal e valor, pela ordem dos movimentos, e depois os duplicados, pela ordem das
  * linhas. R2: são sugestões, para uma pessoa ver; não mudam nada.
  *
- * @throws RangeError se um valor não for um inteiro seguro de cêntimos.
+ * **R15:** os pendentes e as linhas de `emparelhados` são todos da `empresa` e da `conta` indicadas
+ * (uma gémea de outra conta dava um falso duplicado); a função confere-o
+ * (`conferirEmpresaEConta`) antes de procurar sugestões e recusa listas misturadas.
+ *
+ * @throws RangeError se a empresa ou a conta vier vazia, um elemento for de outra empresa ou conta
+ * (R15), ou um valor não for um inteiro seguro de cêntimos.
  */
 export function sugerirParaPendentes<M extends MovimentoParaSugerir, L extends LinhaParaSugerir>(
-  pendentes: Pick<Pendentes<M, L>, 'banco' | 'contabilidade'>,
+  pendentes: Pick<Pendentes<M, L>, 'banco' | 'contabilidade'> & DaEmpresaEConta,
   emparelhados: readonly L[],
 ): readonly SugestaoParaPendente<M, L>[] {
-  const movimentos = pendentes.banco.filter((p) => p.nota === undefined).map((p) => p.movimento);
-  const linhas = pendentes.contabilidade.filter((p) => p.nota === undefined).map((p) => p.linha);
+  const { empresa, conta, banco, contabilidade } = pendentes;
+  // R15: todos os pendentes, também os que têm nota, e as linhas já emparelhadas.
+  conferirEmpresaEConta(
+    {
+      empresa,
+      conta,
+      movimentos: banco.map((p) => p.movimento),
+      linhas: contabilidade.map((p) => p.linha),
+    },
+    { 'a linha emparelhada': emparelhados },
+  );
+  const movimentos = banco.filter((p) => p.nota === undefined).map((p) => p.movimento);
+  const linhas = contabilidade.filter((p) => p.nota === undefined).map((p) => p.linha);
   // Os valores podem chegar de fora (JSON, base de dados): só cêntimos inteiros seguros.
   for (const elemento of [...movimentos, ...linhas, ...emparelhados]) cents(elemento.valor);
   const { diasSinalOuValor, diasDuplicado, afinidadeMinima } = LIMITES_DAS_SUGESTOES;

@@ -340,7 +340,7 @@ Um emparelhamento só liga movimentos e linhas da mesma empresa e da mesma conta
 
 - **Porquê:** é a separação dos dados (R3) dentro de cada operação, e o Primavera importa um TXT para uma empresa de cada vez.
 - **Como se prova:** unitário (ligar elementos de empresas diferentes é recusado), logo na lógica de negócio, além da integração do R3.
-  **Onde se confere** (#149): no domínio, as funções do emparelhamento (`emparelharUmParaUm` e `emparelharVariosParaUm`, `packages/dominio/src/bancaria/`) recebem a empresa e a conta bancária com as listas, e cada movimento e cada linha traz as suas; antes de procurar candidatos, recusam (com um erro) as listas com um elemento de outra empresa ou de outra conta. Na API e na base de dados, a separação é a do R3 (ADR-003).
+  **Onde se confere** (#149): no domínio, as funções do emparelhamento (`emparelharUmParaUm` e `emparelharVariosParaUm`) e as sugestões para os pendentes (`sugerirParaPendentes`, #94), em `packages/dominio/src/bancaria/`, recebem a empresa e a conta bancária com as listas, e cada movimento e cada linha traz as suas; antes de procurar candidatos, recusam (com um erro) as listas com um elemento de outra empresa ou de outra conta. Na API e na base de dados, a separação é a do R3 (ADR-003).
 - **Requisitos:** GL-01, GL-03.
 
 ### R16. As propostas de lançamento agrupam-se por dia do extrato ✅

@@ -3,6 +3,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { criarDataCivil, somarDias, type DataCivil } from '../comum/index.ts';
+import type { DaEmpresaEConta } from './emparelhar-um-para-um.ts';
 import type { NotaDoPendente, Pendentes } from './pendentes.ts';
 import {
   digitosTrocados,
@@ -15,21 +16,26 @@ import {
 // Movimentos e linhas inventados aqui, com valores pequenos e descrições fictícias.
 
 const dia = (mes: number, d: number, ano = 2031): DataCivil => criarDataCivil(ano, mes, d);
+/** R15: uma empresa e uma conta fictícias. */
+const ORIGEM: DaEmpresaEConta = { empresa: 'empresa-ficticia-1', conta: 'conta-ficticia-1' };
 const mov = (data: DataCivil, valor: number): MovimentoParaSugerir => ({
   data,
   valor: cents(valor),
+  ...ORIGEM,
 });
 const lin = (data: DataCivil, valor: number, descricao = 'Linha ficticia'): LinhaParaSugerir => ({
   data,
   valor: cents(valor),
   descricao,
+  ...ORIGEM,
 });
 
-/** Os pendentes sem nota: os movimentos e as linhas que ficaram sem par. */
+/** Os pendentes sem nota da empresa e conta de `ORIGEM`: os que ficaram sem par. */
 const pendentes = (
   movimentos: readonly MovimentoParaSugerir[],
   linhas: readonly LinhaParaSugerir[],
-): Pendentes<MovimentoParaSugerir, LinhaParaSugerir> => ({
+): Pendentes<MovimentoParaSugerir, LinhaParaSugerir> & DaEmpresaEConta => ({
+  ...ORIGEM,
   banco: movimentos.map((movimento) => ({ movimento })),
   contabilidade: linhas.map((linha) => ({ linha })),
   anteriores: [],
@@ -181,10 +187,16 @@ describe('sugerirParaPendentes: uma sugestão por elemento (R6 ⚠️, como a ap
     const movimento = mov(dia(2, 10), 3000);
     const linha = lin(dia(2, 10), -3000);
     expect(
-      sugerirParaPendentes({ banco: [{ movimento, nota: NOTA }], contabilidade: [{ linha }] }, []),
+      sugerirParaPendentes(
+        { ...ORIGEM, banco: [{ movimento, nota: NOTA }], contabilidade: [{ linha }] },
+        [],
+      ),
     ).toStrictEqual([]);
     expect(
-      sugerirParaPendentes({ banco: [{ movimento }], contabilidade: [{ linha, nota: NOTA }] }, []),
+      sugerirParaPendentes(
+        { ...ORIGEM, banco: [{ movimento }], contabilidade: [{ linha, nota: NOTA }] },
+        [],
+      ),
     ).toStrictEqual([]);
   });
 });
@@ -253,7 +265,7 @@ describe('sugerirParaPendentes: casos-limite', () => {
 
   it('um valor que não é um inteiro seguro de cêntimos dá erro', () => {
     for (const valor of [Number.NaN, Number.POSITIVE_INFINITY, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
-      const estranho = { data: dia(2, 10), valor: valor as MovimentoParaSugerir['valor'] };
+      const estranho = { ...mov(dia(2, 10), 0), valor: valor as MovimentoParaSugerir['valor'] };
       expect(() => sugerirParaPendentes(pendentes([estranho], []), [])).toThrow(RangeError);
       expect(() =>
         sugerirParaPendentes(pendentes([], [{ ...estranho, descricao: 'x' }]), []),
@@ -286,6 +298,39 @@ describe('sugerirParaPendentes: casos-limite', () => {
       afinidadeMinima: 1,
     });
     expect(Object.isFrozen(LIMITES_DAS_SUGESTOES)).toBe(true);
+  });
+});
+
+describe('sugerirParaPendentes: a mesma empresa e a mesma conta (R15)', () => {
+  const movimento = mov(dia(2, 10), 3000);
+  const linha = lin(dia(2, 10), -3000, 'Seguro frota');
+
+  it('R15: um movimento, uma linha ou uma gémea de outra empresa ou conta são recusados', () => {
+    for (const fora of [{ empresa: 'empresa-ficticia-2' }, { conta: 'conta-ficticia-2' }]) {
+      expect(() =>
+        sugerirParaPendentes(pendentes([{ ...movimento, ...fora }], [linha]), []),
+      ).toThrow(/^R15: o movimento 1 é de outra (empresa|conta)/);
+      expect(() =>
+        sugerirParaPendentes(pendentes([movimento], [{ ...linha, ...fora }]), []),
+      ).toThrow(/^R15: a linha 1 é de outra (empresa|conta)/);
+      // Uma linha já emparelhada de outra conta não pode ser a gémea de um duplicado.
+      expect(() =>
+        sugerirParaPendentes(pendentes([], [linha]), [linha, { ...linha, ...fora }]),
+      ).toThrow(/^R15: a linha emparelhada 2 é de outra (empresa|conta)/);
+    }
+  });
+
+  it('R15: um pendente com nota de outra conta também é recusado', () => {
+    const deFora = { movimento: { ...movimento, conta: 'conta-ficticia-2' }, nota: NOTA };
+    expect(() =>
+      sugerirParaPendentes({ ...ORIGEM, banco: [{ movimento }, deFora], contabilidade: [] }, []),
+    ).toThrow(/^R15: o movimento 2 é de outra conta/);
+  });
+
+  it.each(['', '   '])('R15: recusa uma empresa ou uma conta vazia («%s»)', (vazia) => {
+    expect(() => sugerirParaPendentes({ ...pendentes([], []), empresa: vazia }, [])).toThrow(
+      'R15: a empresa das listas a emparelhar não pode vir vazia.',
+    );
   });
 });
 

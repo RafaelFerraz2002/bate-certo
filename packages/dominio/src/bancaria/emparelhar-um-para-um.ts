@@ -81,17 +81,16 @@ export interface ListasAEmparelhar<M, L> extends SemPar<M, L>, DaEmpresaEConta {
 /**
  * R15: um emparelhamento só liga movimentos e linhas da mesma empresa e da mesma conta. Confere
  * que todos os elementos são da `empresa` e da `conta` das listas, antes de se procurar qualquer
- * par. A mensagem diz o que não bate e a posição do elemento, sem os identificadores.
+ * par. A mensagem diz o que não bate e a posição do elemento, sem os identificadores. `outras`
+ * são mais listas a conferir, pelo nome de cada elemento (por exemplo, «a linha emparelhada»).
  *
  * @throws RangeError se a empresa ou a conta das listas vier vazia, ou um elemento for de outra
  * empresa ou de outra conta.
  */
-export function conferirEmpresaEConta({
-  empresa,
-  conta,
-  movimentos,
-  linhas,
-}: ListasAEmparelhar<DaEmpresaEConta, DaEmpresaEConta>): void {
+export function conferirEmpresaEConta(
+  { empresa, conta, movimentos, linhas }: ListasAEmparelhar<DaEmpresaEConta, DaEmpresaEConta>,
+  outras: Readonly<Record<string, readonly DaEmpresaEConta[]>> = {},
+): void {
   for (const [nome, valor] of [
     ['empresa', empresa],
     ['conta', conta],
@@ -113,6 +112,7 @@ export function conferirEmpresaEConta({
   };
   conferir(movimentos, 'o movimento');
   conferir(linhas, 'a linha');
+  for (const [qual, elementos] of Object.entries(outras)) conferir(elementos, qual);
 }
 
 function completarJanela(opcoes: Partial<JanelaDoPar>): JanelaDoPar {
