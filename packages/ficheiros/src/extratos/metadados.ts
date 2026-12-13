@@ -4,13 +4,18 @@
 // (`DataCivil`), por isso uma data que não existe no calendário fica de fora, e o fim da forma
 // «anterior/atual» conta-se com `diaAnterior`, sem `Date` (e fica de fora se o atual for 01/01/0001);
 // o separador do n.º de conta tem as duas formas à parte (sem retrocesso quadrático); devolve um
-// resultado novo, sem campos vazios, em vez de escrever em `res.meta`.
+// resultado novo, sem campos vazios, em vez de escrever em `res.meta`. Desvios (erros da app,
+// decisão do dono, 2026-12-11, #141): o rótulo curto «DE» do período só conta no início de uma
+// palavra; o n.º do extrato não se tira de uma data AAAA/MM/DD; o rótulo «CONTA» só conta como
+// palavra inteira; um período ao contrário (o início depois do fim) não se aceita e dá um aviso.
 //
 // Os metadados do cabeçalho de um extrato (#77): o IBAN (e se o controlo está certo), o banco, o BIC,
 // o n.º de conta, o período e o n.º do extrato. Sem o IBAN não se sabe a que conta pertence o extrato.
 
 import {
+  compararDatas,
   diaAnterior,
+  formatarData,
   normalizarTexto,
   validarIban,
   type DataCivil,
@@ -107,12 +112,17 @@ export const METADADOS_EXTRATO = Object.freeze({
   /**
    * «CONTA», «CONTA N.º», «CONTA EXTRACTO» ou «CONTA NEGOCIO N.º», um «:» e/ou espaços, e o número
    * (só os algarismos). O separador lê o mesmo que o `\s*[:\s]\s*` da app, mas com as duas formas
-   * à parte, para muitos espaços seguidos sem número não darem um retrocesso quadrático.
+   * à parte, para muitos espaços seguidos sem número não darem um retrocesso quadrático. «CONTA» só
+   * conta como palavra inteira (na app, também dentro de «DESCONTA» ou «CONTAS»; #141).
    */
-  numeroConta: /CONTA(?:\s+(?:N[.ºO°]*|EXTRACTO|NEGOCIO\s+N[.ºO°]*))?(?:\s*:\s*|\s+)(\d[\d.-]{5,})/,
-  /** «PERIODO», «EXTRATO DE» ou «DE», e duas datas completas na mesma linha. */
+  numeroConta:
+    /\bCONTA\b(?:\s+(?:N[.ºO°]*|EXTRACTO|NEGOCIO\s+N[.ºO°]*))?(?:\s*:\s*|\s+)(\d[\d.-]{5,})/,
+  /**
+   * «PERIODO», «EXTRATO DE» ou «DE», e duas datas completas na mesma linha. O «DE» só conta no
+   * início de uma palavra (na app, também no meio, como em «UNIDADE»; #141).
+   */
   periodo: new RegExp(
-    String.raw`(?:PERIODO|EXTRA[C]?TO\s+DE|DE)[^\d\n]{0,40}${DATA}[^\d\n]{1,12}${DATA}`,
+    String.raw`(?:PERIODO|EXTRA[C]?TO\s+DE|\bDE)[^\d\n]{0,40}${DATA}[^\d\n]{1,12}${DATA}`,
   ),
   /**
    * A outra forma do período, só se faltar a primeira e com as duas datas: início = a data do
@@ -120,17 +130,29 @@ export const METADADOS_EXTRATO = Object.freeze({
    */
   dataDoExtratoAnterior: dataDoExtrato('ANTERIOR'),
   dataDoExtratoAtual: dataDoExtrato('ATUAL'),
-  /** O n.º do extrato: «EXTRATO» ou «NR EXT» e `n/AAAA` ou `AAAA/n`; senão, «EXTRATO N.º n». */
+  /**
+   * O n.º do extrato: «EXTRATO» ou «NR EXT» e `n/AAAA` ou `AAAA/n`; senão, «EXTRATO N.º n». O
+   * `n/AAAA` ou `AAAA/n` não conta se continuar numa data (`-`, `/` ou `.` e um algarismo), como
+   * «2026/03» em «2026/03/01» (na app, contava; #141). O `(?=(…))\1` lê o número de uma vez, como a
+   * app (o maior possível), sem voltar atrás para um mais curto que escapasse à data («2026/0»).
+   */
   numeroExtrato: Object.freeze([
-    /(?:EXTRA[C]?TO|NR\.?\s*EXT\.?)[^\n\d]{0,14}(\d{1,4}\s*\/\s*\d{4}|\d{4}\s*\/\s*\d{1,4})/,
+    /(?:EXTRA[C]?TO|NR\.?\s*EXT\.?)[^\n\d]{0,14}(?=(\d{1,4}\s*\/\s*\d{4}|\d{4}\s*\/\s*\d{1,4}))\1(?![-/.]\d)/,
     /EXTRA[C]?TO\s+N[.ºO°]*\s*:?\s*(\d{1,5})\b/,
   ]),
+  /** O aviso de um período ao contrário (o início depois do fim), que não se usa (#141). */
+  avisoPeriodoAoContrario: (inicio: DataCivil, fim: DataCivil): string =>
+    `Período do cabeçalho ao contrário (de ${formatarData(inicio)} a ${formatarData(fim)}): o início é depois do fim, por isso não se usou.`,
 });
 
-/** O que o cabeçalho do extrato diz: os metadados e o período (cada ponta só se se leu). */
+/**
+ * O que o cabeçalho do extrato diz: os metadados, o período (cada ponta só se se leu) e os avisos
+ * da leitura, em português.
+ */
 export interface MetadadosLidos {
   readonly metadados: MetadadosExtrato;
   readonly periodo: PeriodoDoCabecalho;
+  readonly avisos: readonly string[];
 }
 
 interface CandidatoIban {
@@ -188,18 +210,32 @@ function diaAnteriorSeExistir(data: DataCivil): DataCivil | undefined {
   return primeiroDia ? undefined : diaAnterior(data);
 }
 
-const comPontas = (inicio?: DataCivil, fim?: DataCivil): PeriodoDoCabecalho => ({
-  ...(inicio && { inicio }),
-  ...(fim && { fim }),
-});
+interface PeriodoLido {
+  readonly periodo: PeriodoDoCabecalho;
+  readonly avisos: readonly string[];
+}
 
-/** ⚠️ O período: a primeira forma; senão, «data do extrato anterior/atual» (fim = atual − 1 dia). */
-function lerPeriodo(texto: string): PeriodoDoCabecalho {
+/**
+ * O período com as pontas que se leram. Ao contrário (o início depois do fim), não se usa e dá um
+ * aviso (#141); com uma ponta só, não há o que conferir.
+ */
+function comPontas(inicio?: DataCivil, fim?: DataCivil): PeriodoLido {
+  if (inicio && fim && compararDatas(inicio, fim) > 0) {
+    return { periodo: {}, avisos: [METADADOS_EXTRATO.avisoPeriodoAoContrario(inicio, fim)] };
+  }
+  return { periodo: { ...(inicio && { inicio }), ...(fim && { fim }) }, avisos: [] };
+}
+
+/**
+ * ⚠️ O período: a primeira forma; senão, «data do extrato anterior/atual» (fim = atual − 1 dia, por
+ * isso as duas na mesma data dão um período ao contrário).
+ */
+function lerPeriodo(texto: string): PeriodoLido {
   const periodo = METADADOS_EXTRATO.periodo.exec(texto);
   if (periodo) return comPontas(dataCompleta(periodo[1]), dataCompleta(periodo[2]));
   const anterior = METADADOS_EXTRATO.dataDoExtratoAnterior.exec(texto);
   const atual = METADADOS_EXTRATO.dataDoExtratoAtual.exec(texto);
-  if (!anterior || !atual) return {};
+  if (!anterior || !atual) return comPontas();
   const fimMaisUm = dataCompleta(atual[1]);
   return comPontas(dataCompleta(anterior[1]), fimMaisUm && diaAnteriorSeExistir(fimMaisUm));
 }
@@ -217,7 +253,7 @@ function lerNumeroExtrato(texto: string): string | undefined {
  * ⚠️ Lê os metadados do cabeçalho de um extrato a partir do seu texto (as linhas de todas as páginas,
  * separadas por `\n`), pelas regras da app Gabinete: o IBAN português (com os erros do OCR em «PT50»
  * e se o controlo está certo), o banco, o BIC, o n.º de conta, o período e o n.º do extrato. O que não
- * se leu fica de fora.
+ * se leu fica de fora. Um período ao contrário fica de fora, com um aviso.
  */
 export function lerMetadadosExtrato(texto: string): MetadadosLidos {
   const normalizado = normalizarTexto(texto);
@@ -226,6 +262,7 @@ export function lerMetadadosExtrato(texto: string): MetadadosLidos {
   const bic = lerBic(normalizado);
   const conta = METADADOS_EXTRATO.numeroConta.exec(normalizado)?.[1];
   const numeroExtrato = lerNumeroExtrato(normalizado);
+  const { periodo, avisos } = lerPeriodo(normalizado);
   return {
     metadados: {
       ...(iban && { iban: iban.iban, ibanValido: iban.valido }),
@@ -234,6 +271,7 @@ export function lerMetadadosExtrato(texto: string): MetadadosLidos {
       ...(conta !== undefined && { numeroConta: conta.replace(/\D/g, '') }),
       ...(numeroExtrato !== undefined && { numeroExtrato }),
     },
-    periodo: lerPeriodo(normalizado),
+    periodo,
+    avisos,
   };
 }

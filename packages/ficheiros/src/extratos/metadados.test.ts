@@ -304,6 +304,15 @@ describe('lerMetadadosExtrato: o n.º de conta', () => {
     expect(lerMetadadosExtrato('N.º 12345678').metadados.numeroConta).toBeUndefined();
   });
 
+  it('«CONTA» só conta como palavra inteira, e não dentro de outra (erro da app, #141)', () => {
+    expect(lerMetadadosExtrato('DESCONTA 1234567').metadados.numeroConta).toBeUndefined();
+    expect(lerMetadadosExtrato('CONTAS 123456').metadados.numeroConta).toBeUndefined();
+    expect(lerMetadadosExtrato('SUBCONTA: 123456').metadados.numeroConta).toBeUndefined();
+    const depois = 'DESCONTA 1234567\nCONTAS 123456\nCONTA: 7654321';
+    expect(lerMetadadosExtrato(depois).metadados.numeroConta).toBe('7654321');
+    expect(lerMetadadosExtrato('N.º DA CONTA: 7654321').metadados.numeroConta).toBe('7654321');
+  });
+
   it.each([
     ['CONTA:123456', '123456'],
     ['CONTA 123456', '123456'],
@@ -318,8 +327,10 @@ describe('lerMetadadosExtrato: o n.º de conta', () => {
 
   it('lê o mesmo que a expressão da app em todas as combinações de rótulos, separadores e números', () => {
     // A expressão do `meta` da app, com `\s*[:\s]\s*` (lenta com muitos espaços seguidos), serve de
-    // oráculo: a de agora tem de dar a mesma correspondência e o mesmo número.
-    const daApp = /CONTA(?:\s+(?:N[.ºO°]*|EXTRACTO|NEGOCIO\s+N[.ºO°]*))?\s*[:\s]\s*(\d[\d.-]{5,})/;
+    // oráculo: a de agora tem de dar a mesma correspondência e o mesmo número. O oráculo já tem o
+    // «CONTA» como palavra inteira (a correção do erro da app, #141), para comparar só o separador.
+    const daApp =
+      /\bCONTA\b(?:\s+(?:N[.ºO°]*|EXTRACTO|NEGOCIO\s+N[.ºO°]*))?\s*[:\s]\s*(\d[\d.-]{5,})/;
     const pecas = ['CONTA', ' ', ':', ' : ', '\n', 'N.º', 'EXTRACTO', 'NEGOCIO NO', '123456', 'X'];
     const textos = pecas.flatMap((a) =>
       pecas.flatMap((b) => pecas.flatMap((c) => pecas.map((d) => `${a}${b}${c}${d}`))),
@@ -354,6 +365,20 @@ describe('lerMetadadosExtrato: o período', () => {
     ['PERIODO 01-03-2026 - 2026-03-31', dia(2026, 3, 1), dia(2026, 3, 31)],
   ])('«%s»', (texto, inicio, fim) => {
     expect(lerMetadadosExtrato(texto).periodo).toEqual({ inicio, fim });
+  });
+
+  it('o rótulo curto «DE» só conta no início de uma palavra (erro da app, #141)', () => {
+    const texto = 'UNIDADE 01-03-2026 E 31-03-2026\nPERIODO 01-04-2026 A 30-04-2026';
+    expect(lerMetadadosExtrato(texto).periodo).toEqual({
+      inicio: dia(2026, 4, 1),
+      fim: dia(2026, 4, 30),
+    });
+    expect(lerMetadadosExtrato('UNIDADE 01-03-2026 E 31-03-2026').periodo).toEqual({});
+    // No início de uma palavra continua a contar, mesmo que a palavra não seja só «DE».
+    expect(lerMetadadosExtrato('DESDE 01-03-2026 ATE 31-03-2026').periodo).toEqual({
+      inicio: dia(2026, 3, 1),
+      fim: dia(2026, 3, 31),
+    });
   });
 
   it('as duas datas têm de estar na mesma linha', () => {
@@ -398,6 +423,7 @@ describe('lerMetadadosExtrato: o período', () => {
     expect(lerMetadadosExtrato(texto)).toEqual({
       metadados: { numeroConta: '123456' },
       periodo: { inicio: dia(1, 1, 1) },
+      avisos: [],
     });
   });
 
@@ -408,6 +434,58 @@ describe('lerMetadadosExtrato: o período', () => {
 
   it('sem período no texto, fica vazio', () => {
     expect(lerMetadadosExtrato('EXTRATO').periodo).toEqual({});
+  });
+
+  it('um período ao contrário não se aceita e dá um aviso (erro da app, #141)', () => {
+    expect(lerMetadadosExtrato('PERIODO 31/03/2026 A 01/03/2026')).toEqual({
+      metadados: {},
+      periodo: {},
+      avisos: [
+        'Período do cabeçalho ao contrário (de 31/03/2026 a 01/03/2026): o início é depois do fim, por isso não se usou.',
+      ],
+    });
+  });
+
+  it('«anterior» e «atual» na mesma data dão um período ao contrário (erro da app, #141)', () => {
+    const texto = 'DATA DO EXTRATO ANTERIOR 31/03/2026\nDATA DO EXTRATO ATUAL 31/03/2026';
+    expect(lerMetadadosExtrato(texto)).toEqual({
+      metadados: {},
+      periodo: {},
+      avisos: [
+        'Período do cabeçalho ao contrário (de 31/03/2026 a 30/03/2026): o início é depois do fim, por isso não se usou.',
+      ],
+    });
+  });
+
+  it('um período de um só dia aceita-se, sem aviso', () => {
+    const umDia = lerMetadadosExtrato('PERIODO 29/02/2028 A 29/02/2028');
+    expect(umDia.periodo).toEqual({ inicio: dia(2028, 2, 29), fim: dia(2028, 2, 29) });
+    expect(umDia.avisos).toEqual([]);
+    const texto = 'DATA DO EXTRATO ANTERIOR 31/12/2026\nDATA DO EXTRATO ATUAL 01/01/2027';
+    expect(lerMetadadosExtrato(texto)).toEqual({
+      metadados: {},
+      periodo: { inicio: dia(2026, 12, 31), fim: dia(2026, 12, 31) },
+      avisos: [],
+    });
+  });
+
+  it('o período ao contrário confere-se pelo dia, pelo mês e pelo ano', () => {
+    const aoContrario = [
+      '01/04/2026 A 31/03/2026',
+      '02/03/2027 A 01/03/2027',
+      '01/01/2027 A 31/12/2026',
+    ];
+    for (const datas of aoContrario) {
+      expect(lerMetadadosExtrato(`PERIODO ${datas}`).periodo, datas).toEqual({});
+    }
+  });
+
+  it('com uma das pontas de fora não há o que conferir, e fica a outra, sem aviso', () => {
+    expect(lerMetadadosExtrato('PERIODO 31/03/2026 A 31/02/2026')).toEqual({
+      metadados: {},
+      periodo: { inicio: dia(2026, 3, 31) },
+      avisos: [],
+    });
   });
 });
 
@@ -432,6 +510,28 @@ describe('lerMetadadosExtrato: o n.º do extrato', () => {
     const texto = 'EXTRATO DE 01/03/2026 A 31/03/2026';
     expect(lerMetadadosExtrato(texto).metadados.numeroExtrato).toBeUndefined();
   });
+  it.each([
+    'Extrato de 2026/03/01 a 2026/03/31',
+    'EXTRATO DE 2026/3/1 A 2026/3/31',
+    'NR EXT 2026/03-01',
+  ])('um período AAAA/MM/DD não passa por n.º do extrato (erro da app, #141): «%s»', (texto) => {
+    expect(lerMetadadosExtrato(texto).metadados.numeroExtrato).toBeUndefined();
+  });
+
+  it('depois de uma data do período, procura o n.º do extrato mais à frente', () => {
+    const texto = 'Extrato de 2026/03/01 a 2026/03/31\nExtrato 3/2026';
+    expect(lerMetadadosExtrato(texto)).toMatchObject({
+      metadados: { numeroExtrato: '3/2026' },
+      periodo: { inicio: criarDataCivil(2026, 3, 1), fim: criarDataCivil(2026, 3, 31) },
+    });
+  });
+
+  it('o n.º do extrato lê-se como na app quando não continua numa data', () => {
+    expect(lerMetadadosExtrato('NR EXT 2026/04512').metadados.numeroExtrato).toBe('2026/0451');
+    expect(lerMetadadosExtrato('EXTRATO 3/20261').metadados.numeroExtrato).toBe('3/2026');
+    expect(lerMetadadosExtrato('EXTRATO 3/2026-X').metadados.numeroExtrato).toBe('3/2026');
+    expect(lerMetadadosExtrato('EXTRATO 3/2026.').metadados.numeroExtrato).toBe('3/2026');
+  });
 });
 
 describe('lerMetadadosExtrato: um cabeçalho inteiro', () => {
@@ -454,11 +554,12 @@ describe('lerMetadadosExtrato: um cabeçalho inteiro', () => {
         numeroExtrato: '3/2026',
       },
       periodo: { inicio: criarDataCivil(2026, 3, 1), fim: criarDataCivil(2026, 3, 31) },
+      avisos: [],
     });
   });
 
   it('um texto vazio não tem metadados', () => {
-    expect(lerMetadadosExtrato('')).toEqual({ metadados: {}, periodo: {} });
+    expect(lerMetadadosExtrato('')).toEqual({ metadados: {}, periodo: {}, avisos: [] });
   });
 });
 
