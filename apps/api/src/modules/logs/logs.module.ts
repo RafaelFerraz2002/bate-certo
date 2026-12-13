@@ -10,6 +10,7 @@ import {
   Global,
   Inject,
   Injectable,
+  Logger,
   Module,
   type DynamicModule,
   type INestApplication,
@@ -23,9 +24,10 @@ import { FiltroDeErros } from './filtro-de-erros.ts';
 import { LoggerDoNest } from './logger-do-nest.ts';
 import { opcoesDoPinoHttp } from './opcoes.ts';
 
-/** Os logs de uma app: o middleware do pino-http (com o pino em `.logger`) e o ficheiro. */
+/** Os logs de uma app: o middleware do pino-http (com o pino em `.logger`), o do Nest e o ficheiro. */
 interface Logs {
   readonly http: HttpLogger;
+  readonly nest: LoggerDoNest;
   readonly destino: Destino;
 }
 
@@ -33,8 +35,17 @@ const LOGS = Symbol('Logs');
 
 function criarLogs({ nivel, ficheiro }: ConfiguracaoDosLogs): Logs {
   const destino = ficheiro === undefined ? DESTINO_VAZIO : abrirDestino(ficheiro);
-  return { http: pinoHttp(opcoesDoPinoHttp(nivel), destino), destino };
+  const http = pinoHttp(opcoesDoPinoHttp(nivel), destino);
+  return { http, nest: new LoggerDoNest(http.logger), destino };
 }
+
+/**
+ * Os loggers do Nest das apps abertas, da mais antiga para a mais recente. O Nest só tem um por
+ * processo (`Logger.overrideLogger`): fica o da app aberta mais recente e, quando ela fecha, volta o
+ * da anterior. Sem nenhuma aberta, os logs do Nest não se escrevem. Só os testes e o gerador do
+ * OpenAPI abrem mais de uma app; com duas abertas ao mesmo tempo, os logs do Nest vão para a última.
+ */
+const loggersAbertos: LoggerDoNest[] = [];
 
 /** Fecha o ficheiro dos logs quando a app pára, depois de o servidor deixar de aceitar pedidos. */
 @Injectable()
@@ -42,6 +53,11 @@ class FecharLogs implements OnApplicationShutdown {
   constructor(@Inject(LOGS) private readonly logs: Logs) {}
 
   async onApplicationShutdown(): Promise<void> {
+    const posicao = loggersAbertos.indexOf(this.logs.nest);
+    if (posicao !== -1) {
+      loggersAbertos.splice(posicao, 1);
+      if (posicao === loggersAbertos.length) Logger.overrideLogger(loggersAbertos.at(-1) ?? false);
+    }
     await this.logs.destino.fechar();
   }
 }
@@ -70,5 +86,6 @@ export class LogsModule {
 export function ligarLogs(app: INestApplication): void {
   const logs = app.get<Logs>(LOGS);
   app.use(logs.http);
-  app.useLogger(new LoggerDoNest(logs.http.logger));
+  loggersAbertos.push(logs.nest);
+  app.useLogger(logs.nest);
 }

@@ -18,7 +18,16 @@ export const DESTINO_VAZIO: Destino = Object.freeze({
 /** Onde se avisa que os logs deixaram de se escrever: a consola, que o serviço guarda (#54). */
 type Avisar = (texto: string) => void;
 
+/**
+ * Ignora os erros da própria consola. Sem isto, um aviso que a consola não consegue escrever (o
+ * disco cheio também para ela, um pipe fechado) era um evento `error` sem tratamento, e a API caía.
+ */
+const ignorarErroDaConsola = (): void => undefined;
+
 const avisarNaConsola: Avisar = (texto) => {
+  if (!process.stderr.listeners('error').includes(ignorarErroDaConsola)) {
+    process.stderr.on('error', ignorarErroDaConsola);
+  }
   process.stderr.write(`${texto}\n`);
 };
 

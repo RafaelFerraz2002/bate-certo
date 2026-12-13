@@ -76,12 +76,16 @@ function eObjetoSimples(valor: unknown): valor is Record<string, unknown> {
 /**
  * O valor com cada erro lá dentro trocado pelo tipo e o sítio. O pino só serializa o `err`; um erro
  * noutro campo (`{ erro }`) ia inteiro, com os campos próprios: o `detail` do pg, os `params` do
- * drizzle.
+ * drizzle. As instâncias de outras classes apagam-se: o que levam dentro (um erro, o conteúdo de um
+ * ficheiro num Buffer) não passava por aqui. As datas ficam.
  */
 function semErrosDentro(valor: unknown, nivel = 0): unknown {
   if (valor instanceof Error) return serializarErro(valor);
+  if (valor instanceof Date) return valor;
   const lista = Array.isArray(valor);
-  if (!lista && !eObjetoSimples(valor)) return valor;
+  if (!lista && !eObjetoSimples(valor)) {
+    return typeof valor === 'object' && valor !== null ? APAGADO : valor;
+  }
   // Os campos de um objeto mais fundo ficavam fora do alcance do redact: apaga-se o objeto todo.
   if (nivel >= NIVEIS) return APAGADO;
   if (lista) return valor.map((item) => semErrosDentro(item, nivel + 1));
@@ -103,8 +107,14 @@ function semMensagemDoErro(this: Logger, argumentos: Parameters<LogFn>, metodo: 
     metodo.apply(this, argumentos);
     return;
   }
-  const { err, ...outros } = objeto;
-  const limpo = { ...(semErrosDentro(outros) as object), ...(err === undefined ? {} : { err }) };
+  // O `err`, o `req` e o `res` ficam para os serializadores, que só deixam passar a sua lista.
+  const { err, req, res, ...outros } = objeto;
+  const limpo = {
+    ...(semErrosDentro(outros) as object),
+    ...(req === undefined ? {} : { req }),
+    ...(res === undefined ? {} : { res }),
+    ...(err === undefined ? {} : { err }),
+  };
   // Sem mensagem (ou com `undefined`), o pino usava a do erro.
   const mensagem =
     resto[0] === undefined && err !== undefined

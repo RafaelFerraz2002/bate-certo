@@ -122,6 +122,45 @@ describe('opcoesDoPinoHttp: erros sem mensagem nossa e erros noutros campos', ()
       quando: '1970-01-01T00:00:00.000Z',
     });
   });
+
+  it('apaga as instâncias de classes que não conhece, com o que tiverem dentro', () => {
+    class Importacao {
+      constructor(
+        readonly id: number,
+        readonly falha: Error,
+      ) {}
+    }
+    // Um erro com campos seus: dentro de uma instância, não passava pelo tipo e sítio.
+    const falha = Object.assign(new Error(SEGREDO), { consulta: SEGREDO });
+    const { logger, linhas } = loggerDeTeste();
+    logger.error(
+      {
+        importacao: new Importacao(345, falha),
+        conteudo2: Buffer.from(SEGREDO),
+        mapa: new Map([['a', SEGREDO]]),
+        empresa: { id: 12 },
+      },
+      'a importação falhou',
+    );
+    expect(JSON.stringify(linhas[0])).not.toContain('4321');
+    expect(linhas[0]).toMatchObject({
+      importacao: '[apagado]',
+      conteudo2: '[apagado]',
+      mapa: '[apagado]',
+      empresa: { id: 12 },
+    });
+  });
+
+  it('deixa o req e o res para os seus serializadores', () => {
+    const { logger, linhas } = loggerDeTeste();
+    const resposta = Object.assign(Object.create({}) as object, { statusCode: 204 });
+    const pedido = Object.assign(Object.create({}) as object, { id: 3, method: 'GET', url: '/x' });
+    logger.info({ req: pedido, res: resposta }, 'respondido');
+    expect(linhas[0]).toMatchObject({
+      req: { id: 3, method: 'GET', url: '/…' },
+      res: { statusCode: 204 },
+    });
+  });
 });
 
 describe('opcoesDoPinoHttp: nível e formato', () => {

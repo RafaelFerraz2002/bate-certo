@@ -17,8 +17,11 @@ const CAMPOS_TECNICOS = ['level', 'time', 'pid', 'hostname', 'responseTime'] as 
 
 /** Nove algarismos seguidos, sem mais algarismos à volta. */
 const FORMA_DE_NIF = /(?<!\d)\d{9}(?!\d)/g;
-/** Duas letras, dois algarismos, pelo menos três grupos de quatro e o resto, com ou sem espaços. */
-const FORMA_DE_IBAN = /\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,}(?: ?[A-Z0-9]{1,3})?/g;
+/**
+ * Duas letras, dois algarismos, pelo menos três grupos de quatro e o resto, juntos ou separados por
+ * espaços ou mudanças de linha.
+ */
+const FORMA_DE_IBAN = /\b[A-Z]{2}\d{2}(?:\s*[A-Z0-9]{4}){3,}(?:\s*[A-Z0-9]{1,3})?/g;
 /** O que pode separar os milhares de um valor escrito: espaço, ponto ou os espaços do Intl. */
 const MILHARES = '[ .\\u00a0\\u202f]?';
 
@@ -44,13 +47,11 @@ export function linhasDosLogs(logs: string): Record<string, unknown>[] {
 }
 
 /** As linhas dos logs, sem os campos técnicos de cada linha. */
-function semCamposTecnicos(logs: string): string {
-  return linhasDosLogs(logs)
-    .map((entrada) => {
-      for (const campo of CAMPOS_TECNICOS) delete entrada[campo];
-      return JSON.stringify(entrada);
-    })
-    .join('\n');
+function semCamposTecnicos(logs: string): Record<string, unknown>[] {
+  return linhasDosLogs(logs).map((entrada) => {
+    for (const campo of CAMPOS_TECNICOS) delete entrada[campo];
+    return entrada;
+  });
 }
 
 /** Todos os textos de um valor lido do JSON, já sem os escapes (aspas, barras, mudanças de linha). */
@@ -65,8 +66,9 @@ function textosDe(valor: unknown): string[] {
  * lá esteja, venha de onde vier. Uma lista vazia é o que se espera.
  */
 export function dadosNosLogs(logs: string, dados: DadosDosPedidos): string[] {
-  const texto = semCamposTecnicos(logs);
-  const descodificado = linhasDosLogs(logs).flatMap(textosDe).join('\n');
+  const entradas = semCamposTecnicos(logs);
+  const texto = entradas.map((entrada) => JSON.stringify(entrada)).join('\n');
+  const descodificado = entradas.flatMap(textosDe).join('\n');
   const semEspacos = descodificado.replace(/\s/g, '');
   // Um texto vazio estaria em todo o lado: não conta.
   const naoVazios = (valores: readonly string[] = []) => valores.filter((v) => v.trim() !== '');
@@ -85,7 +87,10 @@ export function dadosNosLogs(logs: string, dados: DadosDosPedidos): string[] {
       .filter((t) => descodificado.includes(t))
       .map((t) => `texto «${t}»`),
     ...[...texto.matchAll(FORMA_DE_NIF)].map(([nif]) => `forma de NIF ${nif}`),
-    ...[...texto.matchAll(FORMA_DE_IBAN)].map(([iban]) => `forma de IBAN ${iban}`),
+    // Também nos textos descodificados: no JSON, uma mudança de linha a meio do IBAN vem escapada.
+    ...[...texto.matchAll(FORMA_DE_IBAN), ...descodificado.matchAll(FORMA_DE_IBAN)].map(
+      ([iban]) => `forma de IBAN ${iban.replace(/\s/g, '')}`,
+    ),
   ];
   return [...new Set(encontrados)];
 }

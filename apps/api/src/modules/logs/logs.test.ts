@@ -32,11 +32,18 @@ const movimento = extrato.movimentos.reduce((maior, atual) =>
   Math.abs(atual.valor) > Math.abs(maior.valor) ? atual : maior,
 );
 
+/** O nome da empresa como pedaço de um caminho: minúsculas, sem acentos e com hífenes. */
+const nomeNoCaminho = empresa.nome
+  .normalize('NFD')
+  .replace(/[^A-Za-z0-9]+/g, '-')
+  .replace(/^-|-$/g, '')
+  .toLowerCase();
+
 const DADOS: DadosDosPedidos = {
   nifs: [empresa.nif],
   ibans: [conta.iban],
   valores: [movimento.valor, extrato.saldoFinal],
-  textos: [empresa.nome, movimento.descritivo],
+  textos: [empresa.nome, movimento.descritivo, nomeNoCaminho],
 };
 
 /** Um MT940 cujo saldo final não bate (R4): a mensagem do erro diz os dois saldos. */
@@ -201,9 +208,11 @@ async function pedidosComDados(endereco: string): Promise<void> {
     await fetch(`${endereco}/api/nao-existe?nif=${empresa.nif}`),
     // Um NIF e um IBAN no caminho de uma rota que não existe.
     await fetch(`${endereco}/api/empresas/${empresa.nif}/contas/${conta.iban}`),
+    // Um nome em minúsculas e com hífenes, com a forma do nome de uma rota.
+    await fetch(`${base}/${nomeNoCaminho}`),
   ];
   expect(respostas.map((resposta) => resposta.status)).toEqual([
-    201, 500, 500, 500, 503, 200, 201, 400, 404, 404,
+    201, 500, 500, 500, 503, 200, 201, 400, 404, 404, 404,
   ]);
   expect(await respostas[1]?.json()).toEqual({ statusCode: 500, message: 'Internal server error' });
   expect(await respostas[4]?.json()).toEqual({ statusCode: 503, message: 'Service Unavailable' });
@@ -241,8 +250,9 @@ describe('os logs técnicos', () => {
       [50, 'GET', '/api/teste-dos-logs/depois-de-responder', 200],
       [30, 'POST', '/api/teste-dos-logs/erro-registado', 201],
       [40, 'POST', '/api/teste-dos-logs/importar', 400],
-      [40, 'GET', '/api/nao-existe', 404],
-      [40, 'GET', '/api/empresas/…/contas/…', 404],
+      [40, 'GET', '/api/…', 404],
+      [40, 'GET', '/api/…/…/…/…', 404],
+      [40, 'GET', '/api/teste-dos-logs/…', 404],
     ]);
   });
 
@@ -292,5 +302,38 @@ describe('o nível dos logs', () => {
 
   it('com silent, não se escreve nada', async () => {
     expect(await logsDe('silent', join(pasta, 'silent', 'api.log'), pedidosComDados)).toBe('');
+  });
+});
+
+describe('duas apps no mesmo processo', () => {
+  const configuracao = (ficheiro: string): Configuracao => ({
+    baseDeDados: urlDaBaseDeTeste(inject('pgApp')),
+    porta: 0,
+    endereco: '127.0.0.1',
+    logs: { nivel: 'info', ficheiro },
+  });
+
+  it('o logger do Nest é um só por processo: quando a segunda fecha, volta o da primeira', async () => {
+    const ficheiroA = join(pasta, 'a', 'api.log');
+    const ficheiroB = join(pasta, 'b', 'api.log');
+    // O `init` escreve os logs do Nest que estavam em espera (`bufferLogs`).
+    const a = await (await criarApp(configuracao(ficheiroA))).init();
+    try {
+      const b = await (await criarApp(configuracao(ficheiroB))).init();
+      new Logger('Teste').log('com as duas abertas');
+      await b.close();
+      new Logger('Teste').log('depois de fechar a segunda');
+    } finally {
+      await a.close();
+    }
+    new Logger('Teste').log('com as duas fechadas');
+    const [logsA, logsB] = await Promise.all([
+      readFile(ficheiroA, 'utf8'),
+      readFile(ficheiroB, 'utf8'),
+    ]);
+    expect(logsB).toContain('"msg":"com as duas abertas"');
+    expect(logsA).toContain('"msg":"depois de fechar a segunda"');
+    expect(logsB).not.toContain('depois de fechar a segunda');
+    expect(logsA + logsB).not.toContain('com as duas fechadas');
   });
 });

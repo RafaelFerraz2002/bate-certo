@@ -65,6 +65,8 @@ describe('arrancar', () => {
         BATE_CERTO_PG_APP: 'postgres://localhost/x',
         BATE_CERTO_ENDERECO: '256.0.0.1',
         BATE_CERTO_LOG_NIVEL: 'silent',
+        // O ficheiro abre-se mesmo sem escrever nada: fica na pasta temporária.
+        BATE_CERTO_LOG_FICHEIRO: join(pasta, 'falha-arranque.log'),
       }),
     ).rejects.toThrow();
   });

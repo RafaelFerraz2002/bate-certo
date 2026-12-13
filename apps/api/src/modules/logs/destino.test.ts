@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -106,6 +108,28 @@ describe('abrirDestino: se a escrita falhar', () => {
       discoCheio.mockRestore();
       consola.mockRestore();
     }
+  });
+});
+
+describe('o aviso na consola', () => {
+  it('se a consola também não escreve (o mesmo disco cheio), a API continua', async () => {
+    // Num processo à parte, com a consola de erros num pipe já fechado: escrever lá falha.
+    const codigo = `
+      import { EventEmitter } from 'node:events';
+      const { destinoDe } = await import(${JSON.stringify(new URL('./destino.ts', import.meta.url).href)});
+      const aberto = new EventEmitter();
+      destinoDe(aberto);
+      setTimeout(() => {
+        aberto.emit('error', Object.assign(new Error('sem espaço'), { code: 'ENOSPC' }));
+        setTimeout(() => undefined, 200);
+      }, 300);
+    `;
+    const filho = spawn(process.execPath, ['--input-type=module', '--eval', codigo], {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    filho.stderr.destroy();
+    const [codigoDeSaida] = (await once(filho, 'exit')) as [number | null];
+    expect(codigoDeSaida).toBe(0);
   });
 });
 

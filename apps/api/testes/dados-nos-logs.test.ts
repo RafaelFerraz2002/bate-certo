@@ -66,6 +66,15 @@ describe('dadosNosLogs', () => {
     );
   });
 
+  it('encontra a forma de um IBAN partido por mudanças de linha, mesmo que não seja dos pedidos', () => {
+    const partido = iban.replace(/(.{4})/g, '$1\n').trim();
+    expect(dadosNosLogs(linha({ msg: `conta ${partido}` }), {})).toEqual([`forma de IBAN ${iban}`]);
+  });
+
+  it('não procura NIFs nos campos técnicos que são textos (o hostname)', () => {
+    expect(dadosNosLogs(linha({ hostname: `maquina-${empresa.nif}`, msg: 'ok' }), {})).toEqual([]);
+  });
+
   it('não conta textos vazios ou só com espaços', () => {
     expect(dadosNosLogs(linha({ msg: 'ok' }), { textos: ['', '   '], nifs: [''] })).toEqual([]);
   });

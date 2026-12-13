@@ -74,6 +74,7 @@ describe('serializarErro', () => {
 describe('serializarPedido', () => {
   it('guarda o id, o método e o caminho, sem a query nem os cabeçalhos', () => {
     const pedido = {
+      app: { router: { stack: [{ route: { path: '/api/extratos' } }] } },
       id: 7,
       method: 'POST',
       originalUrl: `/api/extratos?pesquisa=${encodeURIComponent(SEGREDO)}`,
@@ -84,7 +85,13 @@ describe('serializarPedido', () => {
   });
 
   it('sem o originalUrl do Express, usa o url do Node', () => {
-    const pedido = { id: 1, method: 'GET', url: '/api/saude?x=1' } as unknown as IncomingMessage;
+    const app = { router: { stack: [{ route: { path: '/api/saude' } }] } };
+    const pedido = {
+      id: 1,
+      method: 'GET',
+      url: '/api/saude?x=1',
+      app,
+    } as unknown as IncomingMessage;
     expect(serializarPedido(pedido)).toEqual({ id: 1, method: 'GET', url: '/api/saude' });
     const semUrl = { id: 2, method: 'GET' } as unknown as IncomingMessage;
     expect(serializarPedido(semUrl).url).toBe('');
@@ -92,10 +99,18 @@ describe('serializarPedido', () => {
 });
 
 describe('serializarPedido: o caminho', () => {
+  // As rotas registadas no Express da app (o Nest regista-as com o prefixo).
+  const ROTAS = [
+    '/api/saude',
+    '/api/empresas/:empresa/extratos/:extrato',
+    '/api/teste-dos-logs/importar',
+    '/api/ficheiros/mt940/saf-t2',
+  ];
+  const app = { router: { stack: [{}, ...ROTAS.map((path) => ({ route: { path } }))] } };
   const caminho = (url: string) =>
-    serializarPedido({ id: 1, method: 'GET', url } as unknown as IncomingMessage).url;
+    serializarPedido({ id: 1, method: 'GET', url, app } as unknown as IncomingMessage).url;
 
-  it('guarda os nomes das rotas e os identificadores numéricos', () => {
+  it('guarda os nomes das rotas registadas e os identificadores numéricos', () => {
     expect(caminho('/api/empresas/12/extratos/345')).toBe('/api/empresas/12/extratos/345');
     expect(caminho('/api/teste-dos-logs/importar')).toBe('/api/teste-dos-logs/importar');
     expect(caminho('/api/ficheiros/mt940/saf-t2')).toBe('/api/ficheiros/mt940/saf-t2');
@@ -103,15 +118,41 @@ describe('serializarPedido: o caminho', () => {
     expect(caminho('/api/saude/')).toBe('/api/saude/');
   });
 
+  it('guarda os identificadores até 8 algarismos, e não com 9 (um NIF)', () => {
+    expect(caminho('/api/empresas/1234')).toBe('/api/empresas/1234');
+    expect(caminho('/api/empresas/12345')).toBe('/api/empresas/12345');
+    expect(caminho('/api/empresas/12345678')).toBe('/api/empresas/12345678');
+    expect(caminho('/api/empresas/123456780')).toBe('/api/empresas/…');
+  });
+
   it('troca por … o que pode ser um dado: um NIF, um IBAN, um nome, um valor', () => {
     expect(caminho('/api/empresas/123456780')).toBe('/api/empresas/…');
-    expect(caminho('/api/contas/PT50000000000000000000000/movimentos')).toBe(
-      '/api/contas/…/movimentos',
+    expect(caminho('/api/empresas/PT50000000000000000000000/extratos')).toBe(
+      '/api/empresas/…/extratos',
     );
-    expect(caminho('/api/contas/pt50000000000000000000000')).toBe('/api/contas/…');
-    expect(caminho('/api/x/Empresa%20Inventada%20Lda')).toBe('/api/x/…');
-    expect(caminho('/api/valores/1234,56')).toBe('/api/valores/…');
-    expect(caminho('/api/Extratos')).toBe('/api/…');
+    expect(caminho('/api/empresas/pt50000000000000000000000')).toBe('/api/empresas/…');
+    expect(caminho('/api/x/Empresa%20Inventada%20Lda')).toBe('/api/…/…');
+    expect(caminho('/api/empresas/1234,56')).toBe('/api/empresas/…');
+    expect(caminho('/api/Saude')).toBe('/api/…');
+  });
+
+  it('troca por … um nome em minúsculas com hífenes que não é de uma rota registada', () => {
+    expect(caminho('/api/x/empresa-inventada')).toBe('/api/…/…');
+    expect(caminho('/api/empresas/empresa-inventada/extratos')).toBe('/api/empresas/…/extratos');
+  });
+
+  it('não guarda os parâmetros das rotas como nomes', () => {
+    expect(caminho('/api/empresas/:empresa')).toBe('/api/empresas/…');
+  });
+
+  it('sem as rotas do Express, só ficam os identificadores', () => {
+    const semRotas = (pedido: object) =>
+      serializarPedido({ id: 1, method: 'GET', ...pedido } as unknown as IncomingMessage).url;
+    expect(semRotas({ url: '/api/saude/12' })).toBe('/…/…/12');
+    expect(semRotas({ url: '/api/saude', app: {} })).toBe('/…/…');
+    expect(
+      semRotas({ url: '/api/saude', app: { router: { stack: [{ route: { path: 5 } }] } } }),
+    ).toBe('/…/…');
   });
 });
 

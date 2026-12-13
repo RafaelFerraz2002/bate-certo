@@ -37,31 +37,54 @@ export function serializarErro(valor: unknown, causas = 0): ErroNosLogs {
   return { ...resultado, causa: serializarErro(valor.cause, causas + 1) };
 }
 
+/** Um identificador no caminho: um número até 8 algarismos (um NIF tem 9). */
+const IDENTIFICADOR = /^\d{1,8}$/;
+/** Um pedaço de uma rota que é um parâmetro (`:empresa`) ou um padrão (`*resto`, `{/:x}`). */
+const PARAMETRO_DE_ROTA = /[:*?(){}]/;
+
+/** O pedido do Express, com a app e as rotas que o Nest lá registou. */
+interface PedidoDoExpress extends IncomingMessage {
+  readonly originalUrl?: string;
+  readonly app?: {
+    readonly router?: { readonly stack?: readonly { route?: { path?: unknown } }[] };
+  };
+}
+
 /**
- * ⚠️ Um pedaço do caminho que se guarda: o nome de uma rota (minúsculas, algarismos e hífenes, como
- * as nossas, `mt940`) ou um identificador (um número até 8 algarismos; um NIF tem 9), e nunca com 5
- * ou mais algarismos seguidos dentro de um nome (um IBAN em minúsculas). O resto pode ser um dado (um
- * NIF, um IBAN, um nome), mesmo num pedido a uma rota que não existe, e fica `…`.
+ * Os nomes das rotas registadas no Express (`api`, `empresas`, `mt940`): os pedaços dos caminhos
+ * que não são parâmetros. Sem o Express, não há nenhum, e o caminho fica todo `…`.
  */
-const PEDACO_SEGURO = /^(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*|\d{1,8})$/;
-const ALGARISMOS_SEGUIDOS = /\d{5}/;
+function nomesDasRotas(pedido: PedidoDoExpress): Set<string> {
+  const caminhos = (pedido.app?.router?.stack ?? []).flatMap(({ route }) =>
+    typeof route?.path === 'string' ? [route.path] : [],
+  );
+  return new Set(
+    caminhos
+      .flatMap((caminho) => caminho.split('/'))
+      .filter((pedaco) => !PARAMETRO_DE_ROTA.test(pedaco)),
+  );
+}
 
 /**
  * Um pedido nos logs: o id, o método e o caminho, sem a query (pode ter uma pesquisa), sem os
  * cabeçalhos e sem os pedaços do caminho que podem ser dados.
+ *
+ * ⚠️ Do caminho só ficam os nomes das rotas registadas e os identificadores (até 8 algarismos). O
+ * resto pode ser um dado (um NIF, um IBAN, um nome, mesmo em minúsculas e com hífenes), também num
+ * pedido a uma rota que não existe, e fica `…`. O pino-http regista o pedido antes de o Express
+ * escolher a rota, por isso compara-se com os nomes de todas as rotas.
  */
-export function serializarPedido(pedido: IncomingMessage & { originalUrl?: string }): {
+export function serializarPedido(pedido: PedidoDoExpress): {
   id: unknown;
   method: string | undefined;
   url: string;
 } {
   const caminho = (pedido.originalUrl ?? pedido.url ?? '').split('?', 1)[0] ?? '';
+  const nomes = nomesDasRotas(pedido);
   const seguro = caminho
     .split('/')
     .map((pedaco) =>
-      pedaco === '' || (PEDACO_SEGURO.test(pedaco) && !ALGARISMOS_SEGUIDOS.test(pedaco))
-        ? pedaco
-        : '…',
+      pedaco === '' || nomes.has(pedaco) || IDENTIFICADOR.test(pedaco) ? pedaco : '…',
     )
     .join('/');
   return { id: pedido.id, method: pedido.method, url: seguro };
