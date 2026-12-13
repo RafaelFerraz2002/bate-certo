@@ -145,6 +145,12 @@ describe('serializarPedido: o caminho', () => {
     expect(caminho('/api/empresas/:empresa')).toBe('/api/empresas/…');
   });
 
+  it('um nome de rota só conta no seu sítio: num parâmetro, fica …', () => {
+    expect(caminho('/api/empresas/saude/extratos/12')).toBe('/api/empresas/…/extratos/12');
+    expect(caminho('/api/saude')).toBe('/api/saude');
+    expect(caminho('/api/importar/mt940')).toBe('/api/…/…');
+  });
+
   it('sem as rotas do Express, só ficam os identificadores', () => {
     const semRotas = (pedido: object) =>
       serializarPedido({ id: 1, method: 'GET', ...pedido } as unknown as IncomingMessage).url;
