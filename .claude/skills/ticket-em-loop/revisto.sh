@@ -16,8 +16,10 @@
 # commits tem a marca `<!-- revisto-cli: SHA -->` num comentário do dono, publicada depois de a CLI
 # rever a correção sem achados por tratar. Depois da marca, só podem entrar merges do main sem
 # conflitos. O PR tem assim sempre pelo menos um review completo no GitHub.
-#   REVISTO_ENSAIO_MARCAS_CLI (opcional, para testar): SHAs separados por espaços, em vez das marcas
-#   dos comentários do PR.
+# Com a CLI sem quota, a correção pode ser revista pela /code-review do Claude, com a marca
+# `<!-- revisto-claude: SHA -->` e as mesmas regras (decisão do dono, #142).
+#   REVISTO_ENSAIO_COMENTARIOS (opcional, para testar): um ficheiro JSON com os comentários do PR,
+#   na forma da API (`[{"user":{"login":…},"body":…}]`), em vez dos do GitHub.
 set -uo pipefail
 LIMITE_CLI=100
 R=RafaelFerraz2002/bate-certo
@@ -112,21 +114,24 @@ if [ -z "$ULTIMO" ]; then
   exit 1
 fi
 
-# Uma correção pequena revista pela CLI, depois do review do GitHub sobre $ULTIMO? (#131)
-if [ -n "${REVISTO_ENSAIO_MARCAS_CLI+x}" ]; then
-  MARCAS_CLI=$REVISTO_ENSAIO_MARCAS_CLI
+# Uma correção pequena revista pela CLI (#131) ou pelo Claude (#142), depois do review do GitHub sobre
+# $ULTIMO? As marcas só contam nos comentários do dono: «cli SHA» ou «claude SHA», uma por linha.
+FILTRO_MARCAS='.[]|select(.user.login=="RafaelFerraz2002")|.body
+  |capture("<!-- revisto-(?<t>cli|claude): (?<s>[0-9a-f]{40}) -->")?|"\(.t) \(.s)"'
+if [ -n "${REVISTO_ENSAIO_COMENTARIOS:-}" ]; then
+  MARCAS=$(jq -r "$FILTRO_MARCAS" "$REVISTO_ENSAIO_COMENTARIOS" | sort -u) || exit 2
 else
-  MARCAS_CLI=$(gh api "repos/$R/issues/$NN/comments" --paginate \
-    --jq '.[]|select(.user.login=="RafaelFerraz2002")|.body|capture("<!-- revisto-cli: (?<s>[0-9a-f]{40}) -->")?|.s' |
-    sort -u) || exit 2
+  MARCAS=$(gh api "repos/$R/issues/$NN/comments" --paginate --jq "$FILTRO_MARCAS" | sort -u) || exit 2
 fi
-for X in $MARCAS_CLI; do
+while read -r TIPO X; do
+  [ -n "$X" ] || continue
+  if [ "$TIPO" = "cli" ]; then QUEM="da CLI"; POR="pela CLI"; else QUEM="do Claude"; POR="pelo Claude"; fi
   git rev-parse --verify -q "$X^{commit}" >/dev/null || continue
   [ "$X" = "$ULTIMO" ] && continue
   # Depois da marca só entraram merges do main sem conflitos, e o review do GitHub vem antes dela.
   no_caminho "$X" "$HEAD_PR" || continue
   if ! so_entrou_o_main "$X"; then
-    echo "#$NN: a marca da CLI em ${X:0:7} não conta: depois dela há commits que não são merges do main sem conflitos."
+    echo "#$NN: a marca $QUEM em ${X:0:7} não conta: depois dela há commits que não são merges do main sem conflitos."
     continue
   fi
   no_caminho "$ULTIMO" "$X" || continue
@@ -134,17 +139,17 @@ for X in $MARCAS_CLI; do
   case $? in
     0) ;;
     1)
-      echo "#$NN: a marca da CLI em ${X:0:7} não conta: entre ${ULTIMO:0:7} e ela há um merge que não é do main sem conflitos."
+      echo "#$NN: a marca $QUEM em ${X:0:7} não conta: entre ${ULTIMO:0:7} e ela há um merge que não é do main sem conflitos."
       continue
       ;;
     *) exit 2 ;;
   esac
   if [ "$LINHAS" -le "$LIMITE_CLI" ]; then
-    echo "#$NN revisto: review do GitHub sobre ${ULTIMO:0:7} e a correção seguinte ($LINHAS linhas) revista pela CLI em ${X:0:7}."
+    echo "#$NN revisto: review do GitHub sobre ${ULTIMO:0:7} e a correção seguinte ($LINHAS linhas) revista $POR em ${X:0:7}."
     exit 0
   fi
-  echo "#$NN: a correção revista pela CLI em ${X:0:7} tem $LINHAS linhas (máximo $LIMITE_CLI): precisa de review no GitHub."
-done
+  echo "#$NN: a correção revista $POR em ${X:0:7} tem $LINHAS linhas (máximo $LIMITE_CLI): precisa de review no GitHub."
+done <<<"$MARCAS"
 echo "#$NN sem review: depois do último commit revisto (${ULTIMO:0:7}) há commits que não são só o main a entrar:"
 git log --first-parent --format='  %h %s' "$ULTIMO..$HEAD_PR" | head -20
 exit 1
