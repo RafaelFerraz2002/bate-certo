@@ -219,6 +219,13 @@ describe('sugerirParaPendentes: duplicados (R6 ⚠️)', () => {
     expect(
       sugerirParaPendentes(pendentes([], [lin(dia(2, 10), 7500, 'Seguro frota')]), [gemea]),
     ).toStrictEqual([]);
+    // Descrições vazias ou só com espaços não têm termos: a afinidade é 0.
+    for (const vazia of ['', '   ']) {
+      const sem = lin(dia(2, 10), -7500, vazia);
+      expect(
+        sugerirParaPendentes(pendentes([], [sem]), [{ ...gemea, descricao: vazia }]),
+      ).toStrictEqual([]);
+    }
   });
 
   it('R6: a gémea é a primeira pela ordem de `emparelhados`, e nunca a própria linha', () => {

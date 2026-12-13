@@ -82,28 +82,32 @@ export function digitosTrocados(a: Cents, b: Cents): boolean {
 
 const valorAbsoluto = (valor: Cents): Cents => cents(Math.abs(valor));
 
-/** A sugestão de sinal ou de valor para um movimento e uma linha, se houver. */
+/** A diferença até onde um valor do banco e um da contabilidade são «próximos». */
+function tolerancia(banco: Cents): Cents {
+  const { diferencaMinima, percentagemDoBanco } = LIMITES_DAS_SUGESTOES;
+  return cents(Math.max(diferencaMinima, percentagem(banco, percentagemDoBanco)));
+}
+
+/**
+ * A sugestão de sinal ou de valor para um movimento e uma linha, se houver. `maximo` é a
+ * `tolerancia` do movimento, calculada uma vez por movimento.
+ */
 function sinalOuValor<M extends MovimentoParaSugerir, L extends LinhaParaSugerir>(
   movimento: M,
   linha: L,
+  maximo: Cents,
 ): SugestaoDeSinal<M, L> | SugestaoDeValor<M, L> | undefined {
   const banco = valorAbsoluto(movimento.valor);
-  const contab = valorAbsoluto(linha.valor);
   if (linha.valor === 0 - movimento.valor) {
     const texto = `Mesmo valor (${formatar(banco)}) mas em sentido contrário — o lançamento pode estar a débito/crédito trocado.`;
     return Object.freeze({ tipo: 'sinal', movimento, linha, texto });
   }
+  if (Math.sign(linha.valor) !== Math.sign(movimento.valor)) return undefined;
+  const contab = valorAbsoluto(linha.valor);
   const diferenca = valorAbsoluto(cents(contab - banco));
+  if (diferenca === 0) return undefined;
   const trocados = digitosTrocados(contab, banco);
-  const { diferencaMinima, percentagemDoBanco } = LIMITES_DAS_SUGESTOES;
-  const tolerancia = Math.max(diferencaMinima, percentagem(banco, percentagemDoBanco));
-  if (
-    Math.sign(linha.valor) !== Math.sign(movimento.valor) ||
-    diferenca === 0 ||
-    (!trocados && diferenca > tolerancia)
-  ) {
-    return undefined;
-  }
+  if (!trocados && diferenca > maximo) return undefined;
   const texto = `Valores próximos: banco ${formatar(banco)} × contabilidade ${formatar(contab)} (diferença ${formatar(diferenca)})${trocados ? ' — parecem dígitos trocados' : ''}.`;
   return Object.freeze({
     tipo: 'valor',
@@ -145,10 +149,11 @@ export function sugerirParaPendentes<M extends MovimentoParaSugerir, L extends L
   const sugestoes: SugestaoParaPendente<M, L>[] = [];
   const usadas = new Set<L>();
   for (const movimento of movimentos) {
+    const maximo = tolerancia(valorAbsoluto(movimento.valor));
     for (const linha of linhas) {
       if (usadas.has(linha)) continue;
       if (Math.abs(diasEntre(movimento.data, linha.data)) > diasSinalOuValor) continue;
-      const sugestao = sinalOuValor(movimento, linha);
+      const sugestao = sinalOuValor(movimento, linha, maximo);
       if (sugestao === undefined) continue;
       sugestoes.push(sugestao);
       usadas.add(linha);
