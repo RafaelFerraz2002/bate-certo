@@ -11,11 +11,23 @@ import { afinidade, diasEntre, termosDoDescritivo } from '../comum/index.ts';
 import type { LinhaDaConta } from './conta-12.ts';
 import type { Movimento } from './extrato-lido.ts';
 
+/** R15: de que empresa e de que conta bancária é um movimento ou uma linha da conta 12. */
+export interface DaEmpresaEConta {
+  /** O identificador da empresa. */
+  readonly empresa: string;
+  /**
+   * O identificador da conta bancária (a que liga o IBAN à sua subconta da 12): o movimento vem do
+   * seu extrato; a linha, da sua subconta da 12.
+   */
+  readonly conta: string;
+}
+
 /** O que o emparelhamento usa de um movimento do banco. */
-export type MovimentoAEmparelhar = Pick<Movimento, 'data' | 'valor' | 'descritivo'>;
+export type MovimentoAEmparelhar = Pick<Movimento, 'data' | 'valor' | 'descritivo'> &
+  DaEmpresaEConta;
 
 /** O que o emparelhamento usa de uma linha da conta 12. */
-export type LinhaAEmparelhar = Pick<LinhaDaConta, 'data' | 'valor' | 'descricao'>;
+export type LinhaAEmparelhar = Pick<LinhaDaConta, 'data' | 'valor' | 'descricao'> & DaEmpresaEConta;
 
 /**
  * R6 ✅ (decidido a 2026-11-16, com os valores da app): a distância máxima, em dias, entre um
@@ -63,6 +75,46 @@ export interface SemPar<M, L> {
   readonly linhas: readonly L[];
 }
 
+/** R15: os movimentos e as linhas a emparelhar, todos da `empresa` e da `conta` indicadas. */
+export interface ListasAEmparelhar<M, L> extends SemPar<M, L>, DaEmpresaEConta {}
+
+/**
+ * R15: um emparelhamento só liga movimentos e linhas da mesma empresa e da mesma conta. Confere
+ * que todos os elementos são da `empresa` e da `conta` das listas, antes de se procurar qualquer
+ * par. A mensagem diz o que não bate e a posição do elemento, sem os identificadores.
+ *
+ * @throws RangeError se a empresa ou a conta das listas vier vazia, ou um elemento for de outra
+ * empresa ou de outra conta.
+ */
+export function conferirEmpresaEConta({
+  empresa,
+  conta,
+  movimentos,
+  linhas,
+}: ListasAEmparelhar<DaEmpresaEConta, DaEmpresaEConta>): void {
+  for (const [nome, valor] of [
+    ['empresa', empresa],
+    ['conta', conta],
+  ] as const) {
+    if (typeof valor !== 'string' || valor.trim() === '') {
+      throw new RangeError(`R15: a ${nome} das listas a emparelhar não pode vir vazia.`);
+    }
+  }
+  const conferir = (elementos: readonly DaEmpresaEConta[], qual: string): void => {
+    elementos.forEach((elemento, i) => {
+      const outra =
+        elemento.empresa !== empresa ? 'empresa' : elemento.conta !== conta ? 'conta' : undefined;
+      if (outra !== undefined) {
+        throw new RangeError(
+          `R15: ${qual} ${i + 1} é de outra ${outra}; um emparelhamento só liga elementos da mesma empresa e da mesma conta.`,
+        );
+      }
+    });
+  };
+  conferir(movimentos, 'o movimento');
+  conferir(linhas, 'a linha');
+}
+
 function completarJanela(opcoes: Partial<JanelaDoPar>): JanelaDoPar {
   const janela = {
     janela: opcoes.janela ?? JANELA_DO_PAR.janela,
@@ -105,20 +157,19 @@ function contar(posicoes: readonly number[]): Map<number, number> {
  * exato e aceite pelo sistema (R2); os outros ficam sugeridos, ordenados pelo custo, depois pela
  * ordem dos movimentos e depois pela das linhas.
  *
- * **Contrato (R15):** `movimentos` e `linhas` são de **uma só empresa e uma só conta**, e quem as
- * monta garante-o (por exemplo, `linhasDaConta` filtra pelo número exato da conta). Os elementos
- * não trazem a empresa nem a conta, por isso esta função não o confere: a verificação aqui fica
- * para um ticket próprio.
+ * **R15:** `movimentos` e `linhas` são todos da `empresa` e da `conta` indicadas; a função
+ * confere-o (`conferirEmpresaEConta`) antes de procurar candidatos e recusa listas misturadas.
  *
- * @throws RangeError se a janela não for um inteiro de dias ≥ 0, ou um valor não for um inteiro
- * seguro de cêntimos.
+ * @throws RangeError se a empresa ou a conta vier vazia, um elemento for de outra empresa ou conta
+ * (R15), a janela não for um inteiro de dias ≥ 0, ou um valor não for um inteiro seguro de cêntimos.
  */
 export function emparelharUmParaUm<M extends MovimentoAEmparelhar, L extends LinhaAEmparelhar>(
-  movimentos: readonly M[],
-  linhas: readonly L[],
+  listas: ListasAEmparelhar<M, L>,
   opcoes: Partial<JanelaDoPar> = {},
 ): EmparelhamentoUmParaUm<M, L> {
   const { janela, janelaAntes } = completarJanela(opcoes);
+  conferirEmpresaEConta(listas);
+  const { movimentos, linhas } = listas;
   const maisAntes = -Math.max(janela, janelaAntes);
   const linhasPorValor = new Map<number, number[]>();
   linhas.forEach((linha, l) => {

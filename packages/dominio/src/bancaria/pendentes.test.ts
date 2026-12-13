@@ -478,8 +478,13 @@ describe('R10: uma contabilidade gerada que espelha o banco', () => {
     fc.assert(
       fc.property(fc.integer(), fc.integer({ min: 1, max: 2 }), (semente, quantidade) => {
         const gerador = criarGerador(semente);
-        const conta = gerador.gabinetes()[0]?.empresas[0]?.contas[0];
-        if (conta === undefined) throw new Error('O gerador não deu nenhuma conta.');
+        const empresa = gerador.gabinetes()[0]?.empresas[0];
+        const conta = empresa?.contas[0];
+        if (empresa === undefined || conta === undefined) {
+          throw new Error('O gerador não deu nenhuma conta.');
+        }
+        // R15: os movimentos e as linhas levam a empresa e a conta, para o emparelhamento.
+        const origem = { empresa: empresa.id, conta: conta.id };
         const extratos = gerador.extratosSeguidos(conta, { quantidade });
         const lancamentos = extratos.flatMap((extrato, e) =>
           gerador
@@ -500,7 +505,7 @@ describe('R10: uma contabilidade gerada que espelha o banco', () => {
             })),
           })),
         );
-        const movimentos = sequencia.movimentos.map((junto) => junto.movimento);
+        const movimentos = sequencia.movimentos.map((junto) => ({ ...junto.movimento, ...origem }));
         fc.pre(new Set(movimentos.map((m) => m.valor)).size === movimentos.length);
         const [primeiro] = extratos;
         if (primeiro === undefined) throw new Error('Sem extratos.');
@@ -509,8 +514,8 @@ describe('R10: uma contabilidade gerada que espelha o banco', () => {
           lancamentos,
           conta.contaContabilistica,
           janelaDeProcura(periodo.inicio, periodo.referencia),
-        );
-        const { aceitesPeloSistema } = emparelharUmParaUm(movimentos, linhas);
+        ).map((linha) => ({ ...linha, ...origem }));
+        const { aceitesPeloSistema } = emparelharUmParaUm({ ...origem, movimentos, linhas });
         const pendentes = classificarPendentes(
           {
             movimentos,
