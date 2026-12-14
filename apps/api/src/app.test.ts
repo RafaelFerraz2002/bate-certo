@@ -9,10 +9,12 @@ let app: INestApplication;
 let endereco: string;
 
 beforeAll(async () => {
-  app = await criarApp(
-    { baseDeDados: urlDaBaseDeTeste(inject('pgApp')), porta: 0, endereco: '127.0.0.1' },
-    { logger: false },
-  );
+  app = await criarApp({
+    baseDeDados: urlDaBaseDeTeste(inject('pgApp')),
+    porta: 0,
+    endereco: '127.0.0.1',
+    logs: { nivel: 'silent' },
+  });
   await app.listen(0, '127.0.0.1');
   endereco = await app.getUrl();
 });
