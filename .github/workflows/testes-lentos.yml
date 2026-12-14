@@ -1,0 +1,52 @@
+# Testes lentos (#181): os ficheiros *.lento.test.ts, que o `pnpm test` dos PRs deixa de fora (por
+# exemplo, o OCR de ponta a ponta do #83). Correm todas as noites sobre o main e à mão. Não são um
+# check dos PRs: se falharem, o GitHub manda email ao dono, como em qualquer workflow agendado.
+# Linux e Windows, como o CI, porque a produção vive no Windows Server do gabinete.
+name: Testes lentos
+
+on:
+  schedule:
+    # 03:17 UTC: fora das horas de trabalho e longe da hora certa, quando o GitHub atrasa os agendados.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-lentos
+  cancel-in-progress: true
+
+jobs:
+  lentos:
+    name: Testes lentos (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Um teste lento pode precisar da base de dados, como os do apps/api (#49): o mesmo PostgreSQL
+      # 15 do CI, com passwords ao acaso e mascaradas antes de irem para o GITHUB_ENV.
+      - name: Passwords da base de dados
+        shell: bash
+        run: |
+          for nome in SUPERUTILIZADOR ADMIN APP; do
+            p=$(openssl rand -hex 24)
+            echo "::add-mask::$p"
+            echo "BATE_CERTO_PG_SENHA_$nome=$p" >> "$GITHUB_ENV"
+          done
+      - uses: ikalnytskyi/action-setup-postgres@325155bfd7807b2a21ac9c2c7bb9b9a6eacc44df # v9
+        id: postgres
+        with:
+          postgres-version: '15'
+          password: ${{ env.BATE_CERTO_PG_SENHA_SUPERUTILIZADOR }}
+      - run: pnpm test:lento
+        env:
+          BATE_CERTO_PG_SUPERUTILIZADOR: ${{ steps.postgres.outputs.connection-uri }}
