@@ -13,9 +13,9 @@ import { promisify } from 'node:util';
 
 import { normalizarPassword } from './normalizar.ts';
 
-// O `engines` do package.json ainda aceita o Node 24.2, que não exporta o argon2: lê-se do
-// namespace (um import com nome falharia antes deste código) e para-se o arranque com uma mensagem
-// clara.
+// O `engines` do package.json pede o Node 24.7 ou mais recente (#165), mas o Node não o confere
+// ao arrancar: num Node mais antigo, sem o argon2, lê-se do namespace (um import com nome falharia
+// antes deste código) e para-se o arranque com uma mensagem clara.
 if (!('argon2' in nodeCrypto) || typeof nodeCrypto.argon2 !== 'function') {
   throw new Error('As passwords precisam do crypto.argon2, que só existe a partir do Node 24.7.');
 }
