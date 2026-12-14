@@ -24,6 +24,15 @@ export type NivelDeLog = (typeof NIVEIS_DE_LOG)[number];
  */
 const FICHEIRO_DOS_LOGS = 'logs/api.log';
 
+/**
+ * ⚠️ Por omissão, a web compilada do monorepo (`apps/web/dist`), vista da pasta de onde a API corre
+ * (`apps/api`, com `pnpm --filter @bate-certo/api start`). A instalação no servidor (#54) define a
+ * variável com a pasta do pacote.
+ */
+const PASTA_DA_WEB = '../web/dist';
+
+const naoSoEspacos = (texto: string) => texto.trim() !== '';
+
 const esquemaConfiguracao = z.object({
   BATE_CERTO_PG_APP: z.url({
     protocol: PROTOCOLO_POSTGRES,
@@ -43,8 +52,12 @@ const esquemaConfiguracao = z.object({
     .default('info'),
   BATE_CERTO_LOG_FICHEIRO: z
     .string()
-    .refine((caminho) => caminho.trim() !== '', { error: 'não pode ser só espaços' })
+    .refine(naoSoEspacos, { error: 'não pode ser só espaços' })
     .default(FICHEIRO_DOS_LOGS),
+  BATE_CERTO_WEB_PASTA: z
+    .string()
+    .refine(naoSoEspacos, { error: 'não pode ser só espaços' })
+    .default(PASTA_DA_WEB),
 });
 
 /** Os logs técnicos (#50): o nível e o ficheiro onde se escrevem. */
@@ -65,6 +78,12 @@ export interface Configuracao {
   /** Endereço onde o servidor escuta. Por omissão, só a própria máquina. */
   readonly endereco: string;
   readonly logs: ConfiguracaoDosLogs;
+  /**
+   * A pasta da web compilada (#164), relativa à pasta de onde a API corre se não for absoluta. A API
+   * serve os seus ficheiros e o index.html fora de /api. Sem pasta (os testes, o gerador do OpenAPI),
+   * só há as rotas de /api; a configuração do ambiente tem sempre uma.
+   */
+  readonly web?: string;
 }
 
 /** Erro de arranque: a mensagem lista as variáveis com problemas, sem os valores. */
@@ -97,5 +116,6 @@ export function lerConfiguracao(ambiente: Ambiente = process.env): Configuracao 
     porta: dados.BATE_CERTO_PORTA,
     endereco: dados.BATE_CERTO_ENDERECO,
     logs: { nivel: dados.BATE_CERTO_LOG_NIVEL, ficheiro: dados.BATE_CERTO_LOG_FICHEIRO },
+    web: dados.BATE_CERTO_WEB_PASTA,
   };
 }

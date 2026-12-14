@@ -1,6 +1,9 @@
 node_modules
 dist
 coverage
+# Resultados dos testes ponta a ponta (Playwright, apps/web).
+test-results/
+playwright-report/
 # Logs técnicos da API em desenvolvimento (BATE_CERTO_LOG_FICHEIRO, por omissão logs/api.log,
 # relativo à pasta de onde a API corre). Só estas pastas: apps/api/src/modules/logs/ é código.
 /logs/

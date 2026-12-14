@@ -15,7 +15,8 @@
     "prepare": "lefthook install",
     "verificar:dados-reais": "node scripts/src/dados-reais-cli.ts",
     "test:cobertura": "vitest run --coverage --exclude \"**/*.lento.test.*\"",
-    "test:lento": "vitest run .lento.test."
+    "test:lento": "vitest run .lento.test.",
+    "test:e2e": "pnpm --filter @bate-certo/web e2e"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

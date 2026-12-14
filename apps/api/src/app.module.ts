@@ -6,6 +6,7 @@ import type { Configuracao } from './config/index.ts';
 import { BaseDeDadosModule } from './database/index.ts';
 import { LogsModule } from './modules/logs/index.ts';
 import { SaudeModule } from './modules/saude/index.ts';
+import { WebModule } from './modules/web/index.ts';
 
 @Module({})
 export class AppModule {
@@ -16,6 +17,7 @@ export class AppModule {
         LogsModule.com(configuracao.logs),
         BaseDeDadosModule.com({ connectionString: configuracao.baseDeDados }),
         SaudeModule,
+        WebModule.com(configuracao.web),
       ],
     };
   }

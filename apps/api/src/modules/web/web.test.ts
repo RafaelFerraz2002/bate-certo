@@ -1,0 +1,107 @@
+// A API serve a web compilada (#164; ADR-001, secção 3): os ficheiros da pasta, e o index.html nas
+// rotas da aplicação, mas nunca nas de /api.
+
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { INestApplication } from '@nestjs/common';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
+import { criarApp } from '../../app.ts';
+import { urlDaBaseDeTeste } from '../../../testes/url-da-base.ts';
+
+const INDEX = '<!doctype html><title>Bate Certo</title><div id="raiz"></div>';
+const SCRIPT = 'console.log("web");';
+
+async function appComWeb(web: string | undefined): Promise<{ app: INestApplication; url: string }> {
+  const app = await criarApp({
+    baseDeDados: urlDaBaseDeTeste(inject('pgApp')),
+    porta: 0,
+    endereco: '127.0.0.1',
+    logs: { nivel: 'silent' },
+    ...(web === undefined ? {} : { web }),
+  });
+  await app.listen(0, '127.0.0.1');
+  return { app, url: await app.getUrl() };
+}
+
+describe('com a web compilada', () => {
+  let pasta: string;
+  let app: INestApplication;
+  let url: string;
+
+  beforeAll(async () => {
+    pasta = mkdtempSync(join(tmpdir(), 'bate-certo-web-'));
+    mkdirSync(join(pasta, 'assets'));
+    writeFileSync(join(pasta, 'index.html'), INDEX);
+    writeFileSync(join(pasta, 'assets', 'app-1234.js'), SCRIPT);
+    ({ app, url } = await appComWeb(pasta));
+  });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(pasta, { recursive: true, force: true });
+  });
+
+  it('devolve o index.html na raiz', async () => {
+    const resposta = await fetch(url);
+    expect(resposta.status).toBe(200);
+    expect(resposta.headers.get('content-type')).toContain('text/html');
+    expect(await resposta.text()).toBe(INDEX);
+  });
+
+  it('devolve o index.html nas rotas da aplicação, para o router da web', async () => {
+    for (const caminho of ['/empresas', '/empresas/12/movimentos', '/empresas?mes=2026-02']) {
+      const resposta = await fetch(`${url}${caminho}`);
+      expect(resposta.status).toBe(200);
+      expect(await resposta.text()).toBe(INDEX);
+    }
+  });
+
+  it('serve os ficheiros compilados', async () => {
+    const resposta = await fetch(`${url}/assets/app-1234.js`);
+    expect(resposta.status).toBe(200);
+    expect(resposta.headers.get('content-type')).toContain('javascript');
+    expect(await resposta.text()).toBe(SCRIPT);
+  });
+
+  it('as rotas de /api continuam a ser da API', async () => {
+    const saude = await fetch(`${url}/api/saude`);
+    expect(await saude.json()).toEqual({ estado: 'ok' });
+  });
+
+  it('uma rota de /api que não existe dá 404 da API, e não o index.html', async () => {
+    for (const caminho of ['/api', '/api/', '/api/nao-existe', '/api/empresas/12?mes=2026-02']) {
+      const resposta = await fetch(`${url}${caminho}`);
+      expect(resposta.status, caminho).toBe(404);
+      expect(resposta.headers.get('content-type'), caminho).toContain('application/json');
+    }
+  });
+
+  it('um caminho que só começa por "api" é da aplicação', async () => {
+    const resposta = await fetch(`${url}/apis`);
+    expect(await resposta.text()).toBe(INDEX);
+  });
+});
+
+describe('sem a web compilada', () => {
+  it('sem index.html na pasta, a API arranca e só responde em /api', async () => {
+    const vazia = mkdtempSync(join(tmpdir(), 'bate-certo-web-'));
+    const { app, url } = await appComWeb(vazia);
+    try {
+      expect((await fetch(url)).status).toBe(404);
+      expect((await fetch(`${url}/api/saude`)).status).toBe(200);
+    } finally {
+      await app.close();
+      rmSync(vazia, { recursive: true, force: true });
+    }
+  });
+
+  it('sem pasta configurada, só responde em /api', async () => {
+    const { app, url } = await appComWeb(undefined);
+    try {
+      expect((await fetch(`${url}/empresas`)).status).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+});
