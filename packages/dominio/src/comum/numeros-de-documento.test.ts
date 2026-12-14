@@ -56,6 +56,7 @@ describe('numeroCompletoDoDocumento (R17): o primeiro nº, por inteiro', () => {
     ['Fatura nº FT 0007/025', 'FT0007/25'], // os zeros só saem no início e depois de /
     ['Recibo nº 000', '0'],
     ['Nota nº 2025.12-A', '2025.12-A'],
+    ['Fatura nº 2025-0042', '2025-0042'], // depois de um hífen, os zeros ficam
     ['Renda', ''],
   ])('«%s» → «%s»', (descritivo, esperado) => {
     expect(numeroCompletoDoDocumento(descritivo)).toBe(esperado);
@@ -111,6 +112,7 @@ describe('todosOsNumeros (R17): os números com 2 algarismos ou mais', () => {
     ['A1B22C333', ['22', '333']],
     ['Recibo 0100 e 00', ['100']],
     ['Renda', []],
+    ['Pago no 15', ['15']], // sem «nº» (#112), mas a procura de todos os números vê-o
   ])('«%s» → %j', (descritivo, esperado) => {
     expect(todosOsNumeros(descritivo)).toEqual(esperado);
   });
@@ -120,10 +122,11 @@ describe('numerosCoincidem (R17)', () => {
   it.each([
     ['788', '788', true],
     ['12', '12', true], // iguais, mesmo curtos
-    ['2025788', '788', true], // um acaba no outro, os dois com 3 algarismos ou mais
+    ['2025788', '788', true], // um acaba no outro, os dois com 3 caracteres ou mais
     ['788', '2025788', true],
     ['788', '88', false], // 88 é curto demais
     ['789', '788', false],
+    ['12/3', '2/3', true], // contam os caracteres, com a barra, e não só os algarismos
     ['', '', false],
     ['', '788', false],
   ])('%s e %s → %s', (a, b, esperado) => {

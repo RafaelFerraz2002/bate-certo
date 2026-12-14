@@ -69,7 +69,8 @@ export function todosOsNumeros(descritivo: string): string[] {
 
 /**
  * Dois números de documento coincidem se forem iguais, ou se um acabar no outro e os dois tiverem
- * 3 algarismos ou mais: «2025788» e «788». Um número vazio nunca coincide.
+ * 3 caracteres ou mais (num número completo, todos contam, letras e barras também): «2025788» e «788». Um número vazio
+ * nunca coincide.
  */
 export function numerosCoincidem(a: string, b: string): boolean {
   return (
