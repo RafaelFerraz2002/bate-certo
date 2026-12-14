@@ -15,13 +15,14 @@ import {
 } from './index.ts';
 
 // Classificação das contas do SNC (o plano de contas português), como na app Gabinete 1.10.30
-// (#68). Tudo provisório ⚠️ até o gabinete validar. Os números de conta são inventados.
+// (#68; R18 a R20 no modelo de domínio). Tudo provisório ⚠️ até o gabinete validar. Os números de
+// conta são inventados.
 
 /** Números de conta inventados, só com algarismos. */
 const algarismos = (minLength: number, maxLength: number) =>
   fc.string({ unit: fc.constantFrom(...'0123456789'), minLength, maxLength });
 
-describe('tipoDeConta', () => {
+describe('tipoDeConta (R18)', () => {
   it.each<[string, TipoDeConta]>([
     // Pelos dois primeiros algarismos (as contas da classe 2).
     ['2111', 'cliente'],
@@ -71,7 +72,7 @@ describe('tipoDeConta', () => {
   });
 });
 
-describe('ePicavel', () => {
+describe('ePicavel (R19)', () => {
   it.each(['2111', '2211', '2311', '2511', '2611', '2781', '21', '271234'])(
     '%s confere-se documento a documento',
     (conta) => {
@@ -98,7 +99,7 @@ describe('ePicavel', () => {
   });
 });
 
-describe('ladoNormalDaConta', () => {
+describe('ladoNormalDaConta (R20)', () => {
   it.each<[string, number, number, Lado]>([
     // Fixo nos fornecedores, mesmo no empate (os totais do outro lado estão na tabela de baixo).
     ['2211', 0, 0, 'C'],
@@ -154,7 +155,7 @@ describe('ladoNormalDaConta', () => {
   });
 });
 
-describe('tabelas', () => {
+describe('tabelas (R18 a R20)', () => {
   it('estão congeladas', () => {
     expect(Object.isFrozen(TIPOS_DE_CONTA_POR_PREFIXO)).toBe(true);
     expect(Object.isFrozen(ETIQUETAS_TIPO_DE_CONTA)).toBe(true);

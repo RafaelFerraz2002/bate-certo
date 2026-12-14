@@ -10,9 +10,9 @@ import {
 } from './index.ts';
 
 // Números de documento nos descritivos das contas correntes. Regras provisórias ⚠️, como na app
-// Gabinete 1.10.30 (#66). Todos os descritivos são inventados.
+// Gabinete 1.10.30 (#66; R17 no modelo de domínio). Todos os descritivos são inventados.
 
-describe('numerosDeDocumento: o que vem depois de nº', () => {
+describe('numerosDeDocumento (R17): o que vem depois de nº', () => {
   it.each([
     ['V/Fatura nº 0788', ['788']],
     ['N/Recibo n.º 0063', ['63']],
@@ -30,7 +30,7 @@ describe('numerosDeDocumento: o que vem depois de nº', () => {
   });
 });
 
-describe('numerosReferidos: os números a seguir a FT, FA, Fatura, Doc…', () => {
+describe('numerosReferidos (R17): os números a seguir a FT, FA, Fatura, Doc…', () => {
   it.each([
     ['TRF FT 12/2025', ['12', '2025']],
     ['Transferência FT Nº 592', ['592']],
@@ -49,7 +49,7 @@ describe('numerosReferidos: os números a seguir a FT, FA, Fatura, Doc…', () =
   });
 });
 
-describe('numeroCompletoDoDocumento: o primeiro nº, por inteiro', () => {
+describe('numeroCompletoDoDocumento (R17): o primeiro nº, por inteiro', () => {
   it.each([
     ['V/Fatura nº 5310/19', '5310/19'],
     ['Fatura n.º 0042/2025', '42/2025'],
@@ -66,7 +66,7 @@ describe('numeroCompletoDoDocumento: o primeiro nº, por inteiro', () => {
 // só conta com um «.» ou um algarismo colado. A app dava 2025 em «Renda do ano 2025» (o caso saiu
 // das duas tabelas acima, onde estava com o resultado da app, e passou para aqui), 15 em «Pago no
 // 15» e «TA2025» em «Nota 2025 nº 5310/19». O resto do «nº» fica como na app («n.o», «NO.º»).
-describe('o «nº» só no início de uma palavra (#112)', () => {
+describe('R17: o «nº» só no início de uma palavra (#112)', () => {
   it.each([
     ['Renda do ano 2025', [], ''],
     ['Pago no 15', [], ''],
@@ -105,7 +105,7 @@ describe('o «nº» só no início de uma palavra (#112)', () => {
   });
 });
 
-describe('todosOsNumeros: os números com 2 algarismos ou mais', () => {
+describe('todosOsNumeros (R17): os números com 2 algarismos ou mais', () => {
   it.each([
     ['FT 12/2025 ref 007 e 5', ['12', '2025']], // 007 fica 7, curto demais
     ['A1B22C333', ['22', '333']],
@@ -116,7 +116,7 @@ describe('todosOsNumeros: os números com 2 algarismos ou mais', () => {
   });
 });
 
-describe('numerosCoincidem', () => {
+describe('numerosCoincidem (R17)', () => {
   it.each([
     ['788', '788', true],
     ['12', '12', true], // iguais, mesmo curtos
