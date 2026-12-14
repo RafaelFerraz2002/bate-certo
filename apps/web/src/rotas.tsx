@@ -41,7 +41,7 @@ const arvore = raiz.addChildren([inicio]);
 
 /** Cria o router. Nos testes, `history` é um histórico em memória (`createMemoryHistory`). */
 export function criarRouter(contexto: ContextoDasRotas, history?: RouterHistory) {
-  return createRouter({ routeTree: arvore, context: contexto, ...(history ? { history } : {}) });
+  return createRouter({ routeTree: arvore, context: contexto, history });
 }
 
 declare module '@tanstack/react-router' {

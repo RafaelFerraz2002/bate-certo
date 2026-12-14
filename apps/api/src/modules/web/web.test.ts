@@ -18,7 +18,7 @@ async function appComWeb(web: string | undefined): Promise<{ app: INestApplicati
     porta: 0,
     endereco: '127.0.0.1',
     logs: { nivel: 'silent' },
-    ...(web === undefined ? {} : { web }),
+    web,
   });
   await app.listen(0, '127.0.0.1');
   return { app, url: await app.getUrl() };

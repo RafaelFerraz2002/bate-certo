@@ -11,9 +11,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.ts';
 import type { Configuracao } from './config/index.ts';
 import { ligarLogs } from './modules/logs/index.ts';
-
-/** Todas as rotas ficam debaixo de /api; o resto do servidor fica para a web (ADR-001). */
-export const PREFIXO_DAS_ROTAS = 'api';
+import { PREFIXO_DAS_ROTAS } from './prefixo-das-rotas.ts';
 
 /**
  * Monta a app. Os logs, do Nest e dos pedidos, vão para o ficheiro e com o nível da configuração

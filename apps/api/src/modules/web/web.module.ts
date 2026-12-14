@@ -6,9 +6,10 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Logger, Module, type DynamicModule } from '@nestjs/common';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { PREFIXO_DAS_ROTAS } from '../../prefixo-das-rotas.ts';
 
 /** Os caminhos que nunca recebem o index.html: /api e tudo o que está debaixo. */
-const ROTAS_DA_API = ['/api{/*caminho}'];
+const ROTAS_DA_API = [`/${PREFIXO_DAS_ROTAS}{/*caminho}`];
 
 @Module({})
 export class WebModule {

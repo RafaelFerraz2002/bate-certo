@@ -8,7 +8,8 @@ export function saudeDaApi(cliente: ClienteApi) {
     queryKey: ['saude'],
     queryFn: async () => {
       const { data, response } = await cliente.GET('/api/saude');
-      if (!response.ok || data === undefined) {
+      // O openapi-fetch só traz `data` numa resposta 2xx com corpo.
+      if (data === undefined) {
         throw new Error(`A API respondeu com o estado ${response.status}.`);
       }
       return data;

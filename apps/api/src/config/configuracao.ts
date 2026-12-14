@@ -31,7 +31,10 @@ const FICHEIRO_DOS_LOGS = 'logs/api.log';
  */
 const PASTA_DA_WEB = '../web/dist';
 
-const naoSoEspacos = (texto: string) => texto.trim() !== '';
+/** Um caminho de ficheiro ou pasta: não pode ser só espaços. */
+const caminho = z
+  .string()
+  .refine((texto) => texto.trim() !== '', { error: 'não pode ser só espaços' });
 
 const esquemaConfiguracao = z.object({
   BATE_CERTO_PG_APP: z.url({
@@ -50,14 +53,8 @@ const esquemaConfiguracao = z.object({
       error: `tem de ser ${NIVEIS_DE_LOG.slice(0, -1).join(', ')} ou ${NIVEIS_DE_LOG.at(-1)}`,
     })
     .default('info'),
-  BATE_CERTO_LOG_FICHEIRO: z
-    .string()
-    .refine(naoSoEspacos, { error: 'não pode ser só espaços' })
-    .default(FICHEIRO_DOS_LOGS),
-  BATE_CERTO_WEB_PASTA: z
-    .string()
-    .refine(naoSoEspacos, { error: 'não pode ser só espaços' })
-    .default(PASTA_DA_WEB),
+  BATE_CERTO_LOG_FICHEIRO: caminho.default(FICHEIRO_DOS_LOGS),
+  BATE_CERTO_WEB_PASTA: caminho.default(PASTA_DA_WEB),
 });
 
 /** Os logs técnicos (#50): o nível e o ficheiro onde se escrevem. */

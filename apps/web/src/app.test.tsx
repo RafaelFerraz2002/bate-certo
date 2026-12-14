@@ -7,7 +7,7 @@ import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { montar } from './main';
+import { montar } from './app';
 
 const montadas: Root[] = [];
 
@@ -93,8 +93,6 @@ describe('arranque pelo index.html', () => {
   it('desenha a app no <div id="raiz">', async () => {
     const raiz = document.body.appendChild(document.createElement('div'));
     raiz.id = 'raiz';
-    vi.resetModules();
-
     await act(() => import('./main'));
 
     expect(raiz.querySelector('h1')?.textContent).toBe('Bate Certo');
