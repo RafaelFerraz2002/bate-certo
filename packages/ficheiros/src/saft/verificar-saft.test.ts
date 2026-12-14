@@ -45,6 +45,13 @@ describe('verificarSaft sobre os leitores do SAF-T', () => {
       nifsVerificados: 4,
       nifsInvalidos: 4,
     });
+    // O nome da ficha vai com a conta; a segunda ficha só tem espaços no nome (#139).
+    expect(porCodigo.get('nifs-validos')?.itens).toStrictEqual([
+      '2111001 Cliente Exemplo Um: NIF 500000003 com dígito de controlo inválido',
+      '2111001: NIF 500000004 com dígito de controlo inválido',
+      '2111002 Cliente sem morada: NIF 500000005 com dígito de controlo inválido',
+      '2211001 Fornecedor Exemplo Dois: NIF 500000006 com dígito de controlo inválido',
+    ]);
   });
 
   it('R4: as datas conferem-se com a data escrita, como a app: o apuramento de um exercício de julho a junho está dentro', async () => {

@@ -13,10 +13,17 @@ import {
   procurarSoma,
   type LimitesSoma,
 } from '../comum/index.ts';
-import type { LinhaAEmparelhar, MovimentoAEmparelhar, SemPar } from './emparelhar-um-para-um.ts';
+import {
+  conferirEmpresaEConta,
+  type DaEmpresaEConta,
+  type LinhaAEmparelhar,
+  type ListasAEmparelhar,
+  type MovimentoAEmparelhar,
+} from './emparelhar-um-para-um.ts';
 
 /** O que os grupos usam de um movimento do banco ou de uma linha da conta 12. */
-export type ElementoDoGrupo = Pick<MovimentoAEmparelhar | LinhaAEmparelhar, 'data' | 'valor'>;
+export type ElementoDoGrupo = Pick<MovimentoAEmparelhar | LinhaAEmparelhar, 'data' | 'valor'> &
+  DaEmpresaEConta;
 
 /** Os limites da procura dos grupos: os da soma de subconjuntos e os dias à volta do "um". */
 export interface LimitesVariosParaUm extends LimitesSoma {
@@ -57,15 +64,16 @@ export interface EmparelhamentoVariosParaUm<M, L> {
  * menor e a ±`dias` dias, do mais perto para o mais longe; a procura é a de `procurarSoma`, com os
  * limites dados. Um elemento que entra num grupo já não entra noutro.
  *
- * **Contrato (R15):** os movimentos e as linhas de `semPar` são de **uma só empresa e uma só
- * conta**, e quem as monta garante-o. Os elementos não trazem a empresa nem a conta, por isso esta
- * função não o confere: a verificação aqui fica para um ticket próprio.
+ * **R15:** os movimentos e as linhas de `semPar` (por exemplo, os que `emparelharUmParaUm` deixou
+ * sem par) são todos da `empresa` e da `conta` indicadas; a função confere-o
+ * (`conferirEmpresaEConta`) antes de procurar grupos e recusa listas misturadas.
  *
- * @throws RangeError se `dias` ou um limite não for um inteiro ≥ 0, ou um valor não for um inteiro
- * seguro de cêntimos.
+ * @throws RangeError se a empresa ou a conta vier vazia, um elemento for de outra empresa ou conta
+ * (R15), `dias` ou um limite não for um inteiro ≥ 0, ou um valor não for um inteiro seguro de
+ * cêntimos.
  */
 export function emparelharVariosParaUm<M extends ElementoDoGrupo, L extends ElementoDoGrupo>(
-  semPar: SemPar<M, L>,
+  semPar: ListasAEmparelhar<M, L>,
   opcoes: Partial<LimitesVariosParaUm> = {},
 ): EmparelhamentoVariosParaUm<M, L> {
   const dias = opcoes.dias ?? LIMITES_VARIOS_PARA_UM.dias;
@@ -73,6 +81,7 @@ export function emparelharVariosParaUm<M extends ElementoDoGrupo, L extends Elem
     throw new RangeError(`Os dias do grupo têm de ser um inteiro ≥ 0 (recebido: ${dias}).`);
   }
   const limites = completarLimites(opcoes);
+  conferirEmpresaEConta(semPar);
   // Os valores podem chegar de fora (JSON, base de dados): só cêntimos inteiros seguros.
   for (const elemento of [...semPar.movimentos, ...semPar.linhas]) cents(elemento.valor);
   const usados = new Set<ElementoDoGrupo>();

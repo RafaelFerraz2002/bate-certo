@@ -179,23 +179,28 @@
   "fichas": [
     {
       "conta": "2111001",
-      "nif": "500000003"
+      "nif": "500000003",
+      "nome": "Cliente Exemplo Um"
     },
     {
       "conta": "2111001",
-      "nif": "500000004"
+      "nif": "500000004",
+      "nome": ""
     },
     {
       "conta": "2111002",
-      "nif": "500000005"
+      "nif": "500000005",
+      "nome": "Cliente sem morada"
     },
     {
       "conta": "2211001",
-      "nif": "500000006"
+      "nif": "500000006",
+      "nome": "Fornecedor Exemplo Dois"
     },
     {
       "conta": "2211002",
-      "nif": ""
+      "nif": "",
+      "nome": "Fornecedor sem NIF"
     }
   ],
   "totais": {

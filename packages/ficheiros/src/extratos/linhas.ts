@@ -183,6 +183,10 @@ function limparPalavras(palavras: readonly Palavra[]): Palavra[] {
   return limpas;
 }
 
+/** O texto de todas as páginas, uma linha do texto por linha lida (para os metadados). */
+export const textoDasPaginas = (paginas: readonly PaginaLida[]): string =>
+  paginas.map((p) => p.linhas.map((l) => l.texto).join('\n')).join('\n');
+
 /**
  * Limpa as linhas da página: tira as palavras vazias e o negrito desenhado duas vezes, junta os
  * pedaços colados e recalcula o topo, o fundo e a altura de cada linha. Devolve uma página nova.

@@ -152,7 +152,7 @@ function construir({
   const nifs = nifsValidos();
   const fichas = ids
     .filter((id) => /^2[12]/.test(id))
-    .map((id, i) => ({ conta: id, nif: nifs[i] ?? '' }));
+    .map((id, i) => ({ conta: id, nif: nifs[i] ?? '', nome: `Entidade ${id}` }));
   return {
     cabecalho: { inicio: `${ANO}-01-01`, fim: `${ANO}-12-31` },
     totais: { lancamentos: lancamentos.length, debito: cents(debito), credito: cents(credito) },
@@ -601,7 +601,7 @@ describe('verificarSaft: 9, NIFs válidos', () => {
     await soMuda(comErro, 'nifs-validos', 'falhou');
     const v = await verificacao(comErro, 'nifs-validos');
     expect(v.itens).toStrictEqual([
-      `${errada.conta}: NIF ${errada.nif} com dígito de controlo inválido`,
+      `${errada.conta} ${errada.nome}: NIF ${errada.nif} com dígito de controlo inválido`,
     ]);
     expect(v.detalhe).toBe('1 NIF inválido(s)');
     expect(v.valores).toStrictEqual({
@@ -615,20 +615,37 @@ describe('verificarSaft: 9, NIFs válidos', () => {
     const errado = comDigitoErrado(nifsValidos()[0] ?? '');
     const fichas = [
       ...registos.fichas,
-      { conta: '2111', nif: errado },
-      { conta: '2211', nif: errado },
+      { conta: '2111', nif: errado, nome: 'Cliente Inventado' },
+      { conta: '2211', nif: errado, nome: '' },
     ];
     const v = await verificacao({ ...registos, fichas }, 'nifs-validos');
     expect(v.resultado).toBe('falhou');
     expect(v.detalhe).toBe('1 NIF inválido(s)');
     expect(v.itens).toStrictEqual([
-      `2111: NIF ${errado} com dígito de controlo inválido`,
+      `2111 Cliente Inventado: NIF ${errado} com dígito de controlo inválido`,
       `2211: NIF ${errado} com dígito de controlo inválido`,
     ]);
     expect(v.valores).toStrictEqual({
       nifsVerificados: registos.fichas.length + 1,
       nifsInvalidos: 1,
     });
+  });
+
+  it('o item leva o nome da ficha só quando tem; sem nome, ou só com espaços, leva a conta e o NIF (#139)', async () => {
+    const registos = construir();
+    const errado = comDigitoErrado(nifsValidos()[0] ?? '');
+    const fichas = [
+      ...registos.fichas,
+      { conta: '2111', nif: errado, nome: '  Cliente Inventado  ' },
+      { conta: '2112', nif: errado, nome: '' },
+      { conta: '2113', nif: errado, nome: ' \t ' },
+    ];
+    const v = await verificacao({ ...registos, fichas }, 'nifs-validos');
+    expect(v.itens).toStrictEqual([
+      `2111 Cliente Inventado: NIF ${errado} com dígito de controlo inválido`,
+      `2112: NIF ${errado} com dígito de controlo inválido`,
+      `2113: NIF ${errado} com dígito de controlo inválido`,
+    ]);
   });
 
   it('diz quantos NIFs se verificaram', async () => {
@@ -642,9 +659,9 @@ describe('verificarSaft: 9, NIFs válidos', () => {
     const errado = comDigitoErrado(nifsValidos()[0] ?? '');
     const fichas = [
       ...registos.fichas,
-      { conta: VERIFICACOES_SAFT.contaDesconhecida, nif: errado },
-      { conta: '', nif: errado },
-      { conta: '2119', nif: NIF_CONSUMIDOR_FINAL },
+      { conta: VERIFICACOES_SAFT.contaDesconhecida, nif: errado, nome: '' },
+      { conta: '', nif: errado, nome: '' },
+      { conta: '2119', nif: NIF_CONSUMIDOR_FINAL, nome: '' },
     ];
     const v = await verificacao({ ...registos, fichas }, 'nifs-validos');
     expect(v.resultado).toBe('passou');
@@ -656,9 +673,9 @@ describe('verificarSaft: 9, NIFs válidos', () => {
     const errado = comDigitoErrado(nifsValidos()[0] ?? '');
     const fichas = [
       ...registos.fichas,
-      { conta: '2219', nif: `PT${errado}` },
-      { conta: '2218', nif: 'ESB1234567' },
-      { conta: '2217', nif: '' },
+      { conta: '2219', nif: `PT${errado}`, nome: '' },
+      { conta: '2218', nif: 'ESB1234567', nome: '' },
+      { conta: '2217', nif: '', nome: '' },
     ];
     const v = await verificacao({ ...registos, fichas }, 'nifs-validos');
     expect(v.resultado).toBe('passou');
@@ -689,10 +706,38 @@ describe('verificarSaft: 10, o mesmo NIF em várias contas', () => {
     await soMuda({ ...registos, fichas }, 'nif-em-varias-contas', 'a_confirmar');
     const v = await verificacao({ ...registos, fichas }, 'nif-em-varias-contas');
     expect(v.valores).toStrictEqual({ casos: 1 });
-    expect(v.itens).toStrictEqual([`NIF ${a.nif}: ${a.conta} · ${b.conta}`]);
+    expect(v.itens).toStrictEqual([`NIF ${a.nif}: ${a.conta} ${a.nome} · ${b.conta} ${b.nome}`]);
     expect(v.detalhe).toBe(
       '1 caso(s) — normal se a entidade é cliente e fornecedor; caso contrário, contas duplicadas',
     );
+  });
+
+  it('cada conta leva o nome da sua ficha, se tiver; sem nome, ou só com espaços, só a conta (#139)', async () => {
+    const registos = construir();
+    const [a] = registos.fichas;
+    if (a === undefined) throw new Error('Sem fichas.');
+    const fichas = [
+      ...registos.fichas,
+      { conta: '2291', nif: a.nif, nome: '' },
+      { conta: '2292', nif: a.nif, nome: '   ' },
+    ];
+    const v = await verificacao({ ...registos, fichas }, 'nif-em-varias-contas');
+    expect(v.itens).toStrictEqual([`NIF ${a.nif}: ${a.conta} ${a.nome} · 2291 · 2292`]);
+  });
+
+  it('⚠️ com várias fichas da mesma conta e do mesmo NIF, a conta fica no lugar da primeira e com o nome da última, mesmo sem nome (como a app)', async () => {
+    const registos = construir();
+    const [a, b, ...resto] = registos.fichas;
+    if (a === undefined || b === undefined) throw new Error('Sem fichas.');
+    const fichas = [
+      a,
+      { ...b, nif: a.nif },
+      { ...a, nome: 'Nome Mais Recente' },
+      { ...b, nif: a.nif, nome: '' },
+      ...resto,
+    ];
+    const v = await verificacao({ ...registos, fichas }, 'nif-em-varias-contas');
+    expect(v.itens).toStrictEqual([`NIF ${a.nif}: ${a.conta} Nome Mais Recente · ${b.conta}`]);
   });
 
   it('duas fichas com o mesmo NIF na mesma conta não são um caso', async () => {

@@ -23,9 +23,11 @@ export {
   CUSTO_DO_PAR,
   emparelharUmParaUm,
   JANELA_DO_PAR,
+  type DaEmpresaEConta,
   type EmparelhamentoUmParaUm,
   type JanelaDoPar,
   type LinhaAEmparelhar,
+  type ListasAEmparelhar,
   type MovimentoAEmparelhar,
   type ParUmParaUm,
   type SemPar,
@@ -106,6 +108,17 @@ export {
   type SaldosNaReferencia,
   type SugestaoDeConta,
 } from './sugerir-conta.ts';
+export {
+  digitosTrocados,
+  LIMITES_DAS_SUGESTOES,
+  sugerirParaPendentes,
+  type LinhaParaSugerir,
+  type MovimentoParaSugerir,
+  type SugestaoDeDuplicado,
+  type SugestaoDeSinal,
+  type SugestaoDeValor,
+  type SugestaoParaPendente,
+} from './sugerir-para-pendentes.ts';
 export {
   aplicarCorrecoes,
   desfazerMarcacao,

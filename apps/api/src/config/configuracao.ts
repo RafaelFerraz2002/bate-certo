@@ -6,6 +6,24 @@ import { z } from 'zod';
 
 const PROTOCOLO_POSTGRES = /^postgres(ql)?$/;
 
+/** Os níveis dos logs técnicos: os do pino, do mais grave ao mais falador; `silent` não escreve nada. */
+export const NIVEIS_DE_LOG = [
+  'fatal',
+  'error',
+  'warn',
+  'info',
+  'debug',
+  'trace',
+  'silent',
+] as const;
+export type NivelDeLog = (typeof NIVEIS_DE_LOG)[number];
+
+/**
+ * ⚠️ Por omissão, `logs/` na pasta de onde a API corre. No servidor, o serviço corre na pasta
+ * `BateCerto\`, e a pasta fica ao lado de `dados\` (ADR-002; o serviço configura-se no #54).
+ */
+const FICHEIRO_DOS_LOGS = 'logs/api.log';
+
 const esquemaConfiguracao = z.object({
   BATE_CERTO_PG_APP: z.url({
     protocol: PROTOCOLO_POSTGRES,
@@ -18,7 +36,26 @@ const esquemaConfiguracao = z.object({
     .max(65_535, { error: 'tem de estar entre 1 e 65535' })
     .default(3000),
   BATE_CERTO_ENDERECO: z.string().min(1).default('127.0.0.1'),
+  BATE_CERTO_LOG_NIVEL: z
+    .enum(NIVEIS_DE_LOG, {
+      error: `tem de ser ${NIVEIS_DE_LOG.slice(0, -1).join(', ')} ou ${NIVEIS_DE_LOG.at(-1)}`,
+    })
+    .default('info'),
+  BATE_CERTO_LOG_FICHEIRO: z
+    .string()
+    .refine((caminho) => caminho.trim() !== '', { error: 'não pode ser só espaços' })
+    .default(FICHEIRO_DOS_LOGS),
 });
+
+/** Os logs técnicos (#50): o nível e o ficheiro onde se escrevem. */
+export interface ConfiguracaoDosLogs {
+  readonly nivel: NivelDeLog;
+  /**
+   * Relativo à pasta de onde a API corre, se não for absoluto. Sem ficheiro, os logs não se escrevem
+   * (o gerador do OpenAPI, os testes que não os leem); a configuração do ambiente tem sempre um.
+   */
+  readonly ficheiro?: string;
+}
 
 /** A configuração já validada. */
 export interface Configuracao {
@@ -27,6 +64,7 @@ export interface Configuracao {
   readonly porta: number;
   /** Endereço onde o servidor escuta. Por omissão, só a própria máquina. */
   readonly endereco: string;
+  readonly logs: ConfiguracaoDosLogs;
 }
 
 /** Erro de arranque: a mensagem lista as variáveis com problemas, sem os valores. */
@@ -58,5 +96,6 @@ export function lerConfiguracao(ambiente: Ambiente = process.env): Configuracao 
     baseDeDados: dados.BATE_CERTO_PG_APP,
     porta: dados.BATE_CERTO_PORTA,
     endereco: dados.BATE_CERTO_ENDERECO,
+    logs: { nivel: dados.BATE_CERTO_LOG_NIVEL, ficheiro: dados.BATE_CERTO_LOG_FICHEIRO },
   };
 }

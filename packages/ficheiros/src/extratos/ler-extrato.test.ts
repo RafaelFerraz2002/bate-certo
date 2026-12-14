@@ -1,0 +1,491 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import {
+  criarGerador,
+  data,
+  type AlteracaoRuido,
+  type ExtratoFicticio,
+  type LayoutExtrato,
+  type OpcoesExtrato,
+  type PaginaFicticia,
+  type PalavraFicticia,
+  type TipoRuido,
+} from '@bate-certo/dados-ficticios';
+import { cents, type Cents } from '@bate-certo/dinheiro';
+import {
+  criarDataCivil,
+  paraMovimento,
+  verificarExtrato,
+  type ExtratoLido,
+  type LadoMovimento,
+} from '@bate-certo/dominio';
+import { describe, expect, it } from 'vitest';
+
+import { ErroDatasExtrato, type DatasDaLinha } from './datas.ts';
+import { ErroExtratoSemMovimentos, lerExtratoDePaginas, movimentosLidos } from './ler-extrato.ts';
+import { agruparEmLinhas, type ItemDeTexto, type PaginaLida } from './linhas.ts';
+import type { MovimentoBruto, ValorLido } from './movimentos.ts';
+import type { MovimentoReconciliado } from './reconciliacao.ts';
+
+// Extratos inventados: os layouts saem do gerador (#63), com a semente fixa; as linhas feitas à mão
+// são fictícias. Os montantes estão em cêntimos: 3000 é 30,00 €.
+
+const REFERENCIA = join(import.meta.dirname, 'referencia');
+
+const itemDe = (p: PalavraFicticia): ItemDeTexto => ({
+  texto: p.texto,
+  x: p.caixa.x0,
+  y: p.caixa.y1,
+  altura: p.caixa.y1 - p.caixa.y0,
+  largura: p.caixa.x1 - p.caixa.x0,
+  confianca: p.confianca * 100,
+});
+
+/** As páginas do gerador como o extrator as daria: as palavras agrupadas em linhas. */
+const paginasLidas = (paginas: readonly PaginaFicticia[]): PaginaLida[] =>
+  paginas.map((p) => ({
+    largura: p.largura,
+    numero: p.numero,
+    linhas: agruparEmLinhas(p.palavras.map(itemDe)),
+  }));
+
+/** A semente do `movimentos.test.ts`: cada página tem créditos bastantes para a coluna C existir. */
+const SEMENTE_COM_CREDITOS = 16;
+
+interface CasoDeReferencia {
+  readonly nome: string;
+  readonly layout: LayoutExtrato;
+  readonly extrato: OpcoesExtrato;
+  readonly movimentosPorPagina?: number;
+}
+
+/** Os ficheiros de referência (#81): um por tipo de extrato. */
+const CASOS: readonly CasoDeReferencia[] = [
+  { nome: 'debito-credito', layout: 'debito-credito', extrato: { movimentos: 12 } },
+  { nome: 'coluna-com-sinal', layout: 'coluna-com-sinal', extrato: { movimentos: 14 } },
+  { nome: 'sufixo-dc', layout: 'sufixo-dc', extrato: { movimentos: 16 } },
+  { nome: 'datas-curtas', layout: 'datas-curtas', extrato: { movimentos: 18 } },
+  {
+    nome: 'periodo-a-atravessar-o-ano',
+    layout: 'datas-curtas',
+    extrato: { movimentos: 14, inicio: data(2026, 12, 16), fim: data(2027, 1, 15) },
+  },
+  {
+    nome: 'varias-paginas',
+    layout: 'debito-credito',
+    extrato: { movimentos: 24 },
+    movimentosPorPagina: 8,
+  },
+];
+
+/** O extrato fictício e as suas páginas, cada caso com o seu gerador (não dependem da ordem). */
+function gerar(caso: Omit<CasoDeReferencia, 'nome'>): {
+  extrato: ExtratoFicticio;
+  paginas: readonly PaginaFicticia[];
+} {
+  const gerador = criarGerador(SEMENTE_COM_CREDITOS);
+  const [conta] = gerador.gabinetes()[0]?.empresas[0]?.contas ?? [];
+  if (!conta) throw new Error('O gerador devia dar uma conta.');
+  const extrato = gerador.extrato(conta, caso.extrato);
+  const paginas = gerador.paginas(extrato, {
+    layout: caso.layout,
+    ...(caso.movimentosPorPagina && { movimentosPorPagina: caso.movimentosPorPagina }),
+  });
+  return { extrato, paginas };
+}
+
+/** O extrato como fica num ficheiro JSON (as datas e os montantes em objetos e números simples). */
+const emJson = (extrato: ExtratoLido): unknown => JSON.parse(JSON.stringify(extrato));
+
+const referencia = (nome: string): ExtratoLido =>
+  JSON.parse(readFileSync(join(REFERENCIA, `${nome}.json`), 'utf8')) as ExtratoLido;
+
+const civil = (d: { ano: number; mes: number; dia: number }) => criarDataCivil(d.ano, d.mes, d.dia);
+
+describe('lerExtratoDePaginas: ficheiros de referência fictícios', () => {
+  it.each(CASOS)('$nome: dá o extrato do ficheiro de referência', (caso) => {
+    const extrato = lerExtratoDePaginas(paginasLidas(gerar(caso).paginas));
+    expect(emJson(extrato)).toEqual(referencia(caso.nome));
+  });
+
+  it.each(CASOS)('$nome: os movimentos são os do extrato fictício, todos ok', (caso) => {
+    const { extrato: ficticio, paginas } = gerar(caso);
+    const extrato = lerExtratoDePaginas(paginasLidas(paginas));
+    expect(
+      extrato.movimentos.map((m) => [
+        m.dataLancamento,
+        m.dataValor,
+        paraMovimento(m).valor,
+        m.saldoLido,
+      ]),
+    ).toEqual(
+      ficticio.movimentos.map((m) => [
+        civil(m.dataLancamento),
+        civil(m.dataValor),
+        m.valor,
+        m.saldo,
+      ]),
+    );
+    expect(extrato.movimentos.every((m) => m.estado === 'ok' && m.confianca === 1)).toBe(true);
+    expect(extrato.periodo).toEqual({ inicio: civil(ficticio.inicio), fim: civil(ficticio.fim) });
+    expect(extrato.saldoFinal).toEqual({ valor: ficticio.saldoFinal, origem: 'lido' });
+    expect(extrato.metadados.iban).toBe(ficticio.conta.iban);
+    expect(extrato.qualidade).toBe(1);
+    expect(extrato.textoComPerdas).toBe(false);
+  });
+
+  it.each(CASOS)('R4 sobre a referência $nome: a cadeia de saldos confere', (caso) => {
+    // Saldo inicial + Σ movimentos = saldo final, e cada linha com o saldo do extrato.
+    expect(verificarExtrato(referencia(caso.nome))).toMatchObject({
+      linhasComErro: [],
+      saldoFinalBate: true,
+      estado: 'confere',
+    });
+  });
+});
+
+describe('lerExtratoDePaginas: com ruído de OCR (semente fixa)', () => {
+  /** O ruído nos montantes; as letras trocadas mudavam o descritivo. */
+  const TIPOS: readonly TipoRuido[] = [
+    'algarismo-trocado',
+    'separador-perdido',
+    'menos-como-aspas',
+    'confianca-baixa',
+  ];
+
+  /** Os índices dos movimentos com uma palavra alterada pelo ruído (pela posição na página). */
+  function movimentosTocados(
+    extrato: ExtratoLido,
+    paginas: readonly PaginaFicticia[],
+    alteracoes: readonly AlteracaoRuido[],
+  ): number[] {
+    const tocados = alteracoes.flatMap(({ pagina, palavra }) => {
+      const p = paginas[pagina];
+      const caixa = p?.palavras[palavra]?.caixa;
+      const i = extrato.movimentos.findIndex(
+        ({ posicao }) =>
+          posicao !== undefined &&
+          posicao.pagina === p?.numero &&
+          caixa !== undefined &&
+          caixa.y0 >= posicao.topo &&
+          caixa.y1 <= posicao.fundo,
+      );
+      return i === -1 ? [] : [i];
+    });
+    return [...new Set(tocados)].sort((a, b) => a - b);
+  }
+
+  it.each(CASOS)('$nome: o mesmo extrato, só com as linhas tocadas fora de ok', (caso) => {
+    const { paginas } = gerar(caso);
+    const limpo = lerExtratoDePaginas(paginasLidas(paginas));
+    const comRuido = criarGerador(SEMENTE_COM_CREDITOS).comRuido(paginas, {
+      tipos: TIPOS,
+      probabilidade: 0.08,
+    });
+    const extrato = lerExtratoDePaginas(paginasLidas(comRuido.paginas));
+    const essencial = (e: ExtratoLido) =>
+      e.movimentos.map((m) => [m.dataLancamento, m.dataValor, m.valor, m.lado, m.saldoLido]);
+    expect(essencial(extrato)).toEqual(essencial(limpo));
+    expect(extrato.saldoFinal).toEqual(limpo.saldoFinal);
+    const tocados = movimentosTocados(extrato, comRuido.paginas, comRuido.alteracoes);
+    expect(tocados.length).toBeGreaterThan(0);
+    const foraDeOk = extrato.movimentos.flatMap((m, i) => (m.estado === 'ok' ? [] : [i]));
+    // Uma confiança baixa não muda o número: a linha pode ficar ok, com a confiança mais baixa.
+    expect(tocados).toEqual(expect.arrayContaining(foraDeOk));
+    expect(foraDeOk.every((i) => extrato.movimentos[i]?.estado === 'auto')).toBe(true);
+    expect(foraDeOk.length).toBeGreaterThan(0);
+  });
+});
+
+/** Uma palavra feita à mão, numa linha de 30 de altura. */
+const palavra = (texto: string, x: number, y: number): ItemDeTexto => ({
+  texto,
+  x,
+  y,
+  altura: 30,
+  largura: texto.length * 14,
+});
+
+describe('lerExtratoDePaginas: sem movimentos', () => {
+  const linha = (texto: string, y: number): ItemDeTexto => palavra(texto, 80, y);
+
+  it.each<[string, PaginaLida[]]>([
+    ['sem páginas', []],
+    [
+      'uma página só com texto',
+      [{ largura: 1656, numero: 1, linhas: agruparEmLinhas([linha('Banco Fictício', 130)]) }],
+    ],
+    [
+      'uma tabela sem números (sem coluna de saldo)',
+      [
+        {
+          largura: 1656,
+          numero: 1,
+          linhas: agruparEmLinhas([
+            linha('Data Descritivo Débito Crédito', 130),
+            linha('02-03-2026 Compra de material', 170),
+            linha('05-03-2026 Renda do armazém', 210),
+          ]),
+        },
+      ],
+    ],
+  ])('%s: dá erro em português', (_, paginas) => {
+    expect(() => lerExtratoDePaginas(paginas)).toThrow(
+      new ErroExtratoSemMovimentos(
+        'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
+      ),
+    );
+  });
+
+  it('uma tabela só com a coluna dos montantes (sem coluna de saldo): dá erro em português', () => {
+    // O layout com o montante com sinal, sem a coluna mais à direita (o «Saldo» e os saldos).
+    const { paginas } = gerar({ layout: 'coluna-com-sinal', extrato: { movimentos: 8 } });
+    const semSaldo = paginas.map((p) => {
+      const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
+      return { ...p, palavras: p.palavras.filter((w) => w.caixa.x1 !== direita) };
+    });
+    expect(() => lerExtratoDePaginas(paginasLidas(semSaldo))).toThrow(
+      new ErroExtratoSemMovimentos(
+        'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
+      ),
+    );
+  });
+});
+
+describe('lerExtratoDePaginas: a coluna de saldo', () => {
+  const ERRO = new ErroExtratoSemMovimentos(
+    'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
+  );
+
+  it('com os saldos legíveis e os montantes duvidosos, lê-se pelos saldos, como a app', () => {
+    // Os montantes com «/» em vez da vírgula (confiança 0,6) não fazem margem: só a coluna do saldo
+    // fica, debaixo do título «Saldo», e a reconciliação tira os movimentos dos saldos.
+    const { extrato: ficticio, paginas } = gerar({
+      layout: 'coluna-com-sinal',
+      extrato: { movimentos: 8 },
+    });
+    const duvidosas = paginas.map((p) => {
+      const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
+      return {
+        ...p,
+        palavras: p.palavras.map((w) =>
+          w.caixa.x1 !== direita && /^-?[\d.]+,\d\d$/.test(w.texto)
+            ? { ...w, texto: w.texto.replace(',', '/') }
+            : w,
+        ),
+      };
+    });
+    const extrato = lerExtratoDePaginas(paginasLidas(duvidosas));
+    // Lê pelo menos 7 dos 8 movimentos, pela ordem e com o valor e o saldo do extrato fictício.
+    const lidos = extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido]);
+    const doFicticio = ficticio.movimentos.map((m) => [m.valor, m.saldo]);
+    expect(lidos.length).toBeGreaterThanOrEqual(doFicticio.length - 1);
+    expect(lidos).toEqual(doFicticio.slice(-lidos.length));
+    // O 1.º sem montante lido fica a 0 e larga-se (1A), mas nunca em silêncio: cada movimento que
+    // falta tem o seu aviso. Recuperá-lo é uma pergunta ao dono (2.ª ronda do review, PR #162).
+    const ignoradas = extrato.avisos.filter((a) => a.startsWith('Linha sem montante ignorada'));
+    expect(lidos.length + ignoradas.length).toBe(doFicticio.length);
+  });
+
+  it('com Débito e Crédito, mas sem Saldo, lê-se como a app (decisão do dono, #81)', () => {
+    // O layout com Débito e Crédito, sem a coluna mais à direita (o «Saldo» e os saldos): a coluna
+    // do crédito passa por saldo e não há erro (a validar num ticket à parte).
+    const { paginas } = gerar({ layout: 'debito-credito', extrato: { movimentos: 12 } });
+    const semSaldo = paginas.map((p) => {
+      const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
+      return { ...p, palavras: p.palavras.filter((w) => w.caixa.x1 !== direita) };
+    });
+    expect(lerExtratoDePaginas(paginasLidas(semSaldo)).movimentos.length).toBeGreaterThan(0);
+  });
+
+  it('todas as linhas largadas por não terem montante (o saldo não muda): dá erro', () => {
+    const linhas = agruparEmLinhas([
+      palavra('Data', 80, 130),
+      palavra('Descritivo', 300, 130),
+      palavra('Saldo', 1480, 130),
+      palavra('02-03-2026', 80, 170),
+      palavra('Compra', 300, 170),
+      palavra('100,00', 1500, 170),
+      palavra('05-03-2026', 80, 210),
+      palavra('Renda', 300, 210),
+      palavra('100,00', 1500, 210),
+    ]);
+    expect(() => lerExtratoDePaginas([{ largura: 1656, numero: 1, linhas }])).toThrow(ERRO);
+  });
+});
+
+describe('lerExtratoDePaginas: opções', () => {
+  /** Uma página com datas sem ano, sem período nem datas com ano. */
+  function semAno(): PaginaLida[] {
+    const { paginas } = gerar({ layout: 'datas-curtas', extrato: {} });
+    return paginasLidas(paginas).map((p) => ({
+      ...p,
+      linhas: p.linhas.filter((l) => !/Período/.test(l.texto)),
+    }));
+  }
+
+  it('sem o ano no extrato, usa o `anoPorOmissao`; sem ele, dá o erro das datas', () => {
+    expect(() => lerExtratoDePaginas(semAno())).toThrow(ErroDatasExtrato);
+    const extrato = lerExtratoDePaginas(semAno(), { anoPorOmissao: 2031 });
+    expect(extrato.movimentos.every((m) => m.dataLancamento.ano === 2031)).toBe(true);
+  });
+
+  it('não altera a entrada', () => {
+    const paginas = paginasLidas(gerar(CASOS[0] as CasoDeReferencia).paginas);
+    const copia = structuredClone(paginas);
+    lerExtratoDePaginas(paginas);
+    expect(paginas).toEqual(copia);
+  });
+});
+
+describe('movimentosLidos: de cada linha reconciliada ao movimento lido', () => {
+  const c = (valor: number): Cents => cents(valor);
+  const dia = criarDataCivil(2026, 3, 5);
+  const datas: DatasDaLinha = { dataLancamento: dia, dataValor: dia, dataPreenchida: false };
+  const valorLido = (valor: number, confianca: number): ValorLido => ({
+    valor: c(valor),
+    confianca,
+    qualidade: 1,
+  });
+
+  function reconciliado(
+    lido: { montante: ValorLido | null; lado: LadoMovimento | null; saldo: ValorLido | null },
+    valor: number,
+    estado: MovimentoReconciliado['estado'] = 'ok',
+  ): MovimentoReconciliado {
+    const bruto: MovimentoBruto = {
+      datas: [],
+      descritivo: 'TRF RECEBIDA',
+      ...lido,
+      posicao: { pagina: 1, topo: 100, fundo: 130 },
+      textoBruto: '',
+      semData: false,
+    };
+    return { lido: bruto, valor: c(valor), lado: 'C', saldo: c(10_000), estado };
+  }
+
+  it('passa o valor, o lado e o saldo reconciliados, com as datas, o estado e a posição', () => {
+    const r = reconciliado(
+      { montante: valorLido(3000, 1), lado: 'C', saldo: valorLido(10_000, 1) },
+      3000,
+    );
+    const { movimentos, avisos } = movimentosLidos([r], [datas]);
+    expect(movimentos).toEqual([
+      {
+        dataLancamento: dia,
+        dataValor: dia,
+        valor: 3000,
+        lado: 'C',
+        descritivo: 'TRF RECEBIDA',
+        saldoLido: 10_000,
+        confianca: 1,
+        estado: 'ok',
+        posicao: { pagina: 1, topo: 100, fundo: 130 },
+        dataPreenchida: false,
+      },
+    ]);
+    expect(avisos).toEqual([]);
+  });
+
+  it('2A: a confiança é a mais baixa das duas lidas, a do montante e a do saldo', () => {
+    const r = (montante: number, saldo: number) =>
+      reconciliado(
+        { montante: valorLido(3000, montante), lado: 'C', saldo: valorLido(10_000, saldo) },
+        3000,
+        'auto',
+      );
+    const { movimentos } = movimentosLidos(
+      [r(0.6, 1), r(1, 0.4), r(0.9, 0.9)],
+      [datas, datas, datas],
+    );
+    expect(movimentos.map((m) => m.confianca)).toEqual([0.6, 0.4, 0.9]);
+  });
+
+  it('2A: sem o montante ou sem o saldo lidos, a confiança é 0', () => {
+    const semMontante = reconciliado(
+      { montante: null, lado: null, saldo: valorLido(10_000, 1) },
+      3000,
+      'auto',
+    );
+    const semSaldo = reconciliado(
+      { montante: valorLido(3000, 1), lado: 'C', saldo: null },
+      3000,
+      'auto',
+    );
+    const { movimentos } = movimentosLidos([semMontante, semSaldo], [datas, datas]);
+    expect(movimentos.map((m) => m.confianca)).toEqual([0, 0]);
+  });
+
+  it('1A: com o valor 0, fica com o montante lido e o lado lido, em rever', () => {
+    const r = reconciliado(
+      { montante: valorLido(2500, 1), lado: 'D', saldo: valorLido(10_000, 1) },
+      0,
+      'rever',
+    );
+    const { movimentos, avisos } = movimentosLidos([r], [datas]);
+    expect(movimentos.map((m) => [m.valor, m.lado, m.estado, m.saldoLido])).toEqual([
+      [2500, 'D', 'rever', 10_000],
+    ]);
+    expect(avisos).toEqual([]);
+  });
+
+  it('1A: a linha que fica parte a cadeia de saldos, e a verificação mostra-a como erro', () => {
+    const r = reconciliado(
+      { montante: valorLido(2500, 1), lado: 'D', saldo: valorLido(10_000, 1) },
+      0,
+      'rever',
+    );
+    const { movimentos } = movimentosLidos([r], [datas]);
+    const verificacao = verificarExtrato({
+      metadados: {},
+      saldoInicial: { valor: c(10_000), origem: 'lido' },
+      saldoFinal: { valor: c(10_000), origem: 'lido' },
+      movimentos,
+      avisos: [],
+    });
+    expect(verificacao.linhasComErro.map((l) => l.movimento)).toEqual([0]);
+    expect(verificacao.estado).toBe('nao_confere');
+  });
+
+  it('1A: com o valor 0 e sem lado lido, fica o lado da reconciliação', () => {
+    const r = reconciliado(
+      { montante: valorLido(2500, 1), lado: null, saldo: valorLido(10_000, 1) },
+      0,
+      'rever',
+    );
+    expect(movimentosLidos([r], [datas]).movimentos.map((m) => [m.valor, m.lado])).toEqual([
+      [2500, 'C'],
+    ]);
+  });
+
+  it.each<[string, ValorLido | null]>([
+    ['montante lido 0', valorLido(0, 1)],
+    ['sem montante lido', null],
+  ])('1A: com o valor 0 e %s, a linha larga-se com um aviso', (_, montante) => {
+    const r = reconciliado({ montante, lado: null, saldo: valorLido(10_000, 1) }, 0, 'rever');
+    const ok = reconciliado(
+      { montante: valorLido(3000, 1), lado: 'C', saldo: valorLido(13_000, 1) },
+      3000,
+    );
+    const { movimentos, avisos } = movimentosLidos([r, ok], [datas, datas]);
+    expect(movimentos.map((m) => m.valor)).toEqual([3000]);
+    expect(avisos).toEqual(['Linha sem montante ignorada: 05/03/2026 TRF RECEBIDA']);
+  });
+
+  it('1A: o aviso de uma linha sem descritivo acaba na data, sem espaço a mais', () => {
+    const r = reconciliado({ montante: null, lado: null, saldo: valorLido(10_000, 1) }, 0, 'rever');
+    const semDescritivo = { ...r, lido: { ...r.lido, descritivo: '' } };
+    expect(movimentosLidos([semDescritivo], [datas]).avisos).toEqual([
+      'Linha sem montante ignorada: 05/03/2026',
+    ]);
+  });
+
+  it('uma linha sem datas resolvidas é um erro de programação', () => {
+    const r = reconciliado(
+      { montante: valorLido(3000, 1), lado: 'C', saldo: valorLido(10_000, 1) },
+      3000,
+    );
+    expect(() => movimentosLidos([r], [])).toThrow(RangeError);
+  });
+});

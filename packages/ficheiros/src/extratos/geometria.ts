@@ -286,7 +286,7 @@ function margensDaPagina(pagina: PaginaLida, base: Base): Margem[] {
 }
 
 /** ⚠️ O tipo pela palavra de montante do cabeçalho mais próxima (do fim ou do meio), até 8 % de W. */
-function tipoDaColuna(
+export function tipoDaColuna(
   x: number,
   montantes: readonly PalavraDoCabecalho[],
   largura: number,

@@ -19,6 +19,7 @@ import {
   nomeFicheiroMt940,
   nomesFicheirosMt940,
 } from './escrever.ts';
+import { lerMt940 } from './ler.ts';
 import { ErroMt940 } from './regras.ts';
 import { validarMt940 } from './validar.ts';
 
@@ -27,6 +28,10 @@ import { validarMt940 } from './validar.ts';
 
 const IBAN = 'PT50999900001111222233334';
 const REFERENCIA = join(import.meta.dirname, 'referencia');
+
+/** O aviso do descritivo cortado no :86: (#156). */
+const avisoDeCorte = (n: number): string =>
+  `O descritivo do movimento ${n} tem mais de 65 caracteres: no MT940 vão só os primeiros 65.`;
 
 const dia = (ano: number, mes: number, d: number): DataCivil => criarDataCivil(ano, mes, d);
 
@@ -169,9 +174,57 @@ describe('escreverMt940: os campos', () => {
 
   it('o corte do :86: dá um aviso; sem corte, nenhum', () => {
     expect(escreverMt940(NORMAL).avisos).toEqual([]);
-    expect(escreverMt940(DESCRITIVO_LONGO).avisos).toEqual([
-      'O descritivo do movimento 1 não cabe em 6 linhas de 65 caracteres e foi cortado no MT940.',
-    ]);
+    expect(escreverMt940(DESCRITIVO_LONGO).avisos).toEqual([avisoDeCorte(1)]);
+  });
+});
+
+describe('escreverMt940: o saldo inicial negativo dá um aviso (o Primavera lê-o como positivo, #157)', () => {
+  const AVISO_SALDO =
+    'Este extrato começa com saldo negativo: no Primavera, o saldo inicial aparece como positivo e a coluna Saldo fica errada. Os movimentos e o saldo final estão certos.';
+  const comSaldoInicial = (
+    saldoInicial: number,
+    unico = movimento(dia(2031, 1, 2), 'C', 1_000, 'TRF DE CLIENTE FICTICIO'),
+  ): ExtratoLido => extrato(dia(2031, 1, 1), dia(2031, 1, 31), saldoInicial, [unico]);
+
+  it('negativo: o aviso, e o ficheiro continua igual ao de referência (:60F:D…, norma SWIFT)', () => {
+    const { texto, avisos } = escreverMt940(NEGATIVO);
+    expect(avisos).toEqual([AVISO_SALDO]);
+    expect(texto).toBe(readFileSync(join(REFERENCIA, 'saldo-negativo.txt'), 'latin1'));
+    expect(texto).toContain('\r\n:60F:D311231EUR200,00\r\n');
+  });
+
+  it('−0,01 € já dá o aviso', () => {
+    const { texto, avisos } = escreverMt940(comSaldoInicial(-1));
+    expect(avisos).toEqual([AVISO_SALDO]);
+    expect(texto).toContain('\r\n:60F:D301231EUR0,01\r\n');
+  });
+
+  it.each([
+    ['0,00 €', 0],
+    ['−0', -0],
+    ['0,01 €', 1],
+    ['1500,00 €', 150_000],
+  ])('%s: sem aviso', (_nome, saldoInicial) => {
+    const { texto, avisos } = escreverMt940(comSaldoInicial(saldoInicial));
+    expect(avisos).toEqual([]);
+    expect(texto).toMatch(/\r\n:60F:C301231EUR/);
+  });
+
+  it('sem movimentos, o saldo inicial negativo também dá o aviso', () => {
+    const vazio = extrato(dia(2031, 1, 1), dia(2031, 1, 31), -300, []);
+    expect(escreverMt940(vazio).avisos).toEqual([AVISO_SALDO]);
+  });
+
+  it('um saldo final negativo, com o inicial positivo, não dá o aviso', () => {
+    const lido = comSaldoInicial(100, movimento(dia(2031, 1, 2), 'D', 500, 'COMPRA FICTICIA'));
+    const { texto, avisos } = escreverMt940(lido);
+    expect(avisos).toEqual([]);
+    expect(texto).toContain('\r\n:62F:D310131EUR4,00\r\n');
+  });
+
+  it('com um descritivo cortado: primeiro o aviso do saldo, depois o do corte', () => {
+    const lido = comSaldoInicial(-5_000, movimento(dia(2031, 1, 2), 'C', 1_000, 'X'.repeat(66)));
+    expect(escreverMt940(lido).avisos).toEqual([AVISO_SALDO, avisoDeCorte(1)]);
   });
 });
 
@@ -253,11 +306,11 @@ describe('escreverMt940: o que se recusa', () => {
   });
 });
 
-describe('escreverMt940: as linhas de continuação do :86: (erro da app, decisão do dono no PR #148)', () => {
-  /** O :86: do único movimento, linha a linha (sem o prefixo `:86:`). */
+describe('escreverMt940: o :86: numa só linha, com os primeiros 65 caracteres (erro da app, decisão do dono no #156)', () => {
+  /** O :86: do único movimento, linha a linha (sem o prefixo `:86:`), os avisos e o descritivo relido. */
   const descritivoEscrito = (
     descritivo: string,
-  ): { linhas: string[]; avisos: readonly string[] } => {
+  ): { linhas: string[]; avisos: readonly string[]; relido: string | undefined } => {
     const lido = extrato(dia(2031, 1, 1), dia(2031, 1, 31), 0, [
       movimento(dia(2031, 1, 2), 'C', 100, descritivo),
     ]);
@@ -266,44 +319,81 @@ describe('escreverMt940: as linhas de continuação do :86: (erro da app, decis�
     const todas = texto.split('\r\n');
     const inicio = todas.findIndex((l) => l.startsWith(':86:'));
     // O fim é «:62F:», «:64:», «-» e a linha vazia depois do último CRLF.
-    return { linhas: [todas[inicio]?.slice(4) ?? '', ...todas.slice(inicio + 1, -4)], avisos };
+    const linhas = [todas[inicio]?.slice(4) ?? '', ...todas.slice(inicio + 1, -4)];
+    return { linhas, avisos, relido: lerMt940(texto).movimentos[0]?.descritivo };
   };
-  const INICIO_PROIBIDO = /^(?:-|:\d{2}[A-Z]?:)/;
 
-  it.each(['-', ':20:', ':61:3101020102C1,00NMSC', ':62F:C310131EUR1,00', ':28C:'])(
-    'uma continuação nunca começa por «%s»: exporta e a releitura dá o mesmo descritivo',
+  it('com exatamente 65 caracteres sai igual, numa linha, e sem aviso', () => {
+    const descritivo = `${'A'.repeat(64)}Z`;
+    expect(descritivoEscrito(descritivo)).toEqual({
+      linhas: [descritivo],
+      avisos: [],
+      relido: descritivo,
+    });
+  });
+
+  it('com 66 caracteres sai só com os primeiros 65 e com o aviso; a releitura dá o cortado', () => {
+    const descritivo = `${'A'.repeat(65)}Z`;
+    expect(descritivoEscrito(descritivo)).toEqual({
+      linhas: ['A'.repeat(65)],
+      avisos: [avisoDeCorte(1)],
+      relido: 'A'.repeat(65),
+    });
+  });
+
+  it('um descritivo muito longo também fica numa linha (a app escrevia até 6)', () => {
+    const descritivo = 'TRF DE CLIENTE FICTICIO '.repeat(20);
+    const { linhas, avisos, relido } = descritivoEscrito(descritivo);
+    expect(linhas).toEqual([descritivo.slice(0, 65)]);
+    expect(avisos).toEqual([avisoDeCorte(1)]);
+    expect(relido).toBe(descritivo.slice(0, 65).trim());
+  });
+
+  it.each(['-', ':20:', ':61:3101020102C1,00NMSC', ':62F:C310131EUR1,00'])(
+    'o que vem depois dos 65 («%s»…) não chega ao ficheiro, que continua válido',
     (prefixo) => {
-      const descritivo = `${'A'.repeat(65)}${prefixo}FIM`;
-      const { linhas, avisos } = descritivoEscrito(descritivo);
-      expect(linhas.length).toBeGreaterThan(1);
-      for (const linha of linhas) expect(linha.length).toBeLessThanOrEqual(65);
-      for (const linha of linhas.slice(1)) expect(linha).not.toMatch(INICIO_PROIBIDO);
-      expect(linhas.join('')).toBe(descritivo);
-      expect(avisos).toEqual([]);
+      const { linhas, avisos } = descritivoEscrito(`${'A'.repeat(65)}${prefixo}FIM`);
+      expect(linhas).toEqual(['A'.repeat(65)]);
+      expect(avisos).toEqual([avisoDeCorte(1)]);
     },
   );
 
-  it('o corte recua para o último sítio seguro, mesmo com vários seguidos', () => {
-    const descritivo = `${'A'.repeat(62)}---:61:FIM`;
-    expect(descritivoEscrito(descritivo).linhas).toEqual(['A'.repeat(61), 'A---:61:FIM']);
+  it('os acentos e os símbolos convertem-se antes de contar', () => {
+    // 65 letras com acento (o «a» e o acento separados): 130 posições, mas 65 caracteres no MT940.
+    const acentos = 'á'.repeat(65);
+    expect(acentos).toHaveLength(130);
+    expect(descritivoEscrito(acentos)).toEqual({
+      linhas: ['a'.repeat(65)],
+      avisos: [],
+      relido: 'a'.repeat(65),
+    });
+    // Os símbolos fora do conjunto SWIFT passam a espaço, juntam-se e saem das pontas.
+    const simbolos = `${'Ç'.repeat(63)} € € ${'€'.repeat(5)}`;
+    expect(descritivoEscrito(simbolos)).toEqual({
+      linhas: ['C'.repeat(63)],
+      avisos: [],
+      relido: 'C'.repeat(63),
+    });
   });
 
-  it('uma linha inteira de «-» sem sítio seguro: a continuação leva um espaço à frente', () => {
-    const descritivo = `A${'-'.repeat(140)}`;
-    const { linhas } = descritivoEscrito(descritivo);
-    expect(linhas).toEqual(['A' + '-'.repeat(64), ` ${'-'.repeat(64)}`, ` ${'-'.repeat(12)}`]);
-    expect(linhas.join('').replace(/ /g, '')).toBe(descritivo);
-  });
+  it.each(['', '   ', '€€€'])(
+    'o descritivo «%s» (vazio depois da limpeza) sai como MOVIMENTO, sem aviso',
+    (descritivo) => {
+      expect(descritivoEscrito(descritivo)).toEqual({
+        linhas: ['MOVIMENTO'],
+        avisos: [],
+        relido: 'MOVIMENTO',
+      });
+    },
+  );
 
-  it('se o recuo do corte deixa o descritivo sem caber em 6 × 65, corta-se e avisa', () => {
-    const descritivo = `${'A'.repeat(65)}-${'B'.repeat(324)}`;
-    expect(descritivo).toHaveLength(390);
-    const { linhas, avisos } = descritivoEscrito(descritivo);
-    expect(linhas).toHaveLength(6);
-    for (const linha of linhas.slice(1)) expect(linha).not.toMatch(INICIO_PROIBIDO);
-    expect(avisos).toEqual([
-      'O descritivo do movimento 1 não cabe em 6 linhas de 65 caracteres e foi cortado no MT940.',
+  it('um aviso por movimento cortado, com o seu n.º', () => {
+    const lido = extrato(dia(2031, 1, 1), dia(2031, 1, 31), 0, [
+      movimento(dia(2031, 1, 2), 'C', 100, 'B'.repeat(66)),
+      movimento(dia(2031, 1, 3), 'C', 100, 'CURTO'),
+      movimento(dia(2031, 1, 4), 'D', 50, 'D'.repeat(200)),
     ]);
+    expect(escreverMt940(lido).avisos).toEqual([avisoDeCorte(1), avisoDeCorte(3)]);
   });
 });
 

@@ -4,6 +4,7 @@
 import { Module, type DynamicModule } from '@nestjs/common';
 import type { Configuracao } from './config/index.ts';
 import { BaseDeDadosModule } from './database/index.ts';
+import { LogsModule } from './modules/logs/index.ts';
 import { SaudeModule } from './modules/saude/index.ts';
 
 @Module({})
@@ -11,7 +12,11 @@ export class AppModule {
   static com(configuracao: Configuracao): DynamicModule {
     return {
       module: AppModule,
-      imports: [BaseDeDadosModule.com({ connectionString: configuracao.baseDeDados }), SaudeModule],
+      imports: [
+        LogsModule.com(configuracao.logs),
+        BaseDeDadosModule.com({ connectionString: configuracao.baseDeDados }),
+        SaudeModule,
+      ],
     };
   }
 }

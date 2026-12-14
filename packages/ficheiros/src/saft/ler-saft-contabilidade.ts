@@ -11,7 +11,7 @@
 //
 // Para as verificações de integridade (#72; app/ccengine.js, saftIntegrity), lê também os totais de
 // controlo do GeneralLedgerEntries, o plano de contas inteiro (com as contas agregadoras) e cada ficha
-// de cliente e de fornecedor, como vem no ficheiro.
+// de cliente e de fornecedor, como vem no ficheiro, com o nome (#139).
 //
 // Lê o cabeçalho, o plano de contas e as fichas de clientes e fornecedores do SAF-T de
 // contabilidade. Os lançamentos lê-os o ler-lancamentos.ts (#71): aqui só se confirma que existem.
@@ -97,6 +97,8 @@ export type FichaSaft = {
   readonly conta: string;
   /** `CustomerTaxID` ou `SupplierTaxID`; vazio se faltar. */
   readonly nif: string;
+  /** `CompanyName`, sem os espaços à volta; vazio se faltar ou se só tiver espaços. */
+  readonly nome: string;
 };
 
 export type SaftContabilidade = {
@@ -230,7 +232,7 @@ class Leitor extends LeitorPorCaminhos {
     const nif = ficha.campos.get(`${tipo}TaxID`) ?? '';
     const moradas = ficha.moradas.map(lerMoradaDeTerceiro);
     registarTerceiro(this.terceiros, conta, nif, moradas);
-    this.fichas.push({ conta, nif });
+    this.fichas.push({ conta, nif, nome: ficha.campos.get('CompanyName') ?? '' });
   }
 }
 

@@ -1,0 +1,218 @@
+{
+  "metadados": {
+    "iban": "PT50003516144716537085591",
+    "ibanValido": false,
+    "banco": "Caixa Geral de Depósitos"
+  },
+  "periodo": {
+    "inicio": { "ano": 2026, "mes": 6, "dia": 1 },
+    "fim": { "ano": 2026, "mes": 6, "dia": 30 }
+  },
+  "saldoInicial": {
+    "valor": 375794,
+    "origem": "deduzido"
+  },
+  "saldoFinal": {
+    "valor": 985454,
+    "origem": "lido"
+  },
+  "movimentos": [
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 1 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 1 },
+      "valor": 181593,
+      "lado": "C",
+      "descritivo": "DEP NUMERARIO",
+      "saldoLido": 557387,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 320, "fundo": 350 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 2 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 3 },
+      "valor": 275687,
+      "lado": "D",
+      "descritivo": "TRF P/ TRANSPORTES LUA CHEIA SA",
+      "saldoLido": 281700,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 360, "fundo": 390 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 3 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 5 },
+      "valor": 407868,
+      "lado": "C",
+      "descritivo": "TRF CRED SEPA+ DE CARPINTARIA MONTE",
+      "saldoLido": 689568,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 400, "fundo": 430 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 6 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 8 },
+      "valor": 129482,
+      "lado": "D",
+      "descritivo": "TRF P/ TALHO SOL NASCENTE UNIP LDA",
+      "saldoLido": 560086,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 440, "fundo": 470 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 9 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 9 },
+      "valor": 8330,
+      "lado": "D",
+      "descritivo": "LEV ATM",
+      "saldoLido": 551756,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 480, "fundo": 510 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 10 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 10 },
+      "valor": 1186,
+      "lado": "D",
+      "descritivo": "COMISSAO MANUTENCAO CONTA",
+      "saldoLido": 550570,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 520, "fundo": 550 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 10 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 10 },
+      "valor": 47,
+      "lado": "D",
+      "descritivo": "IMPOSTO SELO S/ COMISSAO",
+      "saldoLido": 550523,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 560, "fundo": 590 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 16 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 18 },
+      "valor": 288653,
+      "lado": "C",
+      "descritivo": "TRF CRED SEPA+ DE PAPELARIA VALE VER",
+      "saldoLido": 839176,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 600, "fundo": 630 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 17 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 17 },
+      "valor": 70063,
+      "lado": "D",
+      "descritivo": "TRF P/ TALHO LUA CHEIA LDA NC 2026/9",
+      "saldoLido": 769113,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 640, "fundo": 670 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 18 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 21 },
+      "valor": 76592,
+      "lado": "D",
+      "descritivo": "TRF P/ TRANSPORTES MONTE ALTO UNIP L",
+      "saldoLido": 692521,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 680, "fundo": 710 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 20 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 23 },
+      "valor": 88531,
+      "lado": "C",
+      "descritivo": "DEP NUMERARIO",
+      "saldoLido": 781052,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 720, "fundo": 750 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 27 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 27 },
+      "valor": 97825,
+      "lado": "D",
+      "descritivo": "TRF P/ MERCEARIA VALE VERDE LDA NC 2",
+      "saldoLido": 683227,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 760, "fundo": 790 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 29 },
+      "dataValor": { "ano": 2026, "mes": 6, "dia": 30 },
+      "valor": 116900,
+      "lado": "C",
+      "descritivo": "DEP NUMERARIO",
+      "saldoLido": 800127,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 800, "fundo": 830 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 29 },
+      "dataValor": { "ano": 2026, "mes": 7, "dia": 2 },
+      "valor": 18956,
+      "lado": "D",
+      "descritivo": "PAG SERV AGUA ENT 38479 REF 69892566",
+      "saldoLido": 781171,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 840, "fundo": 870 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 30 },
+      "dataValor": { "ano": 2026, "mes": 7, "dia": 2 },
+      "valor": 8403,
+      "lado": "D",
+      "descritivo": "DD LUZ DO MONTE ALTO REF 877945758",
+      "saldoLido": 772768,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 880, "fundo": 910 },
+      "dataPreenchida": false
+    },
+    {
+      "dataLancamento": { "ano": 2026, "mes": 6, "dia": 30 },
+      "dataValor": { "ano": 2026, "mes": 7, "dia": 3 },
+      "valor": 212686,
+      "lado": "C",
+      "descritivo": "TRF CRED SEPA+ DE MERCEARIA VALE VER",
+      "saldoLido": 985454,
+      "confianca": 1,
+      "estado": "ok",
+      "posicao": { "pagina": 1, "topo": 920, "fundo": 950 },
+      "dataPreenchida": false
+    }
+  ],
+  "avisos": [
+    "O extrato não indica o saldo inicial; foi deduzido do primeiro movimento. Confirme-o."
+  ],
+  "qualidade": 1,
+  "textoComPerdas": false
+}
