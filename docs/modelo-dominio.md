@@ -235,6 +235,7 @@ Casos especiais:
   - Nalguns bancos entra o valor bruto e a comissão sai numa linha à parte; noutros entra só o líquido (**comissão escondida**, a maior dor). Há TPA sem comissão.
   - A comissão escondida encontra-se comparando a entrada no banco com o talão de fecho do TPA ou com o extrato de fecho de TPA do banco, quando existe ⚠️.
 - **Sugestões para os pendentes** ⚠️ (ideia da app interna): para o que fica sem par, o sistema aponta causas prováveis: dois dígitos trocados (45,30 ↔ 43,50), sinal trocado, duplicados e valores quase iguais.
+  **Os parâmetros** ⚠️ (como a app interna, 1.10.30, `app/recengine.js`, passo 7 de `reconcile` e `digitsSwap`; #94, `packages/dominio/src/bancaria/sugerir-para-pendentes.ts`): só para os pendentes sem nota (os que ficaram sem par). **Sinal trocado:** um movimento e uma linha com o mesmo valor em sentidos contrários, a **10 dias** ou menos. **Valores quase iguais:** o mesmo sentido, a 10 dias ou menos, uma diferença maior do que zero e, ou dois algarismos seguidos trocados (os valores em cêntimos, como texto, com o mesmo comprimento, diferem em exatamente duas posições seguidas, trocadas), ou uma diferença até **max(1,00 €; 0,5 % do valor do banco)**, arredondado ao cêntimo. Cada movimento fica com a primeira linha que encontra e cada linha entra numa só destas sugestões. **Duplicado:** uma linha sem par com uma "gémea" já emparelhada com o banco: o mesmo valor, a **5 dias** ou menos e pelo menos **1 ponto de afinidade** (as palavras e números comuns, acima); a linha pode estar também numa sugestão de sinal ou de valor. São sugestões (R2): não mudam nada. Os limites mudam-se quando o gabinete os validar.
 
 Em qualquer emparelhamento aceite: a soma dos movimentos = a soma das linhas + a diferença, e a diferença tem uma proposta de lançamento associada.
 
@@ -339,7 +340,7 @@ Um emparelhamento só liga movimentos e linhas da mesma empresa e da mesma conta
 
 - **Porquê:** é a separação dos dados (R3) dentro de cada operação, e o Primavera importa um TXT para uma empresa de cada vez.
 - **Como se prova:** unitário (ligar elementos de empresas diferentes é recusado), logo na lógica de negócio, além da integração do R3.
-  ⚠️ Por agora (#90, #91), as funções do emparelhamento (`emparelharUmParaUm` e `emparelharVariosParaUm`) não o conferem: recebem listas de **uma só empresa e uma só conta**, e quem as monta garante-o (é o contrato que o JSDoc delas diz). A verificação nas próprias funções, com este teste, fica para um ticket próprio.
+  **Onde se confere** (#149): no domínio, as funções do emparelhamento (`emparelharUmParaUm` e `emparelharVariosParaUm`) e as sugestões para os pendentes (`sugerirParaPendentes`, #94), em `packages/dominio/src/bancaria/`, recebem a empresa e a conta bancária com as listas, e cada movimento e cada linha traz as suas; antes de procurar candidatos, recusam (com um erro) as listas com um elemento de outra empresa ou de outra conta. Na API e na base de dados, a separação é a do R3 (ADR-003).
 - **Requisitos:** GL-01, GL-03.
 
 ### R16. As propostas de lançamento agrupam-se por dia do extrato ✅
