@@ -64,6 +64,20 @@ describe('página inicial', () => {
     expect(await screen.findByText('O servidor está a responder.')).toBeTruthy();
   });
 
+  it('ao tentar outra vez, volta a dizer que está a verificar até haver resposta', async () => {
+    const pedir = vi.fn<typeof fetch>(semServidor);
+    abrir('/', pedir);
+    expect(await screen.findByText('Sem ligação ao servidor.')).toBeTruthy();
+
+    pedir.mockImplementation(() => new Promise<Response>(() => {}));
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar outra vez' }));
+
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'A verificar a ligação ao servidor…',
+    );
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('uma resposta de erro da API conta como sem ligação', async () => {
     abrir('/', () => Promise.resolve(Response.json({ message: 'erro' }, { status: 500 })));
 
@@ -93,7 +107,8 @@ describe('arranque pelo index.html', () => {
   it('desenha a app no <div id="raiz">', async () => {
     const raiz = document.body.appendChild(document.createElement('div'));
     raiz.id = 'raiz';
-    await act(() => import('./main'));
+    const { montada } = await act(() => import('./main'));
+    if (montada) montadas.push(montada);
 
     expect(raiz.querySelector('h1')?.textContent).toBe('Bate Certo');
   });

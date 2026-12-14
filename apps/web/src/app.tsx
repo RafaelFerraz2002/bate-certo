@@ -16,7 +16,10 @@ interface OpcoesDaApp {
 
 /** Desenha a aplicação em `elemento`. */
 export function montar(elemento: HTMLElement, opcoes: OpcoesDaApp = {}): Root {
-  const queryClient = opcoes.queryClient ?? new QueryClient();
+  // Uma só nova tentativa (em vez de 3, com esperas até 7 s): a aplicação corre na rede do gabinete,
+  // e um erro que se repete mostra-se logo, com a opção de tentar outra vez.
+  const queryClient =
+    opcoes.queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
   const cliente = opcoes.cliente ?? criarClienteApi();
   const router = criarRouter({ queryClient, cliente }, opcoes.history);
   const raiz = createRoot(elemento);

@@ -3,4 +3,6 @@ import { montar } from './app';
 import './estilos.css';
 
 const elemento = document.getElementById('raiz');
-if (elemento) montar(elemento);
+
+/** A aplicação desenhada (os testes desmontam-na no fim). */
+export const montada = elemento ? montar(elemento) : undefined;

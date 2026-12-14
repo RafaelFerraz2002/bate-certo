@@ -1,10 +1,11 @@
 // A API serve a web compilada (#164; ADR-001, secção 3): os ficheiros da pasta, e o index.html nas
 // rotas da aplicação, mas nunca nas de /api.
 
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
+import type { ConfiguracaoDosLogs } from '../../config/index.ts';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { criarApp } from '../../app.ts';
 import { urlDaBaseDeTeste } from '../../../testes/url-da-base.ts';
@@ -12,12 +13,15 @@ import { urlDaBaseDeTeste } from '../../../testes/url-da-base.ts';
 const INDEX = '<!doctype html><title>Bate Certo</title><div id="raiz"></div>';
 const SCRIPT = 'console.log("web");';
 
-async function appComWeb(web: string | undefined): Promise<{ app: INestApplication; url: string }> {
+async function appComWeb(
+  web: string | undefined,
+  logs: ConfiguracaoDosLogs = { nivel: 'silent' },
+): Promise<{ app: INestApplication; url: string }> {
   const app = await criarApp({
     baseDeDados: urlDaBaseDeTeste(inject('pgApp')),
     porta: 0,
     endereco: '127.0.0.1',
-    logs: { nivel: 'silent' },
+    logs,
     web,
   });
   await app.listen(0, '127.0.0.1');
@@ -64,6 +68,15 @@ describe('com a web compilada', () => {
     expect(await resposta.text()).toBe(SCRIPT);
   });
 
+  it('um ficheiro compilado que não existe dá 404, e não o index.html', async () => {
+    // Um separador aberto antes de uma atualização pede os ficheiros da versão anterior.
+    for (const caminho of ['/assets/app-antiga.js', '/assets/estilos-antigos.css', '/assets']) {
+      const resposta = await fetch(`${url}${caminho}`);
+      expect(resposta.status, caminho).toBe(404);
+      expect(await resposta.text(), caminho).not.toBe(INDEX);
+    }
+  });
+
   it('as rotas de /api continuam a ser da API', async () => {
     const saude = await fetch(`${url}/api/saude`);
     expect(await saude.json()).toEqual({ estado: 'ok' });
@@ -84,14 +97,19 @@ describe('com a web compilada', () => {
 });
 
 describe('sem a web compilada', () => {
-  it('sem index.html na pasta, a API arranca e só responde em /api', async () => {
+  it('sem index.html na pasta, a API arranca, só responde em /api e avisa no ficheiro dos logs', async () => {
     const vazia = mkdtempSync(join(tmpdir(), 'bate-certo-web-'));
-    const { app, url } = await appComWeb(vazia);
+    const ficheiro = join(vazia, 'logs', 'api.log');
+    const { app, url } = await appComWeb(vazia, { nivel: 'warn', ficheiro });
     try {
       expect((await fetch(url)).status).toBe(404);
       expect((await fetch(`${url}/api/saude`)).status).toBe(200);
     } finally {
       await app.close();
+    }
+    try {
+      expect(readFileSync(ficheiro, 'utf8')).toContain('Sem a web compilada');
+    } finally {
       rmSync(vazia, { recursive: true, force: true });
     }
   });
