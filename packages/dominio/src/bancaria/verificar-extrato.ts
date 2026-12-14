@@ -43,7 +43,7 @@ export interface LinhaComErro {
    * na primeira) mais ou menos o montante.
    */
   readonly saldoEsperado: Cents;
-  /** O saldo que o extrato mostra nesta linha. */
+  /** O saldo desta linha, o `saldoLido` (num PDF, o que o leitor deixou; #81). */
   readonly saldoDoExtrato: Cents;
 }
 

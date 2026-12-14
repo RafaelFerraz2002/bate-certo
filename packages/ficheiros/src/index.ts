@@ -28,6 +28,13 @@ export {
   type TipoDeColuna,
 } from './extratos/geometria.ts';
 export {
+  ErroExtratoSemMovimentos,
+  LEITURA_EXTRATO,
+  lerExtratoDePaginas,
+  type ExtratoLidoDoPdf,
+  type OpcoesLeituraExtrato,
+} from './extratos/ler-extrato.ts';
+export {
   agruparEmLinhas,
   limparLinhas,
   TOLERANCIAS_LINHAS,
