@@ -8,23 +8,37 @@ set -uo pipefail
 CONTEXTO="Review do CodeRabbit"
 : "${REPO:?falta REPO}" "${NN:?falta NN}"
 
-publicar() { # estado, descrição, commit
-  echo "#$NN ${3:0:7}: $1 — $2"
-  [ -n "${DRY_RUN:-}" ] && return 0
-  gh api -X POST "repos/$REPO/statuses/$3" -f state="$1" -f context="$CONTEXTO" \
-    -f description="$(cut -c1-140 <<<"$2")" >/dev/null # o GitHub aceita até 140 caracteres
+# Três tentativas, com esperas, para as falhas passageiras da API.
+tentar() {
+  local ESPERA
+  for ESPERA in 5 15 0; do
+    "$@" && return 0
+    sleep "$ESPERA"
+  done
+  return 1
 }
 
-# Três tentativas. Se a leitura do PR falhar de vez, publica error no commit atual (lido pelo git),
-# para não ficar nele um success antigo (por exemplo, depois de se apagar uma marca).
-for ESPERA in 5 15 0; do
-  PR=$(gh api "repos/$REPO/pulls/$NN") && break
-  PR=""
-  sleep "$ESPERA"
-done
-if [ -z "$PR" ]; then
-  HEAD=$(git ls-remote "https://github.com/$REPO" "refs/pull/$NN/head" | cut -f1)
-  [ -n "$HEAD" ] && publicar error "Não se conseguiu ler o PR; volta a correr a Action." "$HEAD"
+publicar() { # estado, descrição, commit
+  # O GitHub aceita até 140 caracteres; corta por caracteres, não por bytes (acentos).
+  local DESCRICAO
+  DESCRICAO=$(LC_ALL=C.UTF-8 bash -c 'printf %s "${1:0:140}"' _ "$2")
+  echo "#$NN ${3:0:7}: $1 — $DESCRICAO"
+  [ -n "${DRY_RUN:-}" ] && return 0
+  tentar gh api -X POST "repos/$REPO/statuses/$3" -f state="$1" -f context="$CONTEXTO" \
+    -f description="$DESCRICAO" >/dev/null
+}
+
+# Se a leitura do PR falhar de vez, publica error no commit atual (lido pelo git, com o token da
+# Action), para não ficar nele um success antigo (por exemplo, depois de se apagar uma marca).
+if ! PR=$(tentar gh api "repos/$REPO/pulls/$NN"); then
+  AUTH=$(printf 'x-access-token:%s' "${GH_TOKEN:-}" | base64 -w0)
+  HEAD=$(git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
+    ls-remote "https://github.com/$REPO" "refs/pull/$NN/head" | cut -f1)
+  if [ -n "$HEAD" ]; then
+    publicar error "Não se conseguiu ler o PR; volta a correr a Action." "$HEAD"
+  else
+    echo "::error::Não se conseguiu ler o PR #$NN nem o seu commit: o status antigo ficou. Volta a correr a Action."
+  fi
   exit 1
 fi
 if [ "$(jq -r .state <<<"$PR")" != "open" ]; then
