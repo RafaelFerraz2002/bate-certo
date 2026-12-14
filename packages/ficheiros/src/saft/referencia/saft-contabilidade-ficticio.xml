@@ -111,7 +111,8 @@
       <CustomerID>C2</CustomerID>
       <AccountID>2111001</AccountID>
       <CustomerTaxID>500000004</CustomerTaxID>
-      <CompanyName>Segunda ficha da mesma conta</CompanyName>
+      <!-- Segunda ficha da mesma conta, com o nome só com espaços (#139). -->
+      <CompanyName>   </CompanyName>
       <BillingAddress>
         <AddressDetail>Rua que não conta</AddressDetail>
         <City>Nenhures</City>

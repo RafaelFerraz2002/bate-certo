@@ -3,10 +3,9 @@
 // com expressões regulares, e aceita os lançamentos aos poucos, como o leitor os dá; o resultado tem
 // um código, três estados (passou, falhou, a confirmar; a app usa true, false e null) e os números
 // como valores, além do texto; dinheiro em Cents; a chave dos lançamentos repetidos não tem
-// ambiguidades; os itens das verificações 9 e 10 não levam, por agora, o nome da ficha do cliente
-// ou fornecedor (o leitor não o guarda): levam a conta e o NIF (decisão do dono, 2026-12-11, #72;
-// o nome fica para o #139; os da 11 levam a conta e a descrição do plano, como na app); uma
-// data do exercício impossível conta como sem data (decisão do dono, 2026-12-11, #72); o detalhe da
+// ambiguidades; nos itens das verificações 9 e 10, uma ficha sem nome, ou com o nome só com espaços,
+// leva só a conta, sem o espaço a mais da app (decisão do dono, #139); uma data do exercício
+// impossível conta como sem data (decisão do dono, 2026-12-11, #72); o detalhe da
 // verificação 6 conta os lançamentos a ver, e não os problemas (a app contava um duas vezes); o
 // detalhe e o valor dos NIFs inválidos da verificação 9 contam NIFs distintos, como os verificados,
 // e os itens continuam a ser um por ficha (a app contava as fichas: erro da app, decisão do dono,
@@ -50,7 +49,12 @@ export type ContaDoPlano = {
 };
 
 /** Uma ficha de cliente ou de fornecedor, como vem no SAF-T. */
-export type FichaDeTerceiro = { readonly conta: string; readonly nif: string };
+export type FichaDeTerceiro = {
+  readonly conta: string;
+  readonly nif: string;
+  /** `CompanyName`; vazio (ou só com espaços) se a ficha não tiver nome. */
+  readonly nome: string;
+};
 
 export type LinhaParaVerificar = {
   readonly conta: string;
@@ -132,6 +136,8 @@ export type VerificacaoSaft = {
  * 10. o mesmo NIF em várias contas → sempre a confirmar (só informação);
  * 11. contas 21 e 22 com saldo ou movimento líquido sem ficha com NIF (as fichas que a 9 deixa de
  *     fora não contam) → a confirmar (só aparece com casos).
+ *
+ * Nos itens da 9 e da 10, a conta leva o nome da ficha, quando tem (#139).
  */
 export async function verificarSaft(registos: RegistosSaft): Promise<readonly VerificacaoSaft[]> {
   const contas = new Map(registos.planoDeContas.map((c) => [c.id, c]));
@@ -452,8 +458,11 @@ type Fichas = {
   readonly invalidos: readonly string[];
   /** Os NIFs inválidos distintos: um NIF em várias fichas conta uma vez. */
   readonly nifsInvalidos: ReadonlySet<string>;
-  /** As contas de cada NIF (não vazio). */
-  readonly contasPorNif: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * As contas de cada NIF (não vazio), cada uma com o nome da sua última ficha com esse NIF (como na
+   * app), pela ordem da primeira.
+   */
+  readonly contasPorNif: ReadonlyMap<string, ReadonlyMap<string, string>>;
   /** As contas com uma ficha com NIF. */
   readonly comNif: ReadonlySet<string>;
 };
@@ -462,21 +471,27 @@ type Fichas = {
 function agruparFichas(fichas: readonly FichaDeTerceiro[]): Fichas {
   const invalidos: string[] = [];
   const nifsInvalidos = new Set<string>();
-  const contasPorNif = new Map<string, Set<string>>();
+  const contasPorNif = new Map<string, Map<string, string>>();
   const comNif = new Set<string>();
-  for (const { conta, nif } of fichas) {
+  for (const { conta, nif, nome } of fichas) {
     if (!conta || conta === VERIFICACOES_SAFT.contaDesconhecida || nif === NIF_CONSUMIDOR_FINAL) {
       continue;
     }
     if (VERIFICACOES_SAFT.nifConferido.test(nif) && !nifValido(nif)) {
-      invalidos.push(`${conta}: NIF ${nif} com dígito de controlo inválido`);
+      invalidos.push(`${comNome(conta, nome)}: NIF ${nif} com dígito de controlo inválido`);
       nifsInvalidos.add(nif);
     }
     if (!nif) continue;
-    contasPorNif.set(nif, (contasPorNif.get(nif) ?? new Set()).add(conta));
+    contasPorNif.set(nif, (contasPorNif.get(nif) ?? new Map<string, string>()).set(conta, nome));
     comNif.add(conta);
   }
   return { invalidos, nifsInvalidos, contasPorNif, comNif };
+}
+
+/** A conta e o nome da ficha; sem nome, ou só com espaços, só a conta (#139). */
+function comNome(conta: string, nome: string): string {
+  const limpo = nome.trim();
+  return limpo ? `${conta} ${limpo}` : conta;
 }
 
 /** Os dois valores e o detalhe contam NIFs distintos; os itens são um por ficha. */
@@ -497,7 +512,10 @@ function nifsValidos({ invalidos, nifsInvalidos, contasPorNif }: Fichas): Verifi
 function nifEmVariasContas({ contasPorNif }: Fichas): VerificacaoSaft {
   const itens = [...contasPorNif]
     .filter(([, contas]) => contas.size > 1)
-    .map(([nif, contas]) => `NIF ${nif}: ${[...contas].join(' · ')}`);
+    .map(
+      ([nif, contas]) =>
+        `NIF ${nif}: ${[...contas].map(([conta, nome]) => comNome(conta, nome)).join(' · ')}`,
+    );
   return {
     codigo: 'nif-em-varias-contas',
     resultado: 'a_confirmar',

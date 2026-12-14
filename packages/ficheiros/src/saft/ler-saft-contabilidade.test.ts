@@ -367,12 +367,38 @@ describe('lerSaftContabilidade: o que as verificações de integridade usam (#72
       }),
     );
     expect(fichas).toStrictEqual([
-      { conta: '2111', nif: '500000002' },
-      { conta: '2211', nif: '' },
-      { conta: '2111', nif: '500000003' },
-      { conta: '', nif: '500000004' },
+      { conta: '2111', nif: '500000002', nome: '' },
+      { conta: '2211', nif: '', nome: '' },
+      { conta: '2111', nif: '500000003', nome: '' },
+      { conta: '', nif: '500000004', nome: '' },
     ]);
     expect(terceiros).toHaveLength(1);
+  });
+
+  it('cada ficha leva o nome (CompanyName), vazio se faltar ou se só tiver espaços (#139)', async () => {
+    const { fichas } = await ler(
+      saft({
+        terceiros: `
+          <Customer><AccountID>2111</AccountID><CustomerTaxID>500000002</CustomerTaxID>
+            <CompanyName>  Cliente &amp; Filhos, Lda  </CompanyName>
+            <Contact>Pessoa que não conta</Contact></Customer>
+          <Supplier><AccountID>2211</AccountID><SupplierTaxID>500000003</SupplierTaxID></Supplier>
+          <Customer><AccountID>2112</AccountID><CompanyName>
+            &#9; </CompanyName></Customer>
+          <Supplier><AccountID>2212</AccountID><CompanyName></CompanyName>
+            <BillingAddress><CompanyName>Nome na morada não conta</CompanyName></BillingAddress>
+          </Supplier>
+          <Supplier><AccountID>2213</AccountID><CompanyName>Fornecedor Inventado</CompanyName>
+            <CompanyName>Segundo nome não conta</CompanyName></Supplier>`,
+      }),
+    );
+    expect(fichas.map((f) => [f.conta, f.nome])).toStrictEqual([
+      ['2111', 'Cliente & Filhos, Lda'],
+      ['2211', ''],
+      ['2112', ''],
+      ['2212', ''],
+      ['2213', 'Fornecedor Inventado'],
+    ]);
   });
 });
 
