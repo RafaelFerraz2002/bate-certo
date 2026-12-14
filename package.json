@@ -11,10 +11,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck && tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --exclude \"**/*.lento.test.ts\"",
+    "test": "vitest run --exclude \"**/*.lento.test.*\"",
     "prepare": "lefthook install",
     "verificar:dados-reais": "node scripts/src/dados-reais-cli.ts",
-    "test:cobertura": "vitest run --coverage --exclude \"**/*.lento.test.ts\"",
+    "test:cobertura": "vitest run --coverage --exclude \"**/*.lento.test.*\"",
     "test:lento": "vitest run .lento.test."
   },
   "devDependencies": {

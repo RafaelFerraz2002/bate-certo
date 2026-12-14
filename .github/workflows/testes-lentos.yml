@@ -2,6 +2,9 @@
 # exemplo, o OCR de ponta a ponta do #83). Correm todas as noites sobre o main e à mão. Não são um
 # check dos PRs: se falharem, o GitHub manda email ao dono, como em qualquer workflow agendado.
 # Linux e Windows, como o CI, porque a produção vive no Windows Server do gabinete.
+# À mão, corre sobre o branch escolhido (para experimentar um teste lento antes do merge).
+# Atenção: num repositório público, o GitHub desliga os workflows agendados ao fim de 60 dias sem
+# atividade no repositório (avisa por email uma vez); volta-se a ligar no separador Actions.
 name: Testes lentos
 
 on:
@@ -15,7 +18,8 @@ permissions:
 
 concurrency:
   group: testes-lentos
-  cancel-in-progress: true
+  # Em fila: uma corrida à mão não cancela a da noite (uma corrida cancelada não manda email).
+  cancel-in-progress: false
 
 jobs:
   lentos:
@@ -29,7 +33,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
           persist-credentials: false
       - uses: ./.github/actions/setup
       # Um teste lento pode precisar da base de dados, como os do apps/api (#49): o mesmo PostgreSQL
