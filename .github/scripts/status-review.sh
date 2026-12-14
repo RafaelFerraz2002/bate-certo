@@ -8,7 +8,25 @@ set -uo pipefail
 CONTEXTO="Review do CodeRabbit"
 : "${REPO:?falta REPO}" "${NN:?falta NN}"
 
-PR=$(gh api "repos/$REPO/pulls/$NN") || exit 1
+publicar() { # estado, descrição, commit
+  echo "#$NN ${3:0:7}: $1 — $2"
+  [ -n "${DRY_RUN:-}" ] && return 0
+  gh api -X POST "repos/$REPO/statuses/$3" -f state="$1" -f context="$CONTEXTO" \
+    -f description="$(cut -c1-140 <<<"$2")" >/dev/null # o GitHub aceita até 140 caracteres
+}
+
+# Três tentativas. Se a leitura do PR falhar de vez, publica error no commit atual (lido pelo git),
+# para não ficar nele um success antigo (por exemplo, depois de se apagar uma marca).
+for ESPERA in 5 15 0; do
+  PR=$(gh api "repos/$REPO/pulls/$NN") && break
+  PR=""
+  sleep "$ESPERA"
+done
+if [ -z "$PR" ]; then
+  HEAD=$(git ls-remote "https://github.com/$REPO" "refs/pull/$NN/head" | cut -f1)
+  [ -n "$HEAD" ] && publicar error "Não se conseguiu ler o PR; volta a correr a Action." "$HEAD"
+  exit 1
+fi
 if [ "$(jq -r .state <<<"$PR")" != "open" ]; then
   echo "#$NN não está aberto: nada a fazer."
   exit 0
@@ -31,10 +49,4 @@ else
   DESCRICAO=$(head -1 <<<"$SAIDA")
   [ -n "$DESCRICAO" ] || DESCRICAO="O revisto.sh não respondeu."
 fi
-# O GitHub aceita até 140 caracteres na descrição.
-DESCRICAO=$(cut -c1-140 <<<"$DESCRICAO")
-
-echo "#$NN ${HEAD:0:7}: $ESTADO — $DESCRICAO"
-[ -n "${DRY_RUN:-}" ] && exit 0
-gh api -X POST "repos/$REPO/statuses/$HEAD" -f state="$ESTADO" -f context="$CONTEXTO" \
-  -f description="$DESCRICAO" >/dev/null
+publicar "$ESTADO" "$DESCRICAO" "$HEAD"
