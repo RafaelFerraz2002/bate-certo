@@ -111,7 +111,8 @@ export async function comPdf<T>(
   usar: (documento: PDFDocumentProxy) => Promise<T>,
 ): Promise<T> {
   const tarefa = getDocument({
-    data: bytes.slice(),
+    // Uma cópia num Uint8Array: o pdf.js recusa um Buffer do Node (o `slice` dele nem copia).
+    data: new Uint8Array(bytes),
     verbosity: VerbosityLevel.ERRORS,
     standardFontDataUrl: pastaDoPacote('standard_fonts'),
     cMapUrl: pastaDoPacote('cmaps'),

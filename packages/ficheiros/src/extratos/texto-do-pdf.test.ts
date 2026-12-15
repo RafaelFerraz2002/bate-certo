@@ -176,6 +176,14 @@ describe('extrairTextoDoPdf', () => {
     expect(escolherModo(paginas)).toEqual({ modo: 'ocr' });
   });
 
+  it('aceita um Buffer do Node (por exemplo, lido do disco), sem o alterar', async () => {
+    const bytes = Buffer.from(escreverPdf([{ ...PAGINA, palavras: [palavra('Saldo', 80, 130)] }]));
+    const copia = Buffer.from(bytes);
+    const [pagina] = await extrairTextoDoPdf(bytes);
+    expect(pagina?.linhas[0]?.texto).toBe('Saldo');
+    expect(bytes.equals(copia)).toBe(true);
+  });
+
   it('não altera os bytes recebidos', async () => {
     const bytes = escreverPdf([{ ...PAGINA, palavras: [palavra('Saldo', 80, 130)] }]);
     const copia = bytes.slice();
