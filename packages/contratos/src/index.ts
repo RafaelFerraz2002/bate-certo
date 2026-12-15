@@ -1,3 +1,31 @@
 // Os contratos entre a API e a web (ADR-001, secção 3): schemas Zod que validam os pedidos na API e
 // alimentam o documento OpenAPI de onde se gera o `@bate-certo/api-client`.
 export { respostaSaude, type RespostaSaude } from './saude.ts';
+export {
+  avisoDaDemonstracao,
+  CAMPOS_DO_PEDIDO,
+  emparelhamentoDaDemonstracao,
+  erroDaDemonstracao,
+  extratoDaDemonstracao,
+  ficheiroDaDemonstracao,
+  ficheirosDoExemplo,
+  linhaDaDemonstracao,
+  mapaDaDemonstracao,
+  movimentoDaDemonstracao,
+  notaDaDemonstracao,
+  pendenteDaDemonstracao,
+  respostaReconciliacaoDemonstracao,
+  sugestaoDaDemonstracao,
+  type AvisoDaDemonstracao,
+  type EmparelhamentoDaDemonstracao,
+  type ErroDaDemonstracao,
+  type ExtratoDaDemonstracao,
+  type FicheiroDaDemonstracao,
+  type FicheirosDoExemplo,
+  type LinhaDaDemonstracao,
+  type MapaDaDemonstracao,
+  type MovimentoDaDemonstracao,
+  type PendenteDaDemonstracao,
+  type RespostaReconciliacaoDemonstracao,
+  type SugestaoDaDemonstracao,
+} from './demonstracao.ts';
