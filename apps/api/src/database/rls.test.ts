@@ -7,16 +7,30 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import pg from 'pg';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
-import { contaBancaria, empresa, gabinete, type NovaContaBancaria } from './esquema/index.ts';
-import type { ClientConfig } from './preparar-base.ts';
+import {
+  contaBancaria,
+  empresa,
+  gabinete,
+  registoGabinete,
+  sessao,
+  utilizador,
+  type NovaContaBancaria,
+} from './esquema/index.ts';
+import { comCliente, erroDe, erroNoSavepoint, ERROS_PG } from './pg-de-teste.ts';
 
 const app = inject('pgApp');
 const admin = inject('pgAdmin');
 
 // As tabelas do gabinete, sem RLS por empresa (ADR-003, secção 2). Qualquer outra tabela, em
 // qualquer esquema que não seja do sistema, é de negócio e tem de ter RLS ligada e a regra por
-// empresa.
-const EXCECOES_RLS = ['public.empresa', 'public.gabinete'];
+// empresa. Os utilizadores, as sessões e o registo do gabinete são do gabinete (#166).
+const EXCECOES_RLS = [
+  'public.empresa',
+  'public.gabinete',
+  'public.registo_gabinete',
+  'public.sessao',
+  'public.utilizador',
+];
 
 // Os esquemas que não são da aplicação: os do PostgreSQL e o `drizzle` (o registo das migrações,
 // só do administrador). Tudo o resto é verificado. Em SQL, para usar nas consultas do catálogo.
@@ -39,11 +53,12 @@ const REGRA_POR_EMPRESA =
 // Por isso nenhuma é aceite sem ser revista e posta aqui, com o motivo. Hoje, nenhuma.
 const RELACOES_PERMITIDAS: readonly string[] = [];
 
-// Códigos de erro do PostgreSQL.
-const SEM_PERMISSAO = '42501';
-const VIOLA_CHAVE_ESTRANGEIRA = '23503';
-const VIOLA_UNICIDADE = '23505';
-const VIOLA_VERIFICACAO = '23514';
+const {
+  semPermissao: SEM_PERMISSAO,
+  violaChaveEstrangeira: VIOLA_CHAVE_ESTRANGEIRA,
+  violaUnicidade: VIOLA_UNICIDADE,
+  violaVerificacao: VIOLA_VERIFICACAO,
+} = ERROS_PG;
 
 // Os NIFs e os IBANs vêm sempre do gerador de dados fictícios (nunca escritos à mão).
 const [gabineteFicticio] = criarGerador(SEMENTE_DOS_TESTES).gabinetes({ empresasPorGabinete: 4 });
@@ -60,25 +75,6 @@ const ibanA = ficticio(ibans[0]);
 const ibanB = ficticio(ibans[1]);
 const ibansLivres = ibans.slice(2);
 
-interface ErroPg {
-  code?: string;
-  message: string;
-  constraint?: string;
-}
-
-async function comCliente<T>(
-  ligacao: ClientConfig,
-  trabalho: (cliente: pg.Client) => Promise<T>,
-): Promise<T> {
-  const cliente = new pg.Client(ligacao);
-  await cliente.connect();
-  try {
-    return await trabalho(cliente);
-  } finally {
-    await cliente.end();
-  }
-}
-
 /** Abre uma transação com o contexto das empresas dado, como na Tarefa 3, e faz sempre rollback. */
 async function comContexto<T>(
   cliente: pg.Client,
@@ -92,27 +88,6 @@ async function comContexto<T>(
   } finally {
     await cliente.query('rollback');
   }
-}
-
-async function erroDe(promessa: Promise<unknown>): Promise<ErroPg> {
-  try {
-    await promessa;
-  } catch (erro) {
-    return erro as ErroPg;
-  }
-  throw new Error('Esperava-se um erro do PostgreSQL, mas a instrução passou.');
-}
-
-/** Corre a instrução num savepoint e devolve o erro, deixando a transação utilizável. */
-async function erroNoSavepoint(
-  cliente: pg.Client,
-  texto: string,
-  valores: readonly unknown[],
-): Promise<ErroPg> {
-  await cliente.query('savepoint antes');
-  const erro = await erroDe(cliente.query(texto, [...valores]));
-  await cliente.query('rollback to savepoint antes');
-  return erro;
 }
 
 /** Uma regra de RLS como a lê o `pg_policies` (com o esquema no nome da tabela). */
@@ -415,6 +390,10 @@ describe('RLS na conta_bancaria', () => {
     ]);
     expect(porTabela.get('public.gabinete')).toEqual(['SELECT']);
     expect(porTabela.get('public.empresa')).toEqual(['SELECT']);
+    // Os utilizadores desativam-se, nunca se apagam (GL-06); o registo só se acrescenta (ADR-004).
+    expect(porTabela.get('public.utilizador')).toEqual(['SELECT', 'INSERT', 'UPDATE']);
+    expect(porTabela.get('public.sessao')).toEqual(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+    expect(porTabela.get('public.registo_gabinete')).toEqual(['SELECT', 'INSERT']);
     const perigosas = [...porTabela].flatMap(([nome, permissoes]) =>
       permissoes.filter((p) => p === 'TRUNCATE' || p === 'REFERENCES').map((p) => `${nome}: ${p}`),
     );
@@ -544,6 +523,9 @@ describe('esquema do Drizzle', () => {
     ['gabinete', gabinete],
     ['empresa', empresa],
     ['conta_bancaria', contaBancaria],
+    ['registo_gabinete', registoGabinete],
+    ['sessao', sessao],
+    ['utilizador', utilizador],
   ] as [string, PgTable][])('as restrições de %s são as da base de dados', async (nome, tabela) => {
     const config = getTableConfig(tabela);
     const noEsquema = [
