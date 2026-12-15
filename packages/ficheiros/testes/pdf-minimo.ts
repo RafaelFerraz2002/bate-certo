@@ -59,6 +59,17 @@ function cadeia(texto: string): number[] {
 
 const ascii = (texto: string): number[] => [...texto].map((c) => c.charCodeAt(0));
 
+/** Os bytes das partes, uns a seguir aos outros (sem espalhar arrays grandes, como uma imagem). */
+function juntar(...partes: readonly ArrayLike<number>[]): Uint8Array {
+  const bytes = new Uint8Array(partes.reduce((soma, p) => soma + p.length, 0));
+  let posicao = 0;
+  for (const parte of partes) {
+    bytes.set(parte, posicao);
+    posicao += parte.length;
+  }
+  return bytes;
+}
+
 /** O conteúdo de uma página com palavras: cada uma no seu sítio, esticada à largura da caixa. */
 function conteudoDasPalavras(pagina: PaginaNoPdf): number[] {
   const alturaPt = pagina.altura / ESCALA;
@@ -83,8 +94,8 @@ function conteudoDasPalavras(pagina: PaginaNoPdf): number[] {
  * uma imagem por baixo, a ocupar a página toda.
  */
 export function escreverPdf(paginas: readonly PaginaNoPdf[]): Uint8Array {
-  const objetos: number[][] = [];
-  const novo = (corpo: number[]): number => objetos.push(corpo);
+  const objetos: Uint8Array[] = [];
+  const novo = (corpo: ArrayLike<number>): number => objetos.push(juntar(corpo));
   const catalogo = novo([]);
   const arvore = novo([]);
   const fonte = novo(
@@ -102,14 +113,16 @@ export function escreverPdf(paginas: readonly PaginaNoPdf[]): Uint8Array {
         'jpeg' in pagina.imagem
           ? [pagina.imagem.jpeg, '/ColorSpace /DeviceRGB /Filter /DCTDecode']
           : [pagina.imagem.cinzento, '/ColorSpace /DeviceGray'];
-      const imagem = novo([
-        ...ascii(
-          `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} ${formato} ` +
-            `/BitsPerComponent 8 /Length ${dados.length} >>\nstream\n`,
+      const imagem = novo(
+        juntar(
+          ascii(
+            `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} ${formato} ` +
+              `/BitsPerComponent 8 /Length ${dados.length} >>\nstream\n`,
+          ),
+          dados,
+          ascii('\nendstream'),
         ),
-        ...dados,
-        ...ascii('\nendstream'),
-      ]);
+      );
       recursos += ` /XObject << /Im1 ${imagem} 0 R >>`;
       conteudo = ascii(`q ${largura} 0 0 ${altura} 0 0 cm /Im1 Do Q\n`);
     }
@@ -128,24 +141,28 @@ export function escreverPdf(paginas: readonly PaginaNoPdf[]): Uint8Array {
       ),
     );
   }
-  objetos[catalogo - 1] = ascii(`<< /Type /Catalog /Pages ${arvore} 0 R >>`);
-  objetos[arvore - 1] = ascii(
-    `<< /Type /Pages /Kids [${filhos.map((f) => `${f} 0 R`).join(' ')}] /Count ${filhos.length} >>`,
-  );
-
-  const bytes: number[] = ascii('%PDF-1.4\n');
-  const posicoes: number[] = [];
-  objetos.forEach((corpo, i) => {
-    posicoes.push(bytes.length);
-    bytes.push(...ascii(`${i + 1} 0 obj\n`), ...corpo, ...ascii('\nendobj\n'));
-  });
-  const xref = bytes.length;
-  bytes.push(
-    ...ascii(`xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`),
-    ...posicoes.flatMap((p) => ascii(`${p.toString().padStart(10, '0')} 00000 n \n`)),
-    ...ascii(
-      `trailer\n<< /Size ${objetos.length + 1} /Root ${catalogo} 0 R >>\nstartxref\n${xref}\n%%EOF\n`,
+  objetos[catalogo - 1] = juntar(ascii(`<< /Type /Catalog /Pages ${arvore} 0 R >>`));
+  objetos[arvore - 1] = juntar(
+    ascii(
+      `<< /Type /Pages /Kids [${filhos.map((f) => `${f} 0 R`).join(' ')}] /Count ${filhos.length} >>`,
     ),
   );
-  return Uint8Array.from(bytes);
+
+  const partes: ArrayLike<number>[] = [ascii('%PDF-1.4\n')];
+  let tamanho = partes[0]?.length ?? 0;
+  const posicoes: number[] = [];
+  objetos.forEach((corpo, i) => {
+    posicoes.push(tamanho);
+    const objeto = juntar(ascii(`${i + 1} 0 obj\n`), corpo, ascii('\nendobj\n'));
+    partes.push(objeto);
+    tamanho += objeto.length;
+  });
+  partes.push(
+    ascii(`xref\n0 ${objetos.length + 1}\n0000000000 65535 f \n`),
+    ...posicoes.map((p) => ascii(`${p.toString().padStart(10, '0')} 00000 n \n`)),
+    ascii(
+      `trailer\n<< /Size ${objetos.length + 1} /Root ${catalogo} 0 R >>\nstartxref\n${tamanho}\n%%EOF\n`,
+    ),
+  );
+  return juntar(...partes);
 }

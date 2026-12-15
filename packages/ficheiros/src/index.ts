@@ -28,6 +28,12 @@ export {
   type TipoDeColuna,
 } from './extratos/geometria.ts';
 export {
+  juntarTextoEOcr,
+  type LeituraDoPdf,
+  type ModoDaLeitura,
+} from './extratos/juntar-texto-e-ocr.ts';
+export { lerExtratoDoPdf, type OpcoesLeituraDoPdf } from './extratos/ler-extrato-do-pdf.ts';
+export {
   ErroExtratoSemMovimentos,
   LEITURA_EXTRATO,
   lerExtratoDePaginas,
@@ -74,6 +80,14 @@ export {
   type TotaisDoExtrato,
   type ValorLido,
 } from './extratos/movimentos.ts';
+export {
+  criarOcr,
+  ErroModeloOcr,
+  OCR_EXTRATOS,
+  type ImagemDaPagina,
+  type Ocr,
+  type OpcoesOcr,
+} from './extratos/ocr.ts';
 export {
   parecido,
   PESOS_RECONCILIACAO,

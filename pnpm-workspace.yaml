@@ -13,3 +13,5 @@ allowBuilds:
   esbuild: true
   # Telemetria do swagger-ui-dist (que vem com o @nestjs/swagger, #163): não corre.
   '@scarf/scarf': false
+  # Só o pedido de donativos do tesseract.js (opencollective-postinstall, #83): não corre.
+  tesseract.js: false

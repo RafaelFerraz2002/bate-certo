@@ -13,7 +13,12 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
-import { getDocument, Util, VerbosityLevel } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import {
+  getDocument,
+  Util,
+  VerbosityLevel,
+  type PDFDocumentProxy,
+} from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 import {
   ErroExtratoSemMovimentos,
@@ -102,7 +107,7 @@ const pastaDoPacote = (nome: string): string => `${join(pastaDoPdfjs, nome)}/`;
  */
 export async function comPdf<T>(
   bytes: Uint8Array,
-  usar: (documento: Awaited<ReturnType<typeof getDocument>['promise']>) => Promise<T>,
+  usar: (documento: PDFDocumentProxy) => Promise<T>,
 ): Promise<T> {
   const tarefa = getDocument({
     data: bytes.slice(),
@@ -118,35 +123,37 @@ export async function comPdf<T>(
   }
 }
 
+/** ⚠️ O texto do PDF já aberto (`comPdf`), página a página, como `extrairTextoDoPdf`. */
+export async function textoDoDocumento(documento: PDFDocumentProxy): Promise<PaginaDoPdf[]> {
+  const paginas: PaginaDoPdf[] = [];
+  for (let numero = 1; numero <= documento.numPages; numero++) {
+    const pagina = await documento.getPage(numero);
+    const larguraOriginal = pagina.getViewport({ scale: 1 }).width;
+    const viewport = pagina.getViewport({
+      scale: TOLERANCIAS_LINHAS.larguraDaPagina / larguraOriginal,
+    });
+    const { items } = await pagina.getTextContent();
+    const caracteres = items.reduce(
+      (soma, item) => soma + ('str' in item ? item.str.trim().length : 0),
+      0,
+    );
+    paginas.push({
+      largura: Math.round(viewport.width),
+      numero,
+      linhas: agruparEmLinhas(itensDoTexto(items, viewport)),
+      caracteres,
+    });
+  }
+  return paginas;
+}
+
 /**
  * ⚠️ O texto de um PDF, página a página: as palavras com a sua posição, na largura do leitor (1656
  * píxeis), agrupadas em linhas, e os caracteres de cada página. Em Node, sem canvas. As páginas
  * contam-se a partir do 1.
  */
-export async function extrairTextoDoPdf(bytes: Uint8Array): Promise<PaginaDoPdf[]> {
-  return comPdf(bytes, async (documento) => {
-    const paginas: PaginaDoPdf[] = [];
-    for (let numero = 1; numero <= documento.numPages; numero++) {
-      const pagina = await documento.getPage(numero);
-      const larguraOriginal = pagina.getViewport({ scale: 1 }).width;
-      const viewport = pagina.getViewport({
-        scale: TOLERANCIAS_LINHAS.larguraDaPagina / larguraOriginal,
-      });
-      const { items } = await pagina.getTextContent();
-      const caracteres = items.reduce(
-        (soma, item) => soma + ('str' in item ? item.str.trim().length : 0),
-        0,
-      );
-      paginas.push({
-        largura: Math.round(viewport.width),
-        numero,
-        linhas: agruparEmLinhas(itensDoTexto(items, viewport)),
-        caracteres,
-      });
-    }
-    return paginas;
-  });
-}
+export const extrairTextoDoPdf = (bytes: Uint8Array): Promise<PaginaDoPdf[]> =>
+  comPdf(bytes, textoDoDocumento);
 
 /** ⚠️ O PDF tem mais de 50 caracteres de texto por página, em média (como a app). */
 export function temTextoBastante(paginas: readonly PaginaDoPdf[]): boolean {

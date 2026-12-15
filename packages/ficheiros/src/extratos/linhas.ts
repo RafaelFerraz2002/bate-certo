@@ -88,7 +88,8 @@ export const alturaDe = (palavra: Palavra): number => palavra.caixa.y1 - palavra
 
 const porX = (a: Palavra, b: Palavra): number => a.caixa.x0 - b.caixa.x0;
 
-function criarLinha(palavras: readonly Palavra[]): Linha {
+/** Uma linha com as palavras dadas, pela ordem dada: o topo, o fundo, a altura e o texto. */
+export function criarLinha(palavras: readonly Palavra[]): Linha {
   const alturas = palavras.map(alturaDe).sort((a, b) => a - b);
   const mediana = alturas[Math.floor(alturas.length / 2)] ?? 0;
   return {
