@@ -1,40 +1,22 @@
 // A web compilada servida pela própria API (#164; ADR-001, secções 3 e 4: um só serviço no
-// gabinete). Os ficheiros da pasta servem-se como estão; qualquer outro GET fora de /api e de
-// /assets recebe o index.html, para o router da web tratar o endereço. Tudo o que está debaixo de
-// /api é só da API, mesmo que a pasta tenha um ficheiro com esse caminho.
+// gabinete). Só os ficheiros de assets/ (onde o Vite põe tudo o que compila) se servem como estão;
+// qualquer outro GET fora de /api recebe o index.html, para o router da web tratar o endereço.
+// Assim, nenhum caminho, por mais voltas que dê (codificado, com `..`, com as regras de nomes do
+// Windows), chega a outro ficheiro da pasta: as rotas de /api são sempre só da API.
 
 import { existsSync } from 'node:fs';
-import { join, posix, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { Logger, type INestApplication } from '@nestjs/common';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { PREFIXO_DAS_ROTAS } from '../../prefixo-das-rotas.ts';
 
-/**
- * O caminho do pedido como o `express.static` o procura no disco: descodificado (`/%61pi` é
- * `/api`), com as barras de Windows como barras, sem `//`, `/./` nem `..`, e sem os pontos e
- * espaços no fim de cada pasta, que o Windows ignora (`api.` é `api`). Em minúsculas, porque nem as
- * rotas do Express nem o disco do Windows distinguem maiúsculas. `undefined` se estiver mal
- * codificado.
- */
-function normalizar(caminho: string): string | undefined {
-  try {
-    return posix
-      .normalize(decodeURIComponent(caminho).replaceAll('\\', '/'))
-      .split('/')
-      .map((parte) => parte.replace(/[. ]+$/, ''))
-      .join('/')
-      .toLowerCase();
-  } catch {
-    return undefined;
-  }
-}
+/** A pasta dos ficheiros compilados, dentro da web e no endereço. */
+const ASSETS = 'assets';
 
-/**
- * O pedido está debaixo de `/<pasta>`, no caminho tal como veio ou no caminho do disco? Os dois
- * contam: `/api/%2E%2E/assets` é da API, e `/%61pi` também.
- */
-function estaDebaixoDe(caminhos: readonly string[], pasta: string): boolean {
-  return caminhos.some((caminho) => caminho === `/${pasta}` || caminho.startsWith(`/${pasta}/`));
+/** `caminho` está debaixo de `/<pasta>`? Sem distinguir maiúsculas, como as rotas do Express. */
+function estaDebaixoDe(caminho: string, pasta: string): boolean {
+  const minusculas = caminho.toLowerCase();
+  return minusculas === `/${pasta}` || minusculas.startsWith(`/${pasta}/`);
 }
 
 /**
@@ -51,24 +33,16 @@ export function servirWeb(app: INestApplication, pasta: string | undefined): voi
     );
     return;
   }
-  // Sem redirecionar /assets para /assets/: uma pasta não é uma página.
-  const ficheiros = express.static(raiz, { index: false, redirect: false });
-  const enviarIndex = (resposta: Response, seguinte: NextFunction) =>
-    resposta.sendFile('index.html', { root: raiz }, (erro?: Error) => erro && seguinte(erro));
-
+  // Um erro do disco ao ler um ficheiro segue como erro (500). Sem redirecionar /assets para
+  // /assets/: uma pasta não é uma página.
+  app.use(`/${ASSETS}`, express.static(join(raiz, ASSETS), { index: false, redirect: false }));
   app.use((pedido: Request, resposta: Response, seguinte: NextFunction) => {
-    const normalizado = normalizar(pedido.path);
-    const caminhos = [pedido.path.toLowerCase(), normalizado ?? ''];
     const daWeb =
       (pedido.method === 'GET' || pedido.method === 'HEAD') &&
-      normalizado !== undefined &&
-      !estaDebaixoDe(caminhos, PREFIXO_DAS_ROTAS);
-    if (!daWeb) return seguinte();
-    ficheiros(pedido, resposta, (erro?: unknown) => {
-      // Um erro do disco (não um ficheiro em falta) segue como erro, e não como a página.
-      if (erro) return seguinte(erro);
+      !estaDebaixoDe(pedido.path, PREFIXO_DAS_ROTAS) &&
       // Um ficheiro compilado em falta (de uma versão anterior) dá 404, e não uma página HTML.
-      return estaDebaixoDe(caminhos, 'assets') ? seguinte() : enviarIndex(resposta, seguinte);
-    });
+      !estaDebaixoDe(pedido.path, ASSETS);
+    if (!daWeb) return seguinte();
+    resposta.sendFile('index.html', { root: raiz }, (erro?: Error) => erro && seguinte(erro));
   });
 }

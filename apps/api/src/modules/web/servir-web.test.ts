@@ -59,8 +59,10 @@ describe('com a web compilada', () => {
     // Um ficheiro da web com o caminho de uma rota da API (por exemplo, vindo de public/api/).
     mkdirSync(join(pasta, 'api'));
     writeFileSync(join(pasta, 'api', 'nao-existe'), 'FICHEIRO');
+    // Outro ficheiro fora de assets/, que também nunca se serve.
+    writeFileSync(join(pasta, 'segredo.txt'), 'SEGREDO');
     // Uma ligação simbólica para si própria: o disco dá um erro (ELOOP) ao lê-la.
-    symlinkSync('em-ciclo', join(pasta, 'em-ciclo'));
+    symlinkSync('em-ciclo.js', join(pasta, 'assets', 'em-ciclo.js'));
     ({ app, url } = await appComWeb(pasta));
   });
 
@@ -122,46 +124,50 @@ describe('com a web compilada', () => {
     expect(await (await fetch(`${url}/API/saude`)).json()).toEqual({ estado: 'ok' });
   });
 
-  it('um caminho codificado ou com barras a mais também é da API', async () => {
+  it('nenhum caminho chega a um ficheiro da pasta fora de assets/', async () => {
     const caminhos = [
+      '/segredo.txt',
       '/%61pi/nao-existe',
-      '/%41PI/nao-existe',
       '//api/nao-existe',
       '/./api/nao-existe',
       '/api%2Fnao-existe',
       '/api%5Cnao-existe',
-      // O Windows ignora os pontos e os espaços no fim de cada pasta: `api.` é a pasta `api`.
+      // O Windows ignora os pontos e espaços no fim de cada pasta e abre a pasta pelo seu fluxo.
       '/api./nao-existe',
       '/api%20/nao-existe',
-      '/api.%20/nao-existe',
-      // Um `..` codificado não tira um pedido de /api.
-      '/api/%2E%2E/assets/app-1234.js',
-      '/api/%2e%2e',
+      '/%20/api/nao-existe',
+      '/api::$INDEX_ALLOCATION/nao-existe',
+      '/api/%2E%2E/segredo.txt',
+      '/assets/%2E%2E/api/nao-existe',
+      '/assets/..%5Capi%5Cnao-existe',
     ];
     for (const caminho of caminhos) {
       const resposta = await getCru(url, caminho);
-      expect(resposta.status, caminho).toBe(404);
       expect(resposta.corpo, caminho).not.toBe('FICHEIRO');
+      expect(resposta.corpo, caminho).not.toBe('SEGREDO');
     }
   });
 
-  it('um caminho codificado de /assets também dá 404, e não o index.html', async () => {
-    for (const caminho of ['/%61ssets/em-falta.js', '//assets/em-falta.js']) {
-      const resposta = await fetch(`${url}${caminho}`);
+  it('um caminho de /api com um `..` codificado continua a ser da API', async () => {
+    for (const caminho of ['/api/%2E%2E/assets/app-1234.js', '/api/%2e%2e']) {
+      const resposta = await getCru(url, caminho);
       expect(resposta.status, caminho).toBe(404);
+      expect(resposta.corpo, caminho).not.toBe(SCRIPT);
     }
   });
 
-  it('um caminho mal codificado não rebenta e não serve a web', async () => {
-    const resposta = await fetch(`${url}/%E0%A4%A`);
-    expect(resposta.status).toBe(404);
+  it('um caminho mal codificado não rebenta', async () => {
+    for (const caminho of ['/%E0%A4%A', '/assets/%E0%A4%A']) {
+      expect((await getCru(url, caminho)).status, caminho).toBeLessThan(500);
+    }
   });
 
-  it('um erro ao ler um ficheiro dá erro, e não o index.html', async () => {
-    const resposta = await fetch(`${url}/em-ciclo`);
+  it('um erro ao ler um ficheiro compilado dá erro, e não o index.html', async () => {
+    const resposta = await fetch(`${url}/assets/em-ciclo.js`);
     expect(resposta.status).toBe(500);
-    const corpo = await resposta.text();
-    expect(corpo).toBe(JSON.stringify({ statusCode: 500, message: 'Internal Server Error' }));
+    expect(await resposta.text()).toBe(
+      JSON.stringify({ statusCode: 500, message: 'Internal Server Error' }),
+    );
   });
 
   it('só os GET e HEAD recebem a web', async () => {
