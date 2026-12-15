@@ -14,7 +14,13 @@ import { join } from 'node:path';
 
 import Tesseract from 'tesseract.js';
 
-import { criarLinha, type Caixa, type Linha, type PaginaLida } from './linhas.ts';
+import {
+  criarLinha,
+  TOLERANCIAS_LINHAS,
+  type Caixa,
+  type Linha,
+  type PaginaLida,
+} from './linhas.ts';
 
 /**
  * ⚠️ Os parâmetros provisórios do OCR, copiados da app Gabinete 1.10.30 (app/template.html, getOcr e
@@ -32,7 +38,7 @@ export const OCR_EXTRATOS = Object.freeze({
     preserve_interword_spaces: '1',
   }),
   /** A largura da página em imagem, numa digitalização. */
-  larguraSemTexto: 1656,
+  larguraSemTexto: TOLERANCIAS_LINHAS.larguraDaPagina,
   /** A largura, numa página com texto ilegível (mais resolução). */
   larguraComTexto: 2480,
   /** Uma página com mais caracteres de texto do que isto desenha-se com a `larguraComTexto`. */
@@ -115,7 +121,10 @@ export async function criarOcr({ pastaDoModelo, caminhoDoTrabalhador }: OpcoesOc
   await trabalhador.setParameters(OCR_EXTRATOS.parametros);
   return {
     async ocrDaPagina(imagem, numero = 1) {
-      const { data } = await trabalhador.recognize(Buffer.from(imagem.png), {}, { blocks: true });
+      const { png } = imagem;
+      // Uma vista sobre os mesmos bytes, sem os copiar.
+      const bytes = Buffer.from(png.buffer, png.byteOffset, png.byteLength);
+      const { data } = await trabalhador.recognize(bytes, {}, { blocks: true });
       return { largura: imagem.largura, numero, linhas: linhasDoOcr(data.blocks) };
     },
     async terminar() {

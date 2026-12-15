@@ -45,8 +45,8 @@ export async function desenharPagina(
 }
 
 /** ⚠️ Mais resolução numa página com texto que não se aproveitou (mais de 50 caracteres). */
-const larguraDoOcr = (pagina: PaginaDoPdf | undefined): number =>
-  (pagina?.caracteres ?? 0) > OCR_EXTRATOS.caracteresParaMaisResolucao
+const larguraDoOcr = ({ caracteres }: PaginaDoPdf): number =>
+  caracteres > OCR_EXTRATOS.caracteresParaMaisResolucao
     ? OCR_EXTRATOS.larguraComTexto
     : OCR_EXTRATOS.larguraSemTexto;
 
@@ -80,10 +80,12 @@ export async function lerExtratoDoPdf(
     const escolha = escolherModo(doTexto, opcoes);
     if (escolha.modo === 'texto') return { extrato: escolha.extrato, modo: 'texto' };
     const paginas: PaginaLida[] = [];
-    for (let numero = 1; numero <= documento.numPages; numero++) {
-      const pagina = await documento.getPage(numero);
-      const imagem = await desenharPagina(pagina, larguraDoOcr(doTexto[numero - 1]));
-      paginas.push(await ocr.ocrDaPagina(imagem, numero));
+    for (const texto of doTexto) {
+      const pagina = await documento.getPage(texto.numero);
+      const imagem = await desenharPagina(pagina, larguraDoOcr(texto));
+      paginas.push(await ocr.ocrDaPagina(imagem, texto.numero));
+      // Larga já as imagens descodificadas da página (numa digitalização, dezenas de MB).
+      pagina.cleanup();
     }
     const doOcr = lerOuNull(paginas, opcoes);
     const leitura = escolha.doTexto

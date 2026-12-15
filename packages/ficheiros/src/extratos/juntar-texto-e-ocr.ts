@@ -62,10 +62,8 @@ function metadadosJuntos(texto: MetadadosExtrato, ocr: MetadadosExtrato): Metada
   for (const campo of METADADOS_DO_OCR) {
     if (!texto[campo] && ocr[campo] !== undefined) juntos[campo] = ocr[campo];
   }
-  if (!texto.ibanValido && ocr.ibanValido) {
-    juntos.iban = ocr.iban;
-    juntos.ibanValido = true;
-  }
+  // O `ibanValido` do OCR já veio no ciclo (o do texto não era verdadeiro).
+  if (!texto.ibanValido && ocr.ibanValido) juntos.iban = ocr.iban;
   return juntos;
 }
 

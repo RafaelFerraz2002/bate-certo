@@ -10,6 +10,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { escreverPdf, type PaginaNoPdf } from '../../testes/pdf-minimo.ts';
+import { ErroDatasExtrato } from './datas.ts';
 import { ErroExtratoSemMovimentos } from './ler-extrato.ts';
 import { desenharPagina, lerExtratoDoPdf } from './ler-extrato-do-pdf.ts';
 import { agruparEmLinhas, type ItemDeTexto, type PaginaLida } from './linhas.ts';
@@ -163,5 +164,9 @@ describe('lerExtratoDoPdf: texto, OCR ou texto + OCR', () => {
       anoPorOmissao: 2026,
     });
     expect(leitura.extrato.movimentos.every((m) => m.dataLancamento.ano === 2026)).toBe(true);
+    // Sem o ano por omissão, o erro das datas da leitura do OCR passa a quem chama.
+    await expect(
+      lerExtratoDoPdf(escreverPdf([DIGITALIZADA]), { ocr: ocrAFingir(comoOcr(semAno)) }),
+    ).rejects.toThrow(ErroDatasExtrato);
   });
 });
