@@ -178,3 +178,19 @@ export function lerExtratoDePaginas(
     textoComPerdas: leitura.textoComPerdas,
   };
 }
+
+/**
+ * `lerExtratoDePaginas` sem o erro de não haver movimentos: dá `null` (para quem passa então ao OCR,
+ * #82 e #83). Os outros erros passam.
+ */
+export function lerExtratoOuNull(
+  paginas: readonly PaginaLida[],
+  opcoes: OpcoesLeituraExtrato = {},
+): ExtratoLidoDoPdf | null {
+  try {
+    return lerExtratoDePaginas(paginas, opcoes);
+  } catch (erro) {
+    if (erro instanceof ErroExtratoSemMovimentos) return null;
+    throw erro;
+  }
+}

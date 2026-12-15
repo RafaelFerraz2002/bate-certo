@@ -17,12 +17,13 @@ import {
   getDocument,
   Util,
   VerbosityLevel,
+  type PageViewport,
   type PDFDocumentProxy,
+  type PDFPageProxy,
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 import {
-  ErroExtratoSemMovimentos,
-  lerExtratoDePaginas,
+  lerExtratoOuNull,
   type ExtratoLidoDoPdf,
   type OpcoesLeituraExtrato,
 } from './ler-extrato.ts';
@@ -123,15 +124,20 @@ export async function comPdf<T>(
   }
 }
 
+/**
+ * O viewport da página à escala que lhe dá `largura` píxeis (como a app): o mesmo no texto e na
+ * imagem do OCR, para as posições baterem.
+ */
+export function viewportComLargura(pagina: PDFPageProxy, largura: number): PageViewport {
+  return pagina.getViewport({ scale: largura / pagina.getViewport({ scale: 1 }).width });
+}
+
 /** ⚠️ O texto do PDF já aberto (`comPdf`), página a página, como `extrairTextoDoPdf`. */
 export async function textoDoDocumento(documento: PDFDocumentProxy): Promise<PaginaDoPdf[]> {
   const paginas: PaginaDoPdf[] = [];
   for (let numero = 1; numero <= documento.numPages; numero++) {
     const pagina = await documento.getPage(numero);
-    const larguraOriginal = pagina.getViewport({ scale: 1 }).width;
-    const viewport = pagina.getViewport({
-      scale: TOLERANCIAS_LINHAS.larguraDaPagina / larguraOriginal,
-    });
+    const viewport = viewportComLargura(pagina, TOLERANCIAS_LINHAS.larguraDaPagina);
     const { items } = await pagina.getTextContent();
     const caracteres = items.reduce(
       (soma, item) => soma + ('str' in item ? item.str.trim().length : 0),
@@ -181,11 +187,7 @@ export function escolherModo(
   paginas: readonly PaginaDoPdf[],
   opcoes: OpcoesLeituraExtrato = {},
 ): ModoDoPdf {
-  if (!temTextoBastante(paginas)) return { modo: 'ocr' };
-  try {
-    return modoDaLeitura(lerExtratoDePaginas(paginas, opcoes));
-  } catch (erro) {
-    if (erro instanceof ErroExtratoSemMovimentos) return modoDaLeitura(null);
-    throw erro;
-  }
+  return temTextoBastante(paginas)
+    ? modoDaLeitura(lerExtratoOuNull(paginas, opcoes))
+    : { modo: 'ocr' };
 }

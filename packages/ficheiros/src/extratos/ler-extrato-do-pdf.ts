@@ -15,13 +15,18 @@ import { juntarTextoEOcr, type LeituraDoPdf } from './juntar-texto-e-ocr.ts';
 import {
   ErroExtratoSemMovimentos,
   LEITURA_EXTRATO,
-  lerExtratoDePaginas,
-  type ExtratoLidoDoPdf,
+  lerExtratoOuNull,
   type OpcoesLeituraExtrato,
 } from './ler-extrato.ts';
 import type { PaginaLida } from './linhas.ts';
 import { OCR_EXTRATOS, type ImagemDaPagina, type Ocr } from './ocr.ts';
-import { comPdf, escolherModo, textoDoDocumento, type PaginaDoPdf } from './texto-do-pdf.ts';
+import {
+  comPdf,
+  escolherModo,
+  textoDoDocumento,
+  viewportComLargura,
+  type PaginaDoPdf,
+} from './texto-do-pdf.ts';
 
 export interface OpcoesLeituraDoPdf extends OpcoesLeituraExtrato {
   /** O OCR das páginas (`criarOcr`): só se usa se o texto não chegar. */
@@ -33,8 +38,7 @@ export async function desenharPagina(
   pagina: PDFPageProxy,
   largura: number,
 ): Promise<ImagemDaPagina> {
-  const original = pagina.getViewport({ scale: 1 });
-  const viewport = pagina.getViewport({ scale: largura / original.width });
+  const viewport = viewportComLargura(pagina, largura);
   const canvas = createCanvas(Math.round(viewport.width), Math.round(viewport.height));
   const contexto = canvas.getContext('2d');
   contexto.fillStyle = '#fff';
@@ -49,19 +53,6 @@ const larguraDoOcr = ({ caracteres }: PaginaDoPdf): number =>
   caracteres > OCR_EXTRATOS.caracteresParaMaisResolucao
     ? OCR_EXTRATOS.larguraComTexto
     : OCR_EXTRATOS.larguraSemTexto;
-
-/** A leitura das páginas do OCR; `null` sem movimentos (os outros erros passam). */
-function lerOuNull(
-  paginas: readonly PaginaLida[],
-  opcoes: OpcoesLeituraExtrato,
-): ExtratoLidoDoPdf | null {
-  try {
-    return lerExtratoDePaginas(paginas, opcoes);
-  } catch (erro) {
-    if (erro instanceof ErroExtratoSemMovimentos) return null;
-    throw erro;
-  }
-}
 
 /**
  * ⚠️ Lê um extrato em PDF, como a app: primeiro o texto (`escolherModo`); se não chegar, o OCR de
@@ -87,7 +78,7 @@ export async function lerExtratoDoPdf(
       // Larga já as imagens descodificadas da página (numa digitalização, dezenas de MB).
       pagina.cleanup();
     }
-    const doOcr = lerOuNull(paginas, opcoes);
+    const doOcr = lerExtratoOuNull(paginas, opcoes);
     const leitura = escolha.doTexto
       ? juntarTextoEOcr(escolha.doTexto, doOcr)
       : doOcr && { extrato: doOcr, modo: 'ocr' as const };
