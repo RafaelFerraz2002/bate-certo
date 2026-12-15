@@ -36,7 +36,11 @@ export const utilizador = pgTable(
     check('utilizador_nome_preenchido', sql`btrim(${t.nome}, E' \\t\\n\\r') <> ''`),
     check('utilizador_nome_utilizador_forma', sql`${t.nomeUtilizador} ~ '^[a-z0-9.-]{3,32}$'`),
     check('utilizador_hash_password_forma', sql`${t.hashPassword} like '$argon2id$%'`),
-    check('utilizador_papel_valido', sql`${t.papel} in ('administrador', 'colaborador')`),
+    // O `enum` do `text` só vale no TypeScript: a base de dados confere a mesma lista.
+    check(
+      'utilizador_papel_valido',
+      sql`${t.papel} in (${sql.raw(PAPEIS.map((papel) => `'${papel}'`).join(', '))})`,
+    ),
     check('utilizador_falhas_seguidas_nao_negativas', sql`${t.falhasSeguidas} >= 0`),
     // Único no gabinete ⚠️ (decidido com o dono a 2026-12-12).
     unique('utilizador_gabinete_nome_utilizador_unico').on(t.gabineteId, t.nomeUtilizador),

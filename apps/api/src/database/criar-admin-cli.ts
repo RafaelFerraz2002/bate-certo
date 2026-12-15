@@ -6,7 +6,7 @@
 
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
-import { criarAdmin } from './criar-admin.ts';
+import { criarAdmin, type PedidoCriarAdmin } from './criar-admin.ts';
 
 const USO =
   'Uso: criar-admin [--gabinete <nome>] --nome <nome> --utilizador <nome de utilizador>, ' +
@@ -22,16 +22,16 @@ export interface EntradaCriarAdmin {
   readonly escreverErro: (texto: string) => void;
 }
 
-interface Argumentos {
-  gabinete?: string;
-  nome: string;
-  utilizador: string;
-}
-
-function lerArgumentos(argumentos: readonly string[]): Argumentos | undefined {
+/**
+ * O pedido sem a password, ou `undefined` se os argumentos estiverem errados. Um `--` à frente (de
+ * quem chama pelo pnpm com `criar-admin -- --gabinete …`) não conta.
+ */
+function lerArgumentos(
+  argumentos: readonly string[],
+): Omit<PedidoCriarAdmin, 'password'> | undefined {
   try {
     const { values } = parseArgs({
-      args: [...argumentos],
+      args: argumentos[0] === '--' ? argumentos.slice(1) : [...argumentos],
       options: {
         gabinete: { type: 'string' },
         nome: { type: 'string' },
@@ -42,7 +42,7 @@ function lerArgumentos(argumentos: readonly string[]): Argumentos | undefined {
     });
     const { gabinete, nome, utilizador } = values;
     if (nome === undefined || utilizador === undefined) return undefined;
-    return { ...(gabinete === undefined ? {} : { gabinete }), nome, utilizador };
+    return { ...(gabinete === undefined ? {} : { gabinete }), nome, nomeUtilizador: utilizador };
   } catch {
     // Um argumento desconhecido (por exemplo, --password) ou sem valor.
     return undefined;
@@ -93,22 +93,14 @@ export async function executarCriarAdmin(entrada: EntradaCriarAdmin): Promise<nu
     return 1;
   }
 
-  const resultado = await criarAdmin(
-    { connectionString: url },
-    {
-      ...(argumentos.gabinete === undefined ? {} : { gabinete: argumentos.gabinete }),
-      nome: argumentos.nome,
-      nomeUtilizador: argumentos.utilizador,
-      password,
-    },
-  );
+  const resultado = await criarAdmin({ connectionString: url }, { ...argumentos, password });
   if (!resultado.criado) {
     entrada.escreverErro(resultado.mensagem);
     return 1;
   }
   const novo = resultado.gabineteCriado ? ' (gabinete novo)' : '';
   entrada.escrever(
-    `Administrador «${argumentos.utilizador}» criado no gabinete «${resultado.gabineteNome}»${novo}. ` +
+    `Administrador «${argumentos.nomeUtilizador}» criado no gabinete «${resultado.gabineteNome}»${novo}. ` +
       'A password é temporária: tem de ser mudada na primeira entrada.',
   );
   return 0;
@@ -116,8 +108,7 @@ export async function executarCriarAdmin(entrada: EntradaCriarAdmin): Promise<nu
 
 if (import.meta.main) {
   process.exitCode = await executarCriarAdmin({
-    // Um `--` à frente (de quem chama pelo pnpm com `-- --gabinete …`) não conta.
-    argumentos: process.argv.slice(process.argv[2] === '--' ? 3 : 2),
+    argumentos: process.argv.slice(2),
     ambiente: process.env,
     lerPassword: lerStdin,
     escrever: console.log,

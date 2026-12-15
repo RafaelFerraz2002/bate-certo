@@ -1,8 +1,10 @@
 // Ajudas dos testes da base de dados com o `pg` direto (os testes da RLS, das tabelas e do
 // criar-admin). Ficam aqui porque só o código de apps/api/src/database pode usar o `pg`.
 
-import pg from 'pg';
-import type { ClientConfig } from './preparar-base.ts';
+import type pg from 'pg';
+
+// O mesmo ciclo da ligação do preparar-base.ts, com o nome que os testes usam.
+export { comLigacao as comCliente } from './preparar-base.ts';
 
 /** Códigos de erro do PostgreSQL usados nos testes. */
 export const ERROS_PG = Object.freeze({
@@ -17,20 +19,6 @@ export interface ErroPg {
   code?: string;
   message: string;
   constraint?: string;
-}
-
-/** Abre uma ligação, corre o trabalho e fecha-a sempre. */
-export async function comCliente<T>(
-  ligacao: ClientConfig,
-  trabalho: (cliente: pg.Client) => Promise<T>,
-): Promise<T> {
-  const cliente = new pg.Client(ligacao);
-  await cliente.connect();
-  try {
-    return await trabalho(cliente);
-  } finally {
-    await cliente.end();
-  }
 }
 
 /** Corre o trabalho numa transação que acaba sempre em rollback: o teste não deixa rasto. */

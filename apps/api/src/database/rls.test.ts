@@ -53,13 +53,6 @@ const REGRA_POR_EMPRESA =
 // Por isso nenhuma é aceite sem ser revista e posta aqui, com o motivo. Hoje, nenhuma.
 const RELACOES_PERMITIDAS: readonly string[] = [];
 
-const {
-  semPermissao: SEM_PERMISSAO,
-  violaChaveEstrangeira: VIOLA_CHAVE_ESTRANGEIRA,
-  violaUnicidade: VIOLA_UNICIDADE,
-  violaVerificacao: VIOLA_VERIFICACAO,
-} = ERROS_PG;
-
 // Os NIFs e os IBANs vêm sempre do gerador de dados fictícios (nunca escritos à mão).
 const [gabineteFicticio] = criarGerador(SEMENTE_DOS_TESTES).gabinetes({ empresasPorGabinete: 4 });
 const empresasFicticias = gabineteFicticio?.empresas ?? [];
@@ -210,7 +203,7 @@ describe('RLS na conta_bancaria', () => {
         ),
       ),
     );
-    expect(erro.code).toBe(SEM_PERMISSAO);
+    expect(erro.code).toBe(ERROS_PG.semPermissao);
     expect(erro.message).toMatch(/new row violates row-level security policy/);
   });
 
@@ -225,7 +218,7 @@ describe('RLS na conta_bancaria', () => {
         ),
       ),
     );
-    expect(erro.code).toBe(SEM_PERMISSAO);
+    expect(erro.code).toBe(ERROS_PG.semPermissao);
     expect(erro.message).toMatch(/new row violates row-level security policy/);
   });
 
@@ -424,7 +417,7 @@ describe('RLS na conta_bancaria', () => {
             contaA,
           ]),
         );
-        expect(erro.code).toBe(VIOLA_CHAVE_ESTRANGEIRA);
+        expect(erro.code).toBe(ERROS_PG.violaChaveEstrangeira);
       } finally {
         await cliente.query('rollback');
       }
@@ -447,7 +440,7 @@ describe('verificações da conta_bancaria', () => {
       try {
         for (const invalido of [comEspacos, comMinusculas, curto]) {
           const erro = await erroNoSavepoint(cliente, inserirConta, [empresaA, invalido, null]);
-          expect(erro.code, `IBAN «${invalido}»`).toBe(VIOLA_VERIFICACAO);
+          expect(erro.code, `IBAN «${invalido}»`).toBe(ERROS_PG.violaVerificacao);
           expect(erro.constraint).toBe('conta_bancaria_iban_forma');
         }
         const { rowCount } = await cliente.query(inserirConta, [empresaA, iban, null]);
@@ -470,7 +463,7 @@ describe('verificações da conta_bancaria', () => {
         // A mesma subconta duas vezes na mesma empresa (com IBANs diferentes).
         await cliente.query(inserirConta, [empresaA, i3, '1299']);
         const erro = await erroNoSavepoint(cliente, inserirConta, [empresaA, i4, '1299']);
-        expect(erro.code).toBe(VIOLA_UNICIDADE);
+        expect(erro.code).toBe(ERROS_PG.violaUnicidade);
         expect(erro.constraint).toBe('conta_bancaria_empresa_conta_contabilistica_unica');
 
         // A mesma subconta noutra empresa.
@@ -499,7 +492,7 @@ describe('verificações da conta_bancaria', () => {
           'insert into empresa (gabinete_id, nome, nif) values ($1, $2, $3)',
           [gabineteId, fict.nome, fict.nif.slice(0, 8)],
         );
-        expect(erroNif.code).toBe(VIOLA_VERIFICACAO);
+        expect(erroNif.code).toBe(ERROS_PG.violaVerificacao);
         expect(erroNif.constraint).toBe('empresa_nif_forma');
 
         const erroSubconta = await erroNoSavepoint(cliente, inserirConta, [
@@ -507,7 +500,7 @@ describe('verificações da conta_bancaria', () => {
           ficticio(ibansLivres[0]),
           '2201',
         ]);
-        expect(erroSubconta.code).toBe(VIOLA_VERIFICACAO);
+        expect(erroSubconta.code).toBe(ERROS_PG.violaVerificacao);
         expect(erroSubconta.constraint).toBe('conta_bancaria_conta_contabilistica_forma');
       } finally {
         await cliente.query('rollback');

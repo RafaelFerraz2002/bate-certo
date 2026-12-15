@@ -6,7 +6,7 @@ import { criarGerador, SEMENTE_DOS_TESTES } from '@bate-certo/dados-ficticios';
 import type pg from 'pg';
 import { beforeAll, describe, expect, inject, it } from 'vitest';
 import { CASOS_DO_NOME_DE_UTILIZADOR } from '../../testes/nomes-de-utilizador.ts';
-import { calcularHash } from '../modules/autenticacao/index.ts';
+import { calcularHash, FORMA_DO_NOME_DE_UTILIZADOR } from '../modules/autenticacao/index.ts';
 import {
   comCliente,
   erroDe,
@@ -89,6 +89,16 @@ describe('utilizador', () => {
         }
       }),
     );
+  });
+
+  it('a verificação do nome de utilizador é a mesma expressão da FORMA_DO_NOME_DE_UTILIZADOR', async () => {
+    const { rows } = await comCliente(admin, (cliente) =>
+      cliente.query<{ definicao: string }>(
+        `select pg_get_constraintdef(oid) as definicao from pg_constraint
+          where conname = 'utilizador_nome_utilizador_forma'`,
+      ),
+    );
+    expect(rows[0]?.definicao).toContain(`'${FORMA_DO_NOME_DE_UTILIZADOR.source}'`);
   });
 
   it('o nome de utilizador é único no gabinete, e pode repetir-se noutro gabinete', async () => {
