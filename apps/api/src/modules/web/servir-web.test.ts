@@ -1,7 +1,7 @@
 // A API serve a web compilada (#164; ADR-001, secção 3): os ficheiros da pasta, e o index.html nas
 // rotas da aplicação, mas nunca nas de /api.
 
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -41,6 +41,8 @@ describe('com a web compilada', () => {
     // Um ficheiro da web com o caminho de uma rota da API (por exemplo, vindo de public/api/).
     mkdirSync(join(pasta, 'api'));
     writeFileSync(join(pasta, 'api', 'nao-existe'), 'FICHEIRO');
+    // Uma ligação simbólica para si própria: o disco dá um erro (ELOOP) ao lê-la.
+    symlinkSync('em-ciclo', join(pasta, 'em-ciclo'));
     ({ app, url } = await appComWeb(pasta));
   });
 
@@ -100,6 +102,41 @@ describe('com a web compilada', () => {
       expect(resposta.headers.get('content-type'), caminho).toContain('application/json');
     }
     expect(await (await fetch(`${url}/API/saude`)).json()).toEqual({ estado: 'ok' });
+  });
+
+  it('um caminho codificado ou com barras a mais também é da API', async () => {
+    const caminhos = [
+      '/%61pi/nao-existe',
+      '/%41PI/nao-existe',
+      '//api/nao-existe',
+      '/./api/nao-existe',
+      '/api%2Fnao-existe',
+      '/api%5Cnao-existe',
+    ];
+    for (const caminho of caminhos) {
+      const resposta = await fetch(`${url}${caminho}`);
+      expect(resposta.status, caminho).toBe(404);
+      expect(await resposta.text(), caminho).not.toBe('FICHEIRO');
+    }
+  });
+
+  it('um caminho codificado de /assets também dá 404, e não o index.html', async () => {
+    for (const caminho of ['/%61ssets/em-falta.js', '//assets/em-falta.js']) {
+      const resposta = await fetch(`${url}${caminho}`);
+      expect(resposta.status, caminho).toBe(404);
+    }
+  });
+
+  it('um caminho mal codificado não rebenta e não serve a web', async () => {
+    const resposta = await fetch(`${url}/%E0%A4%A`);
+    expect(resposta.status).toBe(404);
+  });
+
+  it('um erro ao ler um ficheiro dá erro, e não o index.html', async () => {
+    const resposta = await fetch(`${url}/em-ciclo`);
+    expect(resposta.status).toBe(500);
+    const corpo = await resposta.text();
+    expect(corpo).toBe(JSON.stringify({ statusCode: 500, message: 'Internal Server Error' }));
   });
 
   it('só os GET e HEAD recebem a web', async () => {
