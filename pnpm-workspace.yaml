@@ -13,3 +13,8 @@ allowBuilds:
   esbuild: true
   # Telemetria do swagger-ui-dist (que vem com o @nestjs/swagger, #163): não corre.
   '@scarf/scarf': false
+
+# Skills de agentes que os pacotes trazem e o pnpm instalaria: não se instalam.
+permissions:
+  '@tanstack/react-router':
+    skills: false
