@@ -58,6 +58,22 @@ jobs:
         env:
           BATE_CERTO_PG_SUPERUTILIZADOR: ${{ steps.postgres.outputs.connection-uri }}
 
+  ponta-a-ponta:
+    name: Ponta a ponta
+    # A web servida pela API, em Chromium, Firefox e WebKit, com a verificação de acessibilidade
+    # (ADR-005, secção 5; #164). Só em Linux: o Windows já corre os testes do job Verificar.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      # Os browsers da versão do Playwright do apps/web (Chromium, Firefox e WebKit, os do
+      # playwright.config.ts) e as bibliotecas do sistema de que precisam.
+      - run: pnpm --filter @bate-certo/web exec playwright install --with-deps
+      - run: pnpm test:e2e
+
   dados-reais:
     name: Dados reais
     runs-on: ubuntu-latest

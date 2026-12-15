@@ -20,7 +20,22 @@ describe('lerConfiguracao', () => {
       porta: 3000,
       endereco: '127.0.0.1',
       logs: { nivel: 'info', ficheiro: 'logs/api.log' },
+      web: '../web/dist',
     });
+  });
+
+  it('lê a pasta da web compilada (#164)', () => {
+    const configuracao = lerConfiguracao({
+      BATE_CERTO_PG_APP: URL_VALIDO,
+      BATE_CERTO_WEB_PASTA: 'C:\\BateCerto\\web',
+    });
+    expect(configuracao.web).toBe('C:\\BateCerto\\web');
+  });
+
+  it('recusa uma pasta da web só com espaços', () => {
+    expect(
+      erroDe({ BATE_CERTO_PG_APP: URL_VALIDO, BATE_CERTO_WEB_PASTA: '   ' }).message,
+    ).toContain('- BATE_CERTO_WEB_PASTA: não pode ser só espaços');
   });
 
   it('lê a porta e o endereço das variáveis', () => {
