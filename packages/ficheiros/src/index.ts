@@ -88,6 +88,13 @@ export {
 } from './extratos/reconciliacao.ts';
 export { SALDOS_DO_EXTRATO, saldosDoExtrato, type SaldosDoExtrato } from './extratos/saldos.ts';
 export {
+  ESCOLHA_DO_MODO,
+  escolherModo,
+  extrairTextoDoPdf,
+  type ModoDoPdf,
+  type PaginaDoPdf,
+} from './extratos/texto-do-pdf.ts';
+export {
   CODIGOS_TRANSACAO,
   codigoTransacao,
   escreverMt940,

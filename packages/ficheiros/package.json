@@ -19,6 +19,7 @@
   "dependencies": {
     "@bate-certo/dinheiro": "workspace:*",
     "@bate-certo/dominio": "workspace:*",
+    "pdfjs-dist": "6.5.438",
     "saxes": "6.0.0"
   }
 }
