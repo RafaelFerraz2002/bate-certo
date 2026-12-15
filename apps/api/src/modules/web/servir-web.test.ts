@@ -38,6 +38,9 @@ describe('com a web compilada', () => {
     mkdirSync(join(pasta, 'assets'));
     writeFileSync(join(pasta, 'index.html'), INDEX);
     writeFileSync(join(pasta, 'assets', 'app-1234.js'), SCRIPT);
+    // Um ficheiro da web com o caminho de uma rota da API (por exemplo, vindo de public/api/).
+    mkdirSync(join(pasta, 'api'));
+    writeFileSync(join(pasta, 'api', 'nao-existe'), 'FICHEIRO');
     ({ app, url } = await appComWeb(pasta));
   });
 
@@ -88,6 +91,20 @@ describe('com a web compilada', () => {
       expect(resposta.status, caminho).toBe(404);
       expect(resposta.headers.get('content-type'), caminho).toContain('application/json');
     }
+  });
+
+  it('um ficheiro da web dentro de /api nunca se serve: as rotas de /api são só da API', async () => {
+    for (const caminho of ['/api/nao-existe', '/API/nao-existe', '/Api/nao-existe']) {
+      const resposta = await fetch(`${url}${caminho}`);
+      expect(resposta.status, caminho).toBe(404);
+      expect(resposta.headers.get('content-type'), caminho).toContain('application/json');
+    }
+    expect(await (await fetch(`${url}/API/saude`)).json()).toEqual({ estado: 'ok' });
+  });
+
+  it('só os GET e HEAD recebem a web', async () => {
+    expect((await fetch(url, { method: 'HEAD' })).status).toBe(200);
+    expect((await fetch(url, { method: 'POST' })).status).toBe(404);
   });
 
   it('um caminho que só começa por "api" é da aplicação', async () => {

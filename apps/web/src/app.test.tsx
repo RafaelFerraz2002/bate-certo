@@ -1,7 +1,7 @@
 // A aplicação inteira num DOM simulado (#164): a página inicial com a rota de saúde, a página de
 // endereço desconhecido e o arranque pelo index.html. O servidor responde por um `fetch` de teste.
 import { criarClienteApi } from '@bate-certo/api-client';
-import { QueryClient } from '@tanstack/react-query';
+import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,6 +14,8 @@ const montadas: Root[] = [];
 afterEach(() => {
   act(() => montadas.splice(0).forEach((raiz) => raiz.unmount()));
   document.body.replaceChildren();
+  onlineManager.setOnline(true);
+  vi.useRealTimers();
 });
 
 const respostaOk = () => Response.json({ estado: 'ok' });
@@ -76,6 +78,30 @@ describe('página inicial', () => {
       'A verificar a ligação ao servidor…',
     );
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('volta a perguntar de 30 em 30 segundos, e mostra quando o servidor deixa de responder', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const pedir = vi.fn<typeof fetch>(() => Promise.resolve(respostaOk()));
+    abrir('/', pedir);
+    expect(await screen.findByText('O servidor está a responder.')).toBeTruthy();
+
+    pedir.mockImplementation(semServidor);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+
+    expect(await screen.findByText('Sem ligação ao servidor.')).toBeTruthy();
+  });
+
+  it('sem rede no computador, diz que retoma quando a rede voltar', async () => {
+    onlineManager.setOnline(false);
+    abrir('/', () => Promise.resolve(respostaOk()));
+
+    expect((await screen.findByRole('status')).textContent).toBe(
+      'Sem rede neste computador. A verificação retoma quando a rede voltar.',
+    );
+
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByText('O servidor está a responder.')).toBeTruthy();
   });
 
   it('uma resposta de erro da API conta como sem ligação', async () => {

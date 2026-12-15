@@ -8,6 +8,12 @@ function EstadoDoServidor() {
   const { cliente } = useRouteContext({ from: '__root__' });
   const saude = useQuery(saudeDaApi(cliente));
 
+  // Sem rede, o TanStack Query espera por ela antes de perguntar (e retoma sozinho).
+  if (saude.isPaused) {
+    return (
+      <p role="status">Sem rede neste computador. A verificação retoma quando a rede voltar.</p>
+    );
+  }
   if (saude.isPending) return <p role="status">A verificar a ligação ao servidor…</p>;
   if (saude.isError) {
     return (

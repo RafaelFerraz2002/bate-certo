@@ -1,1 +1,1 @@
-export { WebModule } from './web.module.ts';
+export { servirWeb } from './servir-web.ts';
