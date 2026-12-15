@@ -10,7 +10,10 @@
 // palavras com a sua posição e confiança, como as do texto de um PDF (#82).
 
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { gunzip as gunzipCallback } from 'node:zlib';
 
 import Tesseract from 'tesseract.js';
 
@@ -46,9 +49,15 @@ export const OCR_EXTRATOS = Object.freeze({
   erroSemModelo: (caminho: string): string =>
     `Falta o modelo do OCR (por.traineddata.gz, por 4.0.0 best_int) em ${caminho}. ` +
     'O instalador põe-no na pasta configurada.',
+  erroModeloEstragado: (caminho: string): string =>
+    `O modelo do OCR em ${caminho} está estragado (não se descomprime). Volta a instalá-lo.`,
+  erroNoArranque: (causa: string): string =>
+    `O OCR não arrancou com o modelo da pasta configurada (${causa}). O ficheiro pode estar estragado.`,
 });
 
-/** O modelo do OCR não está na pasta configurada. */
+const gunzip = promisify(gunzipCallback);
+
+/** O modelo do OCR não está na pasta configurada, está estragado ou não arrancou. */
 export class ErroModeloOcr extends Error {
   override readonly name = 'ErroModeloOcr';
 }
@@ -106,18 +115,53 @@ export function linhasDoOcr(blocos: readonly BlocoDoOcr[] | null): Linha[] {
 }
 
 /**
- * ⚠️ Prepara o OCR com o modelo de português da `pastaDoModelo`, sem rede: o tesseract.js lê o
- * modelo do disco e não guarda cópias. Dá `ErroModeloOcr` se o modelo faltar.
+ * Confirma que o modelo se descomprime, antes de arrancar o tesseract.js: com um ficheiro truncado ou
+ * que não é um modelo, o tesseract.js 7 deixa o trabalhador a meio e erros fora da promessa.
  */
-export async function criarOcr({ pastaDoModelo, caminhoDoTrabalhador }: OpcoesOcr): Promise<Ocr> {
-  const modelo = join(pastaDoModelo, OCR_EXTRATOS.ficheiroDoModelo);
-  if (!existsSync(modelo)) throw new ErroModeloOcr(OCR_EXTRATOS.erroSemModelo(modelo));
-  const trabalhador = await Tesseract.createWorker(OCR_EXTRATOS.idioma, OCR_EXTRATOS.motor, {
-    langPath: pastaDoModelo,
+async function confirmarModelo(modelo: string): Promise<void> {
+  try {
+    await gunzip(await readFile(modelo));
+  } catch {
+    throw new ErroModeloOcr(OCR_EXTRATOS.erroModeloEstragado(modelo));
+  }
+}
+
+/**
+ * O trabalhador do tesseract.js, ou um erro se não arrancar: sem um `errorHandler`, o tesseract.js
+ * 7 rebenta fora da promessa e, com um modelo estragado, a promessa de arranque nunca acaba.
+ */
+async function arrancarTrabalhador(
+  pasta: string,
+  caminhoDoTrabalhador: string | undefined,
+): Promise<Tesseract.Worker> {
+  let falhar: (erro: Error) => void = () => undefined;
+  const falhou = new Promise<never>((_, rejeitar) => {
+    falhar = rejeitar;
+  });
+  const trabalhador = Tesseract.createWorker(OCR_EXTRATOS.idioma, OCR_EXTRATOS.motor, {
+    langPath: pasta,
     cacheMethod: 'none',
     gzip: true,
+    // Os erros depois do arranque também rejeitam o trabalho que os teve (`recognize`).
+    errorHandler: (erro: unknown) => {
+      falhar(new ErroModeloOcr(OCR_EXTRATOS.erroNoArranque(String(erro))));
+    },
     ...(caminhoDoTrabalhador && { workerPath: caminhoDoTrabalhador }),
   });
+  return Promise.race([trabalhador, falhou]);
+}
+
+/**
+ * ⚠️ Prepara o OCR com o modelo de português da `pastaDoModelo`, sem rede: o tesseract.js lê o
+ * modelo do disco (pelo caminho absoluto: um caminho vazio fá-lo-ia ir à rede) e não guarda cópias.
+ * Dá `ErroModeloOcr` se o modelo faltar ou não arrancar.
+ */
+export async function criarOcr({ pastaDoModelo, caminhoDoTrabalhador }: OpcoesOcr): Promise<Ocr> {
+  const pasta = resolve(pastaDoModelo);
+  const modelo = join(pasta, OCR_EXTRATOS.ficheiroDoModelo);
+  if (!existsSync(modelo)) throw new ErroModeloOcr(OCR_EXTRATOS.erroSemModelo(modelo));
+  await confirmarModelo(modelo);
+  const trabalhador = await arrancarTrabalhador(pasta, caminhoDoTrabalhador);
   await trabalhador.setParameters(OCR_EXTRATOS.parametros);
   return {
     async ocrDaPagina(imagem, numero = 1) {

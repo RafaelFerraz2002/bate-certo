@@ -1,6 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -73,5 +73,24 @@ describe('criarOcr: o modelo vem de uma pasta configurada, sem rede', () => {
     await expect(promessa).rejects.toThrow(
       `Falta o modelo do OCR (por.traineddata.gz, por 4.0.0 best_int) em ${join(pasta, 'por.traineddata.gz')}.`,
     );
+  });
+
+  it('com a pasta vazia, procura o modelo na pasta atual, com o caminho absoluto', async () => {
+    // Um `langPath` vazio faria o tesseract.js ir buscar o modelo à rede.
+    await expect(criarOcr({ pastaDoModelo: '' })).rejects.toThrow(
+      `em ${resolve('por.traineddata.gz')}.`,
+    );
+  });
+
+  it('um modelo estragado dá um erro (não fica à espera nem rebenta fora da promessa)', async () => {
+    const estragado = mkdtempSync(join(tmpdir(), 'bate-certo-modelo-estragado-'));
+    writeFileSync(join(estragado, 'por.traineddata.gz'), 'isto não é um modelo');
+    try {
+      await expect(criarOcr({ pastaDoModelo: estragado })).rejects.toThrow(
+        `O modelo do OCR em ${join(estragado, 'por.traineddata.gz')} está estragado`,
+      );
+    } finally {
+      rmSync(estragado, { recursive: true, force: true });
+    }
   });
 });
