@@ -168,7 +168,9 @@ describe('com a web compilada', () => {
   it('um erro ao ler um ficheiro compilado dá erro, e não o index.html', async () => {
     // Uma ligação simbólica para si própria: o disco dá um erro (ELOOP) ao lê-la. Criada só aqui:
     // no Windows, sem o Modo de Programador, criá-la falha, e assim só falha este teste.
-    symlinkSync('em-ciclo.js', join(pasta, 'assets', 'em-ciclo.js'));
+    const ligacao = join(pasta, 'assets', 'em-ciclo.js');
+    rmSync(ligacao, { force: true });
+    symlinkSync('em-ciclo.js', ligacao);
     const resposta = await fetch(`${url}/assets/em-ciclo.js`);
     expect(resposta.status).toBe(500);
     expect(await resposta.text()).toBe(
