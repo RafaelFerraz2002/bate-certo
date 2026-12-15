@@ -2,6 +2,7 @@
 // rotas da aplicação, mas nunca nas de /api.
 
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
@@ -26,6 +27,23 @@ async function appComWeb(
   });
   await app.listen(0, '127.0.0.1');
   return { app, url: await app.getUrl() };
+}
+
+/**
+ * GET com o caminho tal como está, sem o `fetch` o normalizar antes de o enviar (o `fetch` trata
+ * `%2E%2E` como `..`), como um cliente que não normaliza.
+ */
+function getCru(url: string, caminho: string): Promise<{ status: number; corpo: string }> {
+  return new Promise((resolver, rejeitar) => {
+    const pedido = request(new URL(url), { path: caminho }, (resposta) => {
+      let corpo = '';
+      resposta.setEncoding('utf8');
+      resposta.on('data', (bocado: string) => (corpo += bocado));
+      resposta.on('end', () => resolver({ status: resposta.statusCode ?? 0, corpo }));
+    });
+    pedido.on('error', rejeitar);
+    pedido.end();
+  });
 }
 
 describe('com a web compilada', () => {
@@ -112,11 +130,18 @@ describe('com a web compilada', () => {
       '/./api/nao-existe',
       '/api%2Fnao-existe',
       '/api%5Cnao-existe',
+      // O Windows ignora os pontos e os espaços no fim de cada pasta: `api.` é a pasta `api`.
+      '/api./nao-existe',
+      '/api%20/nao-existe',
+      '/api.%20/nao-existe',
+      // Um `..` codificado não tira um pedido de /api.
+      '/api/%2E%2E/assets/app-1234.js',
+      '/api/%2e%2e',
     ];
     for (const caminho of caminhos) {
-      const resposta = await fetch(`${url}${caminho}`);
+      const resposta = await getCru(url, caminho);
       expect(resposta.status, caminho).toBe(404);
-      expect(await resposta.text(), caminho).not.toBe('FICHEIRO');
+      expect(resposta.corpo, caminho).not.toBe('FICHEIRO');
     }
   });
 

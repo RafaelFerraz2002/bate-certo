@@ -11,20 +11,30 @@ import { PREFIXO_DAS_ROTAS } from '../../prefixo-das-rotas.ts';
 
 /**
  * O caminho do pedido como o `express.static` o procura no disco: descodificado (`/%61pi` é
- * `/api`), com as barras de Windows como barras e sem `//` nem `/./`, em minúsculas (as rotas do
- * Express não distinguem maiúsculas). `undefined` se estiver mal codificado.
+ * `/api`), com as barras de Windows como barras, sem `//`, `/./` nem `..`, e sem os pontos e
+ * espaços no fim de cada pasta, que o Windows ignora (`api.` é `api`). Em minúsculas, porque nem as
+ * rotas do Express nem o disco do Windows distinguem maiúsculas. `undefined` se estiver mal
+ * codificado.
  */
 function normalizar(caminho: string): string | undefined {
   try {
-    return posix.normalize(decodeURIComponent(caminho).replaceAll('\\', '/')).toLowerCase();
+    return posix
+      .normalize(decodeURIComponent(caminho).replaceAll('\\', '/'))
+      .split('/')
+      .map((parte) => parte.replace(/[. ]+$/, ''))
+      .join('/')
+      .toLowerCase();
   } catch {
     return undefined;
   }
 }
 
-/** `caminho` (já normalizado) está debaixo de `/<pasta>`? */
-function estaDebaixoDe(caminho: string, pasta: string): boolean {
-  return caminho === `/${pasta}` || caminho.startsWith(`/${pasta}/`);
+/**
+ * O pedido está debaixo de `/<pasta>`, no caminho tal como veio ou no caminho do disco? Os dois
+ * contam: `/api/%2E%2E/assets` é da API, e `/%61pi` também.
+ */
+function estaDebaixoDe(caminhos: readonly string[], pasta: string): boolean {
+  return caminhos.some((caminho) => caminho === `/${pasta}` || caminho.startsWith(`/${pasta}/`));
 }
 
 /**
@@ -47,17 +57,18 @@ export function servirWeb(app: INestApplication, pasta: string | undefined): voi
     resposta.sendFile('index.html', { root: raiz }, (erro?: Error) => erro && seguinte(erro));
 
   app.use((pedido: Request, resposta: Response, seguinte: NextFunction) => {
-    const caminho = normalizar(pedido.path);
+    const normalizado = normalizar(pedido.path);
+    const caminhos = [pedido.path.toLowerCase(), normalizado ?? ''];
     const daWeb =
       (pedido.method === 'GET' || pedido.method === 'HEAD') &&
-      caminho !== undefined &&
-      !estaDebaixoDe(caminho, PREFIXO_DAS_ROTAS);
+      normalizado !== undefined &&
+      !estaDebaixoDe(caminhos, PREFIXO_DAS_ROTAS);
     if (!daWeb) return seguinte();
     ficheiros(pedido, resposta, (erro?: unknown) => {
       // Um erro do disco (não um ficheiro em falta) segue como erro, e não como a página.
       if (erro) return seguinte(erro);
       // Um ficheiro compilado em falta (de uma versão anterior) dá 404, e não uma página HTML.
-      return estaDebaixoDe(caminho, 'assets') ? seguinte() : enviarIndex(resposta, seguinte);
+      return estaDebaixoDe(caminhos, 'assets') ? seguinte() : enviarIndex(resposta, seguinte);
     });
   });
 }
