@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
 import { urlDaBaseDeTeste } from '../../testes/url-da-base.ts';
 import { confirmarPassword } from '../modules/autenticacao/index.ts';
-import { executarCriarAdmin } from './criar-admin-cli.ts';
+import { codigoDoErro, executarCriarAdmin } from './criar-admin-cli.ts';
 import { criarAdmin, type PedidoCriarAdmin } from './criar-admin.ts';
 import { migrarBase } from './migrar.ts';
 import { comCliente } from './pg-de-teste.ts';
@@ -331,11 +331,45 @@ describe('executarCriarAdmin (o comando)', () => {
     expect(r.erros).not.toContain(PASSWORD);
   });
 
+  it('um erro da base de dados sai com o código 3 e uma mensagem sem os dados do pedido', async () => {
+    const semBase = urlDaBaseDeTeste({ ...ligacao, database: 'bate_certo_que_nao_existe' });
+    const r = await correr(ARGUMENTOS, { BATE_CERTO_PG_ADMIN: semBase });
+    expect(r).toEqual({
+      codigo: 3,
+      saida: '',
+      erros: 'Não foi possível criar o administrador: erro da base de dados (código 3D000).',
+    });
+  });
+
   it('recusa ler a password de um terminal', async () => {
     const r = await correr(ARGUMENTOS, AMBIENTE, () =>
       Promise.reject(new Error('stdin é um terminal')),
     );
     expect(r.codigo).toBe(2);
     expect(r.erros).toMatch(/A password temporária lê-se do stdin/);
+  });
+});
+
+describe('codigoDoErro', () => {
+  it('dá o código do erro ou o de uma causa, e nunca a mensagem', () => {
+    expect(codigoDoErro(Object.assign(new Error('falhou'), { code: '23505' }))).toBe('23505');
+    const doDriver = Object.assign(new Error('relação inexistente'), { code: '42P01' });
+    expect(codigoDoErro(new Error('Failed query: insert … params: …', { cause: doDriver }))).toBe(
+      '42P01',
+    );
+    expect(codigoDoErro(Object.assign(new Error('x'), { code: 'ECONNREFUSED' }))).toBe(
+      'ECONNREFUSED',
+    );
+  });
+
+  it.each([
+    ['sem código', new Error('sem código')],
+    ['código com outros caracteres', Object.assign(new Error('x'), { code: 'a b; c' })],
+    ['código vazio', Object.assign(new Error('x'), { code: '' })],
+    ['código que não é texto', Object.assign(new Error('x'), { code: 42 })],
+    ['um texto', 'falhou'],
+    ['nada', undefined],
+  ])('dá «desconhecido» com %s', (_caso, erro) => {
+    expect(codigoDoErro(erro)).toBe('desconhecido');
   });
 });

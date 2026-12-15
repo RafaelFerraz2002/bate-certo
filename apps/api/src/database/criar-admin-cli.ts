@@ -61,9 +61,49 @@ export async function lerStdin(): Promise<string> {
   return text(process.stdin);
 }
 
+/** O código de um erro (o SQLSTATE do PostgreSQL ou o do Node), procurado também nas causas. */
+export function codigoDoErro(erro: unknown): string {
+  for (let atual = erro; typeof atual === 'object' && atual !== null;) {
+    const { code, cause } = atual as { code?: unknown; cause?: unknown };
+    if (typeof code === 'string' && /^[A-Z0-9_]{1,40}$/.test(code)) return code;
+    atual = cause;
+  }
+  return 'desconhecido';
+}
+
+/**
+ * Cria o administrador. Um erro da base de dados (ligação, permissões, consulta) dá só o código,
+ * sem a mensagem do driver, que pode levar a consulta e os parâmetros (o hash da password).
+ */
+async function criarOuExplicar(
+  url: string,
+  pedido: PedidoCriarAdmin,
+  entrada: EntradaCriarAdmin,
+): Promise<number> {
+  let resultado;
+  try {
+    resultado = await criarAdmin({ connectionString: url }, pedido);
+  } catch (erro) {
+    entrada.escreverErro(
+      `Não foi possível criar o administrador: erro da base de dados (código ${codigoDoErro(erro)}).`,
+    );
+    return 3;
+  }
+  if (!resultado.criado) {
+    entrada.escreverErro(resultado.mensagem);
+    return 1;
+  }
+  const novo = resultado.gabineteCriado ? ' (gabinete novo)' : '';
+  entrada.escrever(
+    `Administrador «${pedido.nomeUtilizador}» criado no gabinete «${resultado.gabineteNome}»${novo}. ` +
+      'A password é temporária: tem de ser mudada na primeira entrada.',
+  );
+  return 0;
+}
+
 /**
  * Corre o comando e devolve o código de saída: 0 criado; 1 recusado (password ou nomes inválidos, já
- * há administrador); 2 uso errado (argumentos, ambiente ou stdin). Os erros da base de dados seguem.
+ * há administrador); 2 uso errado (argumentos, ambiente ou stdin); 3 erro da base de dados.
  */
 export async function executarCriarAdmin(entrada: EntradaCriarAdmin): Promise<number> {
   const argumentos = lerArgumentos(entrada.argumentos);
@@ -93,17 +133,7 @@ export async function executarCriarAdmin(entrada: EntradaCriarAdmin): Promise<nu
     return 1;
   }
 
-  const resultado = await criarAdmin({ connectionString: url }, { ...argumentos, password });
-  if (!resultado.criado) {
-    entrada.escreverErro(resultado.mensagem);
-    return 1;
-  }
-  const novo = resultado.gabineteCriado ? ' (gabinete novo)' : '';
-  entrada.escrever(
-    `Administrador «${argumentos.nomeUtilizador}» criado no gabinete «${resultado.gabineteNome}»${novo}. ` +
-      'A password é temporária: tem de ser mudada na primeira entrada.',
-  );
-  return 0;
+  return criarOuExplicar(url, { ...argumentos, password }, entrada);
 }
 
 if (import.meta.main) {
