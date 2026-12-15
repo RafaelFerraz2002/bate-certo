@@ -172,7 +172,8 @@ export function temTextoBastante(paginas: readonly PaginaDoPdf[]): boolean {
  * nenhuma perda de texto. Com perdas e qualidade bastante, o OCR completa a leitura do texto.
  */
 export function modoDaLeitura(leitura: ExtratoLidoDoPdf | null): ModoDoPdf {
-  if (!leitura || leitura.qualidade <= ESCOLHA_DO_MODO.qualidadeMinima) return { modo: 'ocr' };
+  // Como a app, `qualidade > 0,5`: um valor que não seja maior (até um NaN) precisa de OCR.
+  if (!(leitura && leitura.qualidade > ESCOLHA_DO_MODO.qualidadeMinima)) return { modo: 'ocr' };
   return leitura.textoComPerdas
     ? { modo: 'ocr', doTexto: leitura }
     : { modo: 'texto', extrato: leitura };

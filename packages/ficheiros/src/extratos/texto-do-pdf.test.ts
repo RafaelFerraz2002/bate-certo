@@ -248,6 +248,17 @@ describe('modoDaLeitura: o texto chega se tiver movimentos, qualidade > 0,5 e n�
     expect(modoDaLeitura(leitura(0.5, true))).toEqual({ modo: 'ocr' });
   });
 
+  it.each([Number.NaN, -0, Number.NEGATIVE_INFINITY])(
+    'qualidade %d (não é maior do que 0,5): precisa de OCR, como a app',
+    (qualidade) => {
+      expect(modoDaLeitura(leitura(qualidade))).toEqual({ modo: 'ocr' });
+    },
+  );
+
+  it('qualidade 1 (o máximo): fica o texto', () => {
+    expect(modoDaLeitura(leitura(1)).modo).toBe('texto');
+  });
+
   it('sem leitura (sem movimentos): precisa de OCR', () => {
     expect(modoDaLeitura(null)).toEqual({ modo: 'ocr' });
   });
