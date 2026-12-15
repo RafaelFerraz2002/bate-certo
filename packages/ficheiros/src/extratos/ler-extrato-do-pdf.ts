@@ -3,7 +3,9 @@
 // do @napi-rs/canvas (decisão do dono, 2026-12-14, #83), em vez do browser; o OCR vem de quem chama
 // (`criarOcr`, que o cria uma vez e o termina), e a função não depende da fila de trabalhos (a ligação
 // ao pg-boss fica na API); sem estado global (PAGES, prog) nem pré-visualização; sem o «forçar OCR»
-// do ecrã; sem movimentos no OCR, o erro do leitor (#81), como a app sem linhas.
+// do ecrã; sem movimentos no OCR, o erro do leitor (#81), como a app sem linhas. Os outros erros da
+// leitura passam a quem chama, também na do OCR: o das datas sem ano só aparece se quem chama não
+// der o `anoPorOmissao` (a app usava o ano atual e nunca dava erro; aqui o ano vem de quem chama, #81).
 //
 // A leitura completa de um extrato em PDF (#83): do ficheiro ao extrato lido, pelo texto, pelo OCR
 // ou pelos dois.
