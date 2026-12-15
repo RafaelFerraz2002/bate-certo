@@ -61,8 +61,6 @@ describe('com a web compilada', () => {
     writeFileSync(join(pasta, 'api', 'nao-existe'), 'FICHEIRO');
     // Outro ficheiro fora de assets/, que também nunca se serve.
     writeFileSync(join(pasta, 'segredo.txt'), 'SEGREDO');
-    // Uma ligação simbólica para si própria: o disco dá um erro (ELOOP) ao lê-la.
-    symlinkSync('em-ciclo.js', join(pasta, 'assets', 'em-ciclo.js'));
     ({ app, url } = await appComWeb(pasta));
   });
 
@@ -168,6 +166,9 @@ describe('com a web compilada', () => {
   });
 
   it('um erro ao ler um ficheiro compilado dá erro, e não o index.html', async () => {
+    // Uma ligação simbólica para si própria: o disco dá um erro (ELOOP) ao lê-la. Criada só aqui:
+    // no Windows, sem o Modo de Programador, criá-la falha, e assim só falha este teste.
+    symlinkSync('em-ciclo.js', join(pasta, 'assets', 'em-ciclo.js'));
     const resposta = await fetch(`${url}/assets/em-ciclo.js`);
     expect(resposta.status).toBe(500);
     expect(await resposta.text()).toBe(
