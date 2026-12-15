@@ -148,8 +148,13 @@ describe('com a web compilada', () => {
     }
   });
 
-  it('um caminho de /api com um `..` codificado continua a ser da API', async () => {
-    for (const caminho of ['/api/%2E%2E/assets/app-1234.js', '/api/%2e%2e']) {
+  it('um caminho codificado de /api ou de /assets fica fora da web', async () => {
+    for (const caminho of [
+      '/api/%2E%2E/assets/app-1234.js',
+      '/api/%2e%2e',
+      '/%61pi',
+      '/%61ssets/x.js',
+    ]) {
       const resposta = await getCru(url, caminho);
       expect(resposta.status, caminho).toBe(404);
       expect(resposta.corpo, caminho).not.toBe(SCRIPT);

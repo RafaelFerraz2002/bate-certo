@@ -13,9 +13,17 @@ import { PREFIXO_DAS_ROTAS } from '../../prefixo-das-rotas.ts';
 /** A pasta dos ficheiros compilados, dentro da web e no endereço. */
 const ASSETS = 'assets';
 
-/** `caminho` está debaixo de `/<pasta>`? Sem distinguir maiúsculas, como as rotas do Express. */
+/**
+ * `caminho` está debaixo de `/<pasta>`? Já descodificado (`/%61pi` é `/api`) e sem distinguir
+ * maiúsculas. Mal codificado conta como sim: fica fora da web.
+ */
 function estaDebaixoDe(caminho: string, pasta: string): boolean {
-  const minusculas = caminho.toLowerCase();
+  let minusculas: string;
+  try {
+    minusculas = decodeURIComponent(caminho).toLowerCase();
+  } catch {
+    return true;
+  }
   return minusculas === `/${pasta}` || minusculas.startsWith(`/${pasta}/`);
 }
 
