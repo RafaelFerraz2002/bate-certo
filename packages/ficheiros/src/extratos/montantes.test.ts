@@ -238,7 +238,8 @@ describe('numerosDaLinha', () => {
       { valor: 1234, confianca: 0.4, texto: '1234', x0: 500, x1: 540 },
       { valor: 56789, confianca: 1, texto: '567,89', x0: 550, x1: 610 },
     ]);
-    // Se nem os decimais à parte se juntam num número («1234» «,56789»), cada pedaço lê-se sozinho.
+    // Se nem os decimais à parte se juntam num número («1234» «,56789»), cada pedaço tenta ler-se
+    // sozinho: «1234» lê-se, e «,56789», que não é um número, não.
     expect(numerosDaLinha([p('1234', 500, 540), p(',56789', 540, 600)], 0)).toMatchObject([
       { valor: 1234, confianca: 0.4, texto: '1234', x0: 500, x1: 540 },
     ]);

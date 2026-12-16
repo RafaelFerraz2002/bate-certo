@@ -5,9 +5,10 @@
 // datas em `DataCivil` (#64), por isso uma data que não existe no calendário (30/02) descarta-se como
 // as outras datas inválidas, em vez de passar; constantes com nome; a condição da DDMM «fraca» que
 // comparava os algarismos da palavra com os da data sai, porque era sempre verdadeira. Desvios
-// (erros da app; #128): o DDMM-AAAA só apanha a palavra com um dia e um mês possíveis (na app, apanhava
-// o AAAA-MMDD, que nunca se lia); as datas que não existem não contam para a ordem dia/mês nem para o
-// ano de referência; com uma só data lida, na coluna da data-valor (ou depois de outra que se
+// (erros da app; #128): o AAAA-MMDD com um dia e um mês possíveis vem antes do DDMM-AAAA, e este só
+// apanha a palavra com um dia e um mês possíveis (na app, apanhava o AAAA-MMDD, que nunca se lia); as
+// datas que não existem não contam para a ordem dia/mês, para a posição do ano curto nem para o ano
+// de referência; com uma só data lida, na coluna da data-valor (ou depois de outra que se
 // descartou), o lançamento preenche-se com ela e fica `dataPreenchida`; as janelas somam os meses com
 // o ano certo (na app, na passagem do ano ficavam mais curtas); o período deduzido não acaba antes do
 // início do cabeçalho, nem começa depois do fim.
@@ -90,7 +91,6 @@ const completa = (ano: number, mes: number, dia: number): DataLida => ({
 
 type Formato = (texto: string, contexto: ContextoData) => DataLida | null;
 
-/** Os formatos, pela ordem da app: o primeiro que servir ganha. */
 /** Um formato de data completa: a expressão e o grupo do ano, do mês e do dia. */
 const completaPor =
   (formato: RegExp, ano: number, mes: number, dia: number): Formato =>
@@ -107,6 +107,15 @@ const comDiaEMesPossiveis =
     return data?.tipo === 'completa' && !mesEDiaPossiveis(data.mes, data.dia) ? null : data;
   };
 
+/** AAAAMMDD ou AAAA-MMDD, com o ano entre 1990 e 2100 (exclusive). */
+const anoSemSeparadores: Formato = (t) => {
+  const m = /^(\d{4})[-/.:]?(\d{2})(\d{2})$/.exec(t);
+  const ano = inteiro(m?.[1]);
+  const { acimaDe, abaixoDe } = DATAS_EXTRATO.anoSemSeparadores;
+  return m && ano > acimaDe && ano < abaixoDe ? completa(ano, inteiro(m[2]), inteiro(m[3])) : null;
+};
+
+/** Os formatos, pela ordem da app (menos o AAAA-MMDD possível, #128): o primeiro que servir ganha. */
 const FORMATOS: readonly Formato[] = [
   completaPor(/^(\d{4})[-/.:](\d{1,2})[-/.:](\d{1,2})$/, 1, 2, 3),
   completaPor(/^(\d{1,2})[-/.:](\d{1,2})[-/.:](\d{4})$/, 3, 2, 1),
@@ -116,16 +125,11 @@ const FORMATOS: readonly Formato[] = [
     const [a, b, c] = [inteiro(m[1]), inteiro(m[2]), inteiro(m[3])];
     return mesEDiaPossiveis(b, a) || mesEDiaPossiveis(b, c) ? { tipo: 'anoCurto', a, b, c } : null;
   },
-  // Só com um dia e um mês possíveis: «2026-0305» é AAAA-MMDD, o formato seguinte.
+  // Com um dia e um mês possíveis, o AAAA-MMDD vem antes do DDMM-AAAA: «2012-1203» é 3/12/2012.
+  comDiaEMesPossiveis(anoSemSeparadores),
+  // Só com um dia e um mês possíveis: «0503-2026» é 5/03/2026.
   comDiaEMesPossiveis(completaPor(/^(\d{2})(\d{2})[-/.:](\d{4})$/, 3, 2, 1)),
-  (t) => {
-    const m = /^(\d{4})[-/.:]?(\d{2})(\d{2})$/.exec(t);
-    const ano = inteiro(m?.[1]);
-    const { acimaDe, abaixoDe } = DATAS_EXTRATO.anoSemSeparadores;
-    return m && ano > acimaDe && ano < abaixoDe
-      ? completa(ano, inteiro(m[2]), inteiro(m[3]))
-      : null;
-  },
+  anoSemSeparadores,
   (t) => {
     const m = /^(\d{1,2})[-/.:,](\d{2})$/.exec(t);
     return m ? { tipo: 'curta', a: inteiro(m[1]), b: inteiro(m[2]), fraca: false } : null;
@@ -145,7 +149,7 @@ const FORMATOS: readonly Formato[] = [
  * ⚠️ Lê uma data de uma palavra (ou de «5 DE MARCO DE 2026»), sem a pontuação à volta: AAAA-MM-DD,
  * DD-MM-AAAA, DD-MM-AA ou AA-MM-DD, DDMM-AAAA, AAAAMMDD ou AAAA-MMDD (ano entre 1990 e 2100), curtas
  * D-MM, DD.MM ou DD,MM, DDMM (só na zona das datas) e D DE MÊS DE AAAA. Devolve `null` se não for.
- * O DDMM-AAAA vem antes do AAAA-MMDD, mas só com um dia e um mês possíveis («2026-0305» é 5/03/2026).
+ * Possível nos dois, o AAAA-MMDD ganha ao DDMM-AAAA («2012-1203» é 3/12/2012; «0503-2026», 5/03/2026).
  */
 export function lerDataExtrato(texto: string, contexto: ContextoData = {}): DataLida | null {
   const semPontuacao = texto.replace(/^\D+/, '').replace(/\D+$/, '');
@@ -249,11 +253,20 @@ function mesPrimeiro(linhas: readonly LinhaComDatas[], periodo: PeriodoDoCabecal
   return mesDia > diaMes;
 }
 
-/** ⚠️ Ano de 2 algarismos: AA-MM-DD se a 1.ª parte varia menos do que a 3.ª; senão, DD-MM-AA. */
+/** A data de ano curto existe lida como AA-MM-DD ou como DD-MM-AA. */
+const anoCurtoExiste = ({ a, b, c }: { a: number; b: number; c: number }): boolean =>
+  dataCivilSeExistir(DATAS_EXTRATO.seculoDoAnoCurto + a, b, c) !== null ||
+  dataCivilSeExistir(DATAS_EXTRATO.seculoDoAnoCurto + c, b, a) !== null;
+
+/**
+ * ⚠️ Ano de 2 algarismos: AA-MM-DD se a 1.ª parte varia menos do que a 3.ª; senão, DD-MM-AA. Só contam
+ * as datas que existem lidas de uma das duas maneiras.
+ */
 function anoCurtoPrimeiro(linhas: readonly LinhaComDatas[]): boolean {
   const curtas = linhas
     .flatMap((l) => l.datas.map((d) => d.data))
-    .filter((d) => d.tipo === 'anoCurto');
+    .filter((d) => d.tipo === 'anoCurto')
+    .filter(anoCurtoExiste);
   return new Set(curtas.map((d) => d.a)).size < new Set(curtas.map((d) => d.c)).size;
 }
 

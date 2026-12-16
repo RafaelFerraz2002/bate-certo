@@ -9,7 +9,7 @@
 // («300» «00D»), o sufixo fica; os decimais à parte («,56») juntam-se a uma parte inteira de qualquer
 // tamanho (a app só os juntava a 1 a 3 algarismos); e quando a junção com os grupos de milhares à
 // esquerda não se lê, o montante da direita lê-se sozinho (a app perdia os dois), e, se nem os
-// decimais à parte se juntam num número, cada pedaço lê-se sozinho.
+// decimais à parte se juntam num número, cada pedaço tenta ler-se sozinho.
 //
 // Os montantes de um extrato em PDF (#75): tolerante aos erros típicos do OCR (o «−» lido como «, o
 // separador decimal perdido, lixo nos decimais), com uma confiança para cada leitura. A
@@ -236,7 +236,8 @@ function juntarMilhares(textos: readonly string[], juntos: Juntos): Juntos {
  * Junta o pedaço `j` ao da esquerda quando são os decimais à parte ou quando o OCR perdeu o ponto
  * decimal, e depois os grupos de milhares à esquerda, e lê o número. Se a junção com os milhares não
  * se ler («1234» «567,89»), lê-se o número sem eles; se nem a dos decimais se ler («1234» «,56789»),
- * o pedaço `j` lê-se sozinho, e os da esquerda ficam para se lerem à parte.
+ * o pedaço `j` tenta ler-se sozinho (`,56789` não é um número), e os da esquerda ficam para se
+ * lerem à parte.
  */
 function lerPedacos(
   textos: readonly string[],

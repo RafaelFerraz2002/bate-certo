@@ -43,6 +43,11 @@ describe('lerDataExtrato', () => {
     expect(lerDataExtrato('3112-2026')).toEqual({ tipo: 'completa', ano: 2026, mes: 12, dia: 31 });
     // Nem DDMM-AAAA (mês 13) nem AAAA-MMDD (ano 3113): não é uma data.
     expect(lerDataExtrato('3113-2026')).toBeNull();
+    // Possível nos dois, o AAAA-MMDD ganha: «2012-1203» é 3/12/2012, e não 20/12/1203.
+    expect(lerDataExtrato('2012-1203')).toEqual({ tipo: 'completa', ano: 2012, mes: 12, dia: 3 });
+    expect(lerDataExtrato('2001-0101')).toEqual({ tipo: 'completa', ano: 2001, mes: 1, dia: 1 });
+    // Com o mês do AAAA-MMDD impossível (20), fica o DDMM-AAAA.
+    expect(lerDataExtrato('2012-2012')).toEqual({ tipo: 'completa', ano: 2012, mes: 12, dia: 20 });
   });
 
   it('DDMM «fraca» só na zona das datas', () => {
@@ -111,6 +116,16 @@ describe('resolverDatas', () => {
       d(2026, 3, 6),
       d(2026, 3, 9),
     ]);
+  });
+
+  it('as datas de ano curto que não existem não contam para a posição do ano (erro da app; #128)', () => {
+    // «30-02-31», «30-02-30» e «30-02-29» não existem nem como DD-MM-AA nem como AA-MM-DD. Na app,
+    // contavam: a 1.ª parte variava menos do que a 3.ª, e «05-03-26» passava a 26/03/2005.
+    const [cinco, seis] = lancamentos(
+      ['05-03-26', '06-03-26', '30-02-31', '30-02-30', '30-02-29'].map((t) => linha(t)),
+      {},
+    );
+    expect([cinco, seis]).toEqual([d(2026, 3, 5), d(2026, 3, 6)]);
   });
 
   it('⚠️ período que atravessa o ano: as datas curtas recebem o ano certo', () => {
