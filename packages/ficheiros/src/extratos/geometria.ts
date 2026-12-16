@@ -4,7 +4,10 @@
 // limites e palavras do cabeçalho com nome, num só objeto congelado; tipos readonly; as colunas das
 // datas só existem as duas juntas (é só assim que a app as usa, no resolveDates); a expressão das
 // palavras da data de lançamento junta as três da app numa só (o corte do ponto no fim não fazia
-// nada). A regra fica igual.
+// nada). A regra fica igual, mais uma regra nova (⚠️ decisão do dono, 2026-12-14, #180; a app
+// perdia o 1.º movimento): com uma só margem, a do saldo (debaixo do título «Saldo»), os montantes
+// (lidos com dúvidas) não fizeram margem, e as colunas deles vêm do fim dos títulos de montante do
+// cabeçalho à esquerda do saldo («Débito», «Crédito», «Valor»…); sem esses títulos, fica como na app.
 //
 // O segundo passo do leitor de extratos em PDF (#78): em cada página, onde está a tabela dos
 // movimentos. O cabeçalho (Data, Descritivo, Débito, Crédito, Saldo…) diz onde começa o descritivo,
@@ -132,7 +135,10 @@ export interface GeometriaDaPagina {
   readonly inferida: boolean;
   /** As margens direitas dos números, da esquerda para a direita. */
   readonly margens: readonly Margem[];
-  /** As colunas de montantes, da esquerda para a direita; a última é sempre o saldo (S). */
+  /**
+   * As colunas de montantes, da esquerda para a direita; a última é sempre o saldo (S). As que vêm
+   * dos títulos do cabeçalho (#180) não contam números (`numeros` 0).
+   */
   readonly colunas: readonly Coluna[];
 }
 
@@ -285,6 +291,13 @@ function margensDaPagina(pagina: PaginaLida, base: Base): Margem[] {
   return agruparMargens(xs, largura * GEOMETRIA_EXTRATO.toleranciaDasColunas, minimo);
 }
 
+/** O tipo de uma palavra de montante do cabeçalho. */
+function tipoDoTitulo(nome: string): TipoDeColuna {
+  if (PALAVRAS.debito.test(nome)) return 'D';
+  if (PALAVRAS.credito.test(nome)) return 'C';
+  return PALAVRAS.saldo.test(nome) ? 'S' : 'V';
+}
+
 /** ⚠️ O tipo pela palavra de montante do cabeçalho mais próxima (do fim ou do meio), até 8 % de W. */
 export function tipoDaColuna(
   x: number,
@@ -301,10 +314,30 @@ export function tipoDaColuna(
     }
   }
   if (!maisProxima || distancia >= largura * GEOMETRIA_EXTRATO.distanciaAoCabecalho) return 'V';
-  const { nome } = maisProxima;
-  if (PALAVRAS.debito.test(nome)) return 'D';
-  if (PALAVRAS.credito.test(nome)) return 'C';
-  return PALAVRAS.saldo.test(nome) ? 'S' : 'V';
+  return tipoDoTitulo(maisProxima.nome);
+}
+
+/**
+ * ⚠️ Com uma só margem, a do saldo (debaixo do título «Saldo»), os montantes não fizeram margem (lidos
+ * com dúvidas, #180): as colunas deles ficam no fim dos títulos de montante à esquerda do saldo, sem
+ * números contados. Senão (também quando há margens dos montantes, mas com poucos números para serem
+ * colunas), as colunas ficam como estão.
+ */
+function comColunasDosTitulos(
+  margens: readonly Margem[],
+  colunas: readonly Coluna[],
+  montantes: readonly PalavraDoCabecalho[],
+  largura: number,
+): Coluna[] {
+  const [saldo] = colunas;
+  if (!saldo || margens.length > 1 || tipoDaColuna(saldo.x, montantes, largura) !== 'S') {
+    return [...colunas];
+  }
+  const dosTitulos = montantes.flatMap((p): Coluna[] => {
+    const tipo = tipoDoTitulo(p.nome);
+    return tipo !== 'S' && p.caixa.x1 < saldo.x ? [{ x: p.caixa.x1, numeros: 0, tipo }] : [];
+  });
+  return [...dosTitulos.sort((a, b) => a.x - b.x), saldo];
 }
 
 /**
@@ -323,11 +356,12 @@ function colunasDe(
     maior * GEOMETRIA_EXTRATO.fracaoDaColunaMaior,
   );
   const colunas = margens.filter((m) => m.numeros >= minimo);
-  return colunas.map((m, i) => {
+  const tipadas = colunas.map((m, i): Coluna => {
     if (i === colunas.length - 1) return { ...m, tipo: 'S' };
     const tipo = tipoDaColuna(m.x, montantes, largura);
     return { ...m, tipo: tipo === 'S' ? 'V' : tipo };
   });
+  return comColunasDosTitulos(margens, tipadas, montantes, largura);
 }
 
 const comMargens = (

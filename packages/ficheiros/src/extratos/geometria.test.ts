@@ -510,6 +510,46 @@ describe('geometriaDaPagina: as colunas', () => {
     expect(geometria?.colunas).toEqual([{ x: 1150, numeros: 3, tipo: 'S' }]);
   });
 
+  it('⚠️ com uma só coluna, debaixo de «Saldo», as dos montantes vêm dos títulos do cabeçalho (#180)', () => {
+    // Os montantes lidos com dúvidas («12/34», confiança 0,6) não fazem margem: as colunas do débito
+    // e do crédito ficam no fim dos títulos, sem números contados.
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        ...cabecalhoSimples(100),
+        ...movimentos(140, 3, ['12/34', 1150], ['900,00', 1580]),
+      ]),
+    );
+    expect(geometria?.margens).toEqual([{ x: 1580, numeros: 3 }]);
+    expect(geometria?.colunas).toEqual([
+      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1350, numeros: 0, tipo: 'C' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+    // Com «Montante», uma coluna V.
+    const comMontante = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Montante', 1150, 100),
+        ate('Saldo', 1580, 100),
+        ...movimentos(140, 3, ['-12/34', 1150], ['900,00', 1580]),
+      ]),
+    );
+    expect(tipos(comMontante)).toEqual(['V', 'S']);
+  });
+
+  it('sem títulos de montante à esquerda do saldo, a coluna do saldo fica sozinha, como hoje (#180)', () => {
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Saldo', 1580, 100),
+        ...movimentos(140, 3, ['12/34', 1150], ['900,00', 1580]),
+      ]),
+    );
+    expect(geometria?.colunas).toEqual([{ x: 1580, numeros: 3, tipo: 'S' }]);
+  });
+
   it('tolerância margemDepoisDoDescritivo: só contam os números que acabam depois de descritivo + 12 % de W', () => {
     // 440 + 198,72 = 638,72.
     const margens = (x1: number): number[] =>

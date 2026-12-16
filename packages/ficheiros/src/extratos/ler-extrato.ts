@@ -125,7 +125,7 @@ export function movimentosLidos(
  * saldo. Com duas colunas de números ou mais, há saldo, menos se a mais à direita ficar debaixo do
  * título «Débito» ou «Crédito» (Débito e Crédito sem Saldo; decisão do dono, 2026-12-14, #173). Com uma
  * só, é o saldo se ficar debaixo do título «Saldo» do cabeçalho (os montantes lidos com dúvidas não
- * fazem coluna, e a reconciliação tira-os dos saldos, como na app); sem esse título, é a dos
+ * fazem margem, e as colunas deles vêm dos títulos do cabeçalho, #180); sem esse título, é a dos
  * montantes, e não há saldo.
  */
 function temColunaDeSaldo(
