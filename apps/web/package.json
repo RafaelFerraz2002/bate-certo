@@ -28,6 +28,8 @@
   },
   "dependencies": {
     "@bate-certo/api-client": "workspace:*",
+    "@bate-certo/contratos": "workspace:*",
+    "@bate-certo/dinheiro": "workspace:*",
     "@radix-ui/react-slot": "1.5.3",
     "@tanstack/react-query": "5.108.7",
     "@tanstack/react-router": "1.171.0",

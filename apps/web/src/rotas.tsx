@@ -11,11 +11,16 @@ import {
   Outlet,
   type RouterHistory,
 } from '@tanstack/react-router';
+import { PaginaCarregar } from './paginas/demonstracao/carregar';
+import type { FonteDaDemonstracao } from './paginas/demonstracao/fonte';
+import { PaginaExemplo, PaginaResultado } from './paginas/demonstracao/resultado';
 import { PaginaInicio } from './paginas/inicio';
 
 export interface ContextoDasRotas {
   readonly queryClient: QueryClient;
   readonly cliente: ClienteApi;
+  /** As reconciliações da demonstração ao gabinete (#189). */
+  readonly demonstracao: FonteDaDemonstracao;
 }
 
 function PaginaNaoEncontrada() {
@@ -37,7 +42,24 @@ const raiz = createRootRouteWithContext<ContextoDasRotas>()({
 
 const inicio = createRoute({ getParentRoute: () => raiz, path: '/', component: PaginaInicio });
 
-const arvore = raiz.addChildren([inicio]);
+// A demonstração ao gabinete (#189): carregar os ficheiros, a reconciliação deles e a do exemplo.
+const demonstracao = createRoute({
+  getParentRoute: () => raiz,
+  path: '/demonstracao',
+  component: PaginaCarregar,
+});
+const reconciliacao = createRoute({
+  getParentRoute: () => raiz,
+  path: '/demonstracao/reconciliacao',
+  component: PaginaResultado,
+});
+const exemplo = createRoute({
+  getParentRoute: () => raiz,
+  path: '/demonstracao/exemplo',
+  component: PaginaExemplo,
+});
+
+const arvore = raiz.addChildren([inicio, demonstracao, reconciliacao, exemplo]);
 
 /** Cria o router. Nos testes, `history` é um histórico em memória (`createMemoryHistory`). */
 export function criarRouter(contexto: ContextoDasRotas, history?: RouterHistory) {
