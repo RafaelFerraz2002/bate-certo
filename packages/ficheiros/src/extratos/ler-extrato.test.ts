@@ -343,15 +343,10 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     });
     expect(() => lerExtratoDePaginas(paginasLidas(semSaldo))).toThrow(ERRO);
     // Com «Débito» à direita (as colunas trocadas, sem acentos e em maiúsculas), também.
+    const TROCADOS: Readonly<Record<string, string>> = { Crédito: 'DEBITO', Débito: 'CREDITO' };
     const trocadas = semSaldo.map((p) => ({
       ...p,
-      palavras: p.palavras.map((w) =>
-        w.texto === 'Crédito'
-          ? { ...w, texto: 'DEBITO' }
-          : w.texto === 'Débito'
-            ? { ...w, texto: 'CREDITO' }
-            : w,
-      ),
+      palavras: p.palavras.map((w) => ({ ...w, texto: TROCADOS[w.texto] ?? w.texto })),
     }));
     expect(() => lerExtratoDePaginas(paginasLidas(trocadas))).toThrow(ERRO);
   });

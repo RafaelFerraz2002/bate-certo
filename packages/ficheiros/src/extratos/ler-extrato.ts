@@ -9,9 +9,8 @@
 // 2026-12-14, #173; a app lia a coluna do crédito como a do saldo); quando todas as linhas se largam
 // (1A), o mesmo erro; devolve um `ExtratoLido` (#73), sem alterar a entrada.
 // Decisões do dono (2026-12-12, #81): o `saldoLido` é o saldo reconciliado (o lido ou o corrigido).
-// Na passagem de cada
-// linha reconciliada a `MovimentoLido`, que exige um valor maior do que zero (ganha o modelo; a app
-// deixava passar o zero):
+// Na passagem de cada linha reconciliada a `MovimentoLido`, que exige um valor maior do que zero
+// (ganha o modelo; a app deixava passar o zero):
 // - 1A: uma linha com o valor 0 (fica `rever` na reconciliação) leva o montante lido, se for maior
 //   do que 0, e o lado lido (sem ele, o da reconciliação, como a app), em `rever`, com o saldo
 //   reconciliado (que não muda): a cadeia (R4) parte-se de propósito nessa linha, e a verificação
