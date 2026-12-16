@@ -5,8 +5,8 @@
 // vez do ano atual; sem movimentos dá o erro da app (app/template.html, processQueue) aqui, em vez de
 // mais tarde, na interface; sem coluna de saldo (uma só coluna de números, fora do título «Saldo»),
 // o mesmo erro, como pede o #81 (a app lia essa coluna como a do saldo); com a coluna mais à direita
-// debaixo de «Débito» ou «Crédito» (Débito e Crédito sem Saldo), o mesmo erro (decisão do dono,
-// 2026-12-14, #173; a app lia a coluna do crédito como a do saldo); quando todas as linhas se largam
+// debaixo de «Débito» ou «Crédito» (Débito e Crédito sem Saldo), o mesmo erro, também com outra
+// página sem títulos (decisão do dono, 2026-12-14, #173; a app lia a coluna do crédito como a do saldo); quando todas as linhas se largam
 // (1A), o mesmo erro; devolve um `ExtratoLido` (#73), sem alterar a entrada.
 // Decisões do dono (2026-12-12, #81): o `saldoLido` é o saldo reconciliado (o lido ou o corrigido).
 // Na passagem de cada linha reconciliada a `MovimentoLido`, que exige um valor maior do que zero
@@ -121,22 +121,26 @@ export function movimentosLidos(
 
 /**
  * ⚠️ O #81 pede o erro sem coluna de saldo. A geometria toma sempre a coluna mais à direita pelo
- * saldo. Com duas colunas de números ou mais, há saldo, menos se a mais à direita ficar debaixo do
- * título «Débito» ou «Crédito» (Débito e Crédito sem Saldo; decisão do dono, 2026-12-14, #173). Com uma
- * só, é o saldo se ficar debaixo do título «Saldo» do cabeçalho (os montantes lidos com dúvidas não
- * fazem margem, e as colunas deles vêm dos títulos do cabeçalho, #180); sem esse título, é a dos
- * montantes, e não há saldo.
+ * saldo. Há saldo se, numa página, ela ficar debaixo do título «Saldo» do cabeçalho (com uma só
+ * coluna, os montantes lidos com dúvidas não fazem margem, e as colunas deles vêm dos títulos do
+ * cabeçalho, #180). Senão, se alguma página a tiver debaixo do título «Débito» ou «Crédito» (Débito e
+ * Crédito sem Saldo; decisão do dono, 2026-12-14, #173), não há, mesmo que outra página não tenha
+ * títulos. Sem nenhum destes títulos, há saldo numa página com duas colunas de números ou mais; com
+ * uma só, é a dos montantes.
  */
 function temColunaDeSaldo(
   geometrias: readonly (GeometriaDaPagina | null)[],
   paginas: readonly PaginaLida[],
 ): boolean {
-  return geometrias.some((g, i) => {
+  const direitas = geometrias.flatMap((g, i) => {
     const direita = g?.colunas.at(-1);
-    if (!g || !direita) return false;
+    if (!g || !direita) return [];
     const tipo = tipoDaColuna(direita.x, g.montantesDoCabecalho, paginas[i]?.largura ?? 0);
-    return g.colunas.length >= 2 ? tipo !== 'D' && tipo !== 'C' : tipo === 'S';
+    return [{ tipo, colunas: g.colunas.length }];
   });
+  if (direitas.some((d) => d.tipo === 'S')) return true;
+  if (direitas.some((d) => d.tipo === 'D' || d.tipo === 'C')) return false;
+  return direitas.some((d) => d.colunas >= 2);
 }
 
 /**

@@ -351,6 +351,37 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     expect(() => lerExtratoDePaginas(paginasLidas(trocadas))).toThrow(ERRO);
   });
 
+  it('com a 1.ª página sem cabeçalho e «Crédito» à direita numa página seguinte, dá erro (#173)', () => {
+    // A 1.ª página, sem cabeçalho, tem a tabela deduzida, sem títulos: a coluna mais à direita não
+    // diz o que é. O cabeçalho da 2.ª diz que é a do crédito, e isso prevalece.
+    const linhasSemTitulos = (y: number): ItemDeTexto[] => [
+      palavra('02-03-2026', 80, y),
+      palavra('Compra', 300, y),
+      palavra('10,00', 1100, y),
+      palavra('03-03-2026', 80, y + 40),
+      palavra('Venda', 300, y + 40),
+      palavra('20,00', 1300, y + 40),
+      palavra('04-03-2026', 80, y + 80),
+      palavra('Renda', 300, y + 80),
+      palavra('30,00', 1100, y + 80),
+    ];
+    const primeira = { largura: 1656, numero: 1, linhas: agruparEmLinhas(linhasSemTitulos(130)) };
+    const cabecalho = [
+      palavra('Data', 80, 130),
+      palavra('Descritivo', 300, 130),
+      palavra('Débito', 1086, 130),
+      palavra('Crédito', 1272, 130),
+    ];
+    const segunda = {
+      largura: 1656,
+      numero: 2,
+      linhas: agruparEmLinhas([...cabecalho, ...linhasSemTitulos(170)]),
+    };
+    expect(() => lerExtratoDePaginas([primeira, segunda])).toThrow(ERRO);
+    // Sem nenhuma página a dizer que é Débito ou Crédito, a tabela deduzida lê-se, como antes.
+    expect(lerExtratoDePaginas([primeira]).movimentos.length).toBeGreaterThan(0);
+  });
+
   it.each(['Saldo', 'Valor', 'SALDOS'])(
     'com Débito e Crédito e uma coluna mais à direita debaixo de «%s» (como os do Millennium e da CCA), lê-se (#173)',
     (titulo) => {
