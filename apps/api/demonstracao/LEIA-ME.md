@@ -11,7 +11,7 @@ a empresa, os clientes e fornecedores, as moradas, os valores, o banco e o códi
 | `extrato-2026-11.pdf` | O extrato de novembro, em PDF com texto (como os que se descarregam do homebanking). |
 | `extrato-2026-11-mt940.txt` | O mesmo extrato de novembro, em MT940, o formato de texto dos bancos que o Primavera importa. |
 | `extrato-2026-10-digitalizado.pdf` | O extrato de outubro, impresso e digitalizado: uma imagem, sem texto. Só se lê por OCR (reconhecimento do texto na imagem). |
-| `ficheiros.json` | A lista dos ficheiros, com o campo do pedido de cada um (`saft` ou `extratos`) e, em `exemplo`, os que o botão "Usar o exemplo" carrega. |
+| `exemplo.json` | A lista dos ficheiros para a API (a forma do `exemplo.ts` do módulo `demonstracao`): o campo do pedido de cada um (`saft` ou `extratos`), os que o botão "Usar o exemplo" carrega (`usarNoExemplo`) e a data de referência. Não diz a conta, para o exemplo mostrar a conta sugerida. |
 | `gerador/gerar.py` | O gerador: escreve os quatro ficheiros, sempre iguais. Ver "Como se regeneram". |
 
 A conta bancária na contabilidade é a **12101** ("Banco Fictício de Exemplo c/ 1234567890"). Há uma

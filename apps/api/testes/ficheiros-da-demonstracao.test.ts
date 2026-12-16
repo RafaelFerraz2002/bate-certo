@@ -55,19 +55,22 @@ function linhasDaConta(todos: readonly Lancamento[]): { data: string; valor: num
 }
 
 describe('ficheiros da demonstração', () => {
-  it('o manifesto só lista ficheiros que existem, com o campo do pedido certo', () => {
-    const manifesto = JSON.parse(ler('ficheiros.json').toString('utf8')) as {
-      exemplo: string[];
-      ficheiros: { nome: string; campo: string; descricao: string }[];
+  it('o exemplo.json só lista ficheiros que existem, com o campo do pedido certo', () => {
+    // A forma é a do exemplo.ts da API (#189, parte 1). Sem conta: o exemplo mostra a sugerida.
+    const manifesto = JSON.parse(ler('exemplo.json').toString('utf8')) as {
+      ficheiros: { nome: string; campo: string; descricao: string; usarNoExemplo: boolean }[];
+      referencia: string;
+      conta?: string;
     };
-    const nomes = manifesto.ficheiros.map((f) => f.nome);
     for (const { nome, campo, descricao } of manifesto.ficheiros) {
       expect(existsSync(PASTA + nome), nome).toBe(true);
       expect(['saft', 'extratos']).toContain(campo);
       expect(descricao.trim()).not.toBe('');
     }
-    expect(manifesto.exemplo.every((nome) => nomes.includes(nome))).toBe(true);
-    expect(manifesto.ficheiros.filter((f) => f.campo === 'saft')).toHaveLength(1);
+    const noExemplo = manifesto.ficheiros.filter((f) => f.usarNoExemplo).map((f) => f.nome);
+    expect(noExemplo).toEqual(['saft-2026.xml', 'extrato-2026-11.pdf']);
+    expect(manifesto.referencia).toBe('2026-11-30');
+    expect(manifesto.conta).toBeUndefined();
   });
 
   it('o extrato de novembro diz o mesmo em MT940 e em PDF, e o PDF lê-se só pelo texto', async () => {
