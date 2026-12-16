@@ -538,6 +538,24 @@ describe('geometriaDaPagina: as colunas', () => {
     expect(tipos(comMontante)).toEqual(['V', 'S']);
   });
 
+  it('⚠️ a coluna de um título que não acaba onde acabam os montantes fica na margem deles (#180)', () => {
+    // «Débito» acaba em 1100 (por exemplo, centrado na coluna), e os montantes duvidosos acabam em
+    // 1150, a mais do que a tolerância das colunas (2,5 % de W) do fim do título.
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Débito', 1100, 100),
+        ate('Saldo', 1580, 100),
+        ...movimentos(140, 3, ['12/34', 1150], ['900,00', 1580]),
+      ]),
+    );
+    expect(geometria?.colunas).toEqual([
+      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+  });
+
   it('sem títulos de montante à esquerda do saldo, a coluna do saldo fica sozinha, como hoje (#180)', () => {
     const geometria = geometriaDaPagina(
       paginaCom([
