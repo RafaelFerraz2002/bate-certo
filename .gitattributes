@@ -4,3 +4,7 @@
 
 # Os MT940 de referência comparam-se byte a byte e têm CRLF de propósito (#85): sem conversão.
 packages/ficheiros/src/mt940/referencia/*.txt -text
+
+# Os ficheiros de demonstração (#189): o MT940 com CRLF, como o dos bancos, e os PDF sem conversão.
+apps/api/demonstracao/*.txt -text
+apps/api/demonstracao/*.pdf binary
