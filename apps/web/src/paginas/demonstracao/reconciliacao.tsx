@@ -156,6 +156,13 @@ function Mapa({ resposta }: { resposta: RespostaReconciliacaoDemonstracao }) {
   );
 }
 
+/** O PDF lido por OCR traz o aviso `leitura-ocr` da API: é digitalizado, não tem texto. */
+function formatoDoExtrato(extrato: ExtratoDaDemonstracao): string {
+  if (extrato.formato === 'mt940') return 'MT940';
+  const porOcr = extrato.avisos.some((aviso) => aviso.tipo === 'leitura-ocr');
+  return porOcr ? 'PDF digitalizado (lido por OCR)' : 'PDF com texto';
+}
+
 function Extrato({ extrato }: { extrato: ExtratoDaDemonstracao }) {
   const n = extrato.movimentos.length;
   return (
@@ -163,7 +170,7 @@ function Extrato({ extrato }: { extrato: ExtratoDaDemonstracao }) {
       <h3 className="font-semibold">{extrato.ficheiro}</h3>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
         <dt className="text-muted-foreground">Formato</dt>
-        <dd>{extrato.formato === 'pdf' ? 'PDF com texto' : 'MT940'}</dd>
+        <dd>{formatoDoExtrato(extrato)}</dd>
         {extrato.banco ? (
           <>
             <dt className="text-muted-foreground">Banco</dt>

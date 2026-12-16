@@ -56,17 +56,15 @@ function linhasDaConta(todos: readonly Lancamento[]): { data: string; valor: num
 
 describe('ficheiros da demonstração', () => {
   it('o manifesto só lista ficheiros que existem, com o campo do pedido certo', () => {
-    const manifesto = JSON.parse(ler('ficheiros.json').toString('utf8')) as {
-      exemplo: string[];
-      ficheiros: { nome: string; campo: string; descricao: string }[];
+    const manifesto = JSON.parse(ler('exemplo.json').toString('utf8')) as {
+      ficheiros: { nome: string; campo: string; descricao: string; usarNoExemplo: boolean }[];
     };
-    const nomes = manifesto.ficheiros.map((f) => f.nome);
     for (const { nome, campo, descricao } of manifesto.ficheiros) {
       expect(existsSync(PASTA + nome), nome).toBe(true);
       expect(['saft', 'extratos']).toContain(campo);
       expect(descricao.trim()).not.toBe('');
     }
-    expect(manifesto.exemplo.every((nome) => nomes.includes(nome))).toBe(true);
+    expect(manifesto.ficheiros.some((f) => f.usarNoExemplo)).toBe(true);
     expect(manifesto.ficheiros.filter((f) => f.campo === 'saft')).toHaveLength(1);
   });
 

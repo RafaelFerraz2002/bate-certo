@@ -342,6 +342,25 @@ describe('ecrã da reconciliação', () => {
     expect(within(mt940!).getByText('Ver o movimento')).toBeTruthy();
   });
 
+  it('diz que um PDF lido por OCR é digitalizado', async () => {
+    const extrato = RESPOSTA_DE_EXEMPLO.extratos[0]!;
+    const porOcr: RespostaReconciliacaoDemonstracao = {
+      ...RESPOSTA_DE_EXEMPLO,
+      extratos: [
+        {
+          ...extrato,
+          avisos: [{ origem: 'extrato', tipo: 'leitura-ocr', texto: 'Lido por OCR.' }],
+        },
+      ],
+    };
+    abrir('/demonstracao/exemplo', comExemplo(porOcr));
+
+    const extratos = await screen.findByRole('region', { name: 'Extratos lidos' });
+    const [pdf] = within(extratos).getAllByRole('article');
+    expect(pdf!.textContent).toContain('PDF digitalizado (lido por OCR)');
+    expect(pdf!.textContent).not.toContain('PDF com texto');
+  });
+
   it('mostra os que bateram certo, um para um e vários para um', async () => {
     abrir('/demonstracao/exemplo', comExemplo());
 

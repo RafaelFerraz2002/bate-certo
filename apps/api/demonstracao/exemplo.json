@@ -1,0 +1,30 @@
+{
+  "ficheiros": [
+    {
+      "nome": "saft-2026.xml",
+      "campo": "saft",
+      "descricao": "SAF-T de contabilidade de 2026 da Sabores da Serra Exemplo, Lda (fictícia), exportado a 12/12/2026.",
+      "usarNoExemplo": true
+    },
+    {
+      "nome": "extrato-2026-11.pdf",
+      "campo": "extratos",
+      "descricao": "Extrato de novembro de 2026 da conta à ordem, em PDF com texto.",
+      "usarNoExemplo": true
+    },
+    {
+      "nome": "extrato-2026-11-mt940.txt",
+      "campo": "extratos",
+      "descricao": "O mesmo extrato de novembro de 2026, em MT940.",
+      "usarNoExemplo": false
+    },
+    {
+      "nome": "extrato-2026-10-digitalizado.pdf",
+      "campo": "extratos",
+      "descricao": "Extrato de outubro de 2026, digitalizado (uma imagem, sem texto): lê-se por OCR.",
+      "usarNoExemplo": false
+    }
+  ],
+  "referencia": "2026-11-30",
+  "conta": "12101"
+}
