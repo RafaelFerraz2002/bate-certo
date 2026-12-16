@@ -36,17 +36,13 @@ describe('lerDataExtrato', () => {
     expect(lerDataExtrato(texto)).toEqual(esperado);
   });
 
-  it('⚠️ AAAA-MMDD: como na app, o DDMM-AAAA vem primeiro e apanha-a, por isso a data descarta-se', () => {
-    // «2026-0305» lê-se dia 20, mês 26, ano 305 (regra da app, pela ordem dos formatos).
-    expect(lerDataExtrato('2026-0305')).toEqual({ tipo: 'completa', ano: 305, mes: 26, dia: 20 });
-    expect(
-      resolverDatas(
-        [{ datas: [{ data: { tipo: 'completa', ano: 305, mes: 26, dia: 20 }, x: 0 }] }],
-        {
-          inicio: criarDataCivil(2026, 3, 1),
-        },
-      ).linhas[0],
-    ).toMatchObject({ dataLancamento: criarDataCivil(2026, 3, 1), dataPreenchida: true });
+  it('AAAA-MMDD lê-se: o DDMM-AAAA só a apanha com um dia e um mês possíveis (erro da app; #128)', () => {
+    // Na app, o DDMM-AAAA vinha primeiro e lia «2026-0305» como dia 20, mês 26, ano 305.
+    expect(lerDataExtrato('2026-0305')).toEqual({ tipo: 'completa', ano: 2026, mes: 3, dia: 5 });
+    expect(lerDataExtrato('0503-2026')).toEqual({ tipo: 'completa', ano: 2026, mes: 3, dia: 5 });
+    expect(lerDataExtrato('3112-2026')).toEqual({ tipo: 'completa', ano: 2026, mes: 12, dia: 31 });
+    // Nem DDMM-AAAA (mês 13) nem AAAA-MMDD (ano 3113): não é uma data.
+    expect(lerDataExtrato('3113-2026')).toBeNull();
   });
 
   it('DDMM «fraca» só na zona das datas', () => {
@@ -209,11 +205,27 @@ describe('resolverDatas', () => {
     expect(valor('28-02-2026')).toEqual(d(2026, 6, 5));
   });
 
-  it('⚠️ como na app, as janelas contam os meses no número AAAAMMDD: na passagem do ano ficam mais curtas', () => {
-    // Início a 1/1/2026: «1 mês antes» é 2026-00-01, por isso 15/12/2025 fica de fora das duas
-    // janelas (com meses do calendário, ficava dentro).
+  it('na passagem do ano, as janelas não ficam mais curtas (erro da app; #128)', () => {
+    // A app contava os meses no número AAAAMMDD: com o início a 1/1/2026, «1 mês antes» era
+    // 2026-00-01, e 15/12/2025 ficava de fora das duas janelas.
     const janeiro2026 = { inicio: d(2026, 1, 1), fim: d(2026, 1, 31) };
-    expect(lancamentos([linha('15-12-2025')], janeiro2026)).toEqual([d(2026, 1, 1)]);
+    expect(lancamentos([linha('15-12-2025')], janeiro2026)).toEqual([d(2025, 12, 15)]);
+    expect(lancamentos([linha('01-12-2025')], janeiro2026)).toEqual([d(2025, 12, 1)]);
+    // Fora das duas janelas (a da data-valor começa a 1/10/2025): fica o início do período.
+    expect(lancamentos([linha('30-09-2025')], janeiro2026)).toEqual([d(2026, 1, 1)]);
+    // No fim: dezembro + 1 mês vai até janeiro do ano seguinte.
+    const dezembro2025 = { inicio: d(2025, 12, 1), fim: d(2025, 12, 31) };
+    expect(resolverDatas([linha('31-01-2026')], dezembro2025).linhas[0]).toMatchObject({
+      dataLancamento: d(2026, 1, 31),
+      dataPreenchida: false,
+    });
+    expect(lancamentos([linha('01-04-2026')], dezembro2025)).toEqual([d(2025, 12, 1)]);
+    // A data-valor tem mais 2 meses: com o início em março, desde 1/12/2025 (na app, 2026-00-01).
+    const [, comValor] = resolverDatas(
+      [linha('02-03-2026'), linha('05-03-2026', '01-12-2025')],
+      marco2026,
+    ).linhas;
+    expect(comValor?.dataValor).toEqual(d(2025, 12, 1));
   });
 
   it('⚠️ uma data completa de outro ano passa ao ano de referência, menos dezembro antes e janeiro depois', () => {
@@ -287,12 +299,76 @@ describe('resolverDatas', () => {
   });
 
   it('uma data que não existe no calendário (30/02) descarta-se', () => {
+    // Sozinha na 1.ª linha: descartada, fica o início do período (e não uma correção de ordem).
+    const fevereiroEMarco = { inicio: d(2026, 2, 1), fim: d(2026, 3, 31) };
+    expect(resolverDatas([linha('30-02-2026')], fevereiroEMarco).linhas).toEqual([
+      { dataLancamento: d(2026, 2, 1), dataValor: d(2026, 2, 1), dataPreenchida: true },
+    ]);
+    expect(lancamentos([linha('29-02-2028')], {})).toEqual([d(2028, 2, 29)]);
+  });
+
+  it('as datas que não existem não contam para o ano de referência (erro da app; #128)', () => {
+    // Na app, as duas datas impossíveis de 2027 davam o ano de referência, e 05/03/2026 passava a 2027.
+    const { linhas } = resolverDatas(
+      [linha('30-02-2027'), linha('31-04-2027'), linha('05-03-2026')],
+      {},
+    );
+    expect(linhas.map((l) => l.dataLancamento).at(-1)).toEqual(d(2026, 3, 5));
+  });
+
+  it('as datas curtas que não existem não contam para a ordem dia/mês (erro da app; #128)', () => {
+    // De janeiro a março, «03/02» empata (3 de fevereiro ou 2 de março) e fica dia/mês. Na app,
+    // «02/30» contava para mês/dia (30 de fevereiro), e «03/02» passava a 2 de março.
+    const trimestre = { inicio: d(2026, 1, 1), fim: d(2026, 3, 31) };
+    expect(lancamentos([linha('03/02'), linha('02/30')], trimestre)[0]).toEqual(d(2026, 2, 3));
+    // O 29 de fevereiro conta (existe nos anos bissextos).
+    expect(lancamentos([linha('03/02'), linha('02/29')], trimestre)[0]).toEqual(d(2026, 3, 2));
+  });
+
+  it('só com a data-valor lida, o lançamento fica preenchido com ela e marcado (erro da app; #128)', () => {
+    // A data de lançamento não existe (30/02): a data-valor passa a lançamento, com dataPreenchida.
+    const preenchida = {
+      dataLancamento: d(2026, 3, 7),
+      dataValor: d(2026, 3, 7),
+      dataPreenchida: true,
+    };
+    expect(resolverDatas([linha('30-02-2026', '07-03-2026')], marco2026).linhas).toEqual([
+      preenchida,
+    ]);
+    // Pelas colunas: a única data lida está na coluna da data-valor.
+    const [unica] = linha('07-03-2026').datas;
+    if (!unica) throw new Error('A data devia ler-se.');
+    const naColunaDoValor = { datas: [{ ...unica, x: 200 }] };
     expect(
-      lancamentos([linha('05-03'), linha('30-02-2026')], {
-        inicio: d(2026, 2, 1),
-        fim: d(2026, 3, 31),
-      }),
-    ).toEqual([d(2026, 3, 5), d(2026, 3, 5)]);
+      resolverDatas(
+        [{ ...naColunaDoValor, colunasDasDatas: { lancamento: 100, valor: 200 } }],
+        marco2026,
+      ).linhas,
+    ).toEqual([preenchida]);
+    // Na coluna do lançamento, ou sem colunas na 1.ª posição, é o lançamento (como antes).
+    expect(
+      resolverDatas(
+        [{ ...naColunaDoValor, colunasDasDatas: { lancamento: 190, valor: 300 } }],
+        marco2026,
+      ).linhas[0]?.dataPreenchida,
+    ).toBe(false);
+  });
+
+  it('o período deduzido não acaba antes do início do cabeçalho, nem começa depois do fim (erro da app; #128)', () => {
+    // Só o início no cabeçalho, e o único movimento no mês anterior (dentro da janela): o fim
+    // deduzido é o início, e não 28/02.
+    expect(resolverDatas([linha('28-02-2026')], { inicio: d(2026, 3, 1) }).periodo).toEqual({
+      inicio: d(2026, 3, 1),
+      fim: d(2026, 3, 1),
+      inicioDeduzido: false,
+      fimDeduzido: true,
+    });
+    expect(resolverDatas([linha('05-04-2026')], { fim: d(2026, 3, 31) }).periodo).toEqual({
+      inicio: d(2026, 3, 31),
+      fim: d(2026, 3, 31),
+      inicioDeduzido: true,
+      fimDeduzido: false,
+    });
   });
 
   it('não altera as linhas recebidas', () => {

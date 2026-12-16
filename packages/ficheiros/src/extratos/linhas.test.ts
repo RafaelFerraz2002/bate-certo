@@ -129,6 +129,21 @@ describe('limparLinhas', () => {
     expect(resultado.linhas[0]?.texto).toBe('Transferência');
   });
 
+  it('um pedaço colado desenhado duas vezes (negrito) entra uma só vez (erro da app; #128)', () => {
+    // A app comparava o 2.º «ência» com a palavra já junta («Transferência») e deixava-o ficar:
+    // «Transferência ência».
+    const resultado = limparLinhas(
+      pagina(
+        linhaCom([
+          palavra('Transfer', 100, 180),
+          palavra('ência', 181, 231),
+          palavra('ência', 182, 232),
+        ]),
+      ),
+    );
+    expect(textos(resultado)).toEqual([['Transferência']]);
+  });
+
   it('tolerâncias coladaMinimo e coladaMaximo: junta só entre −0,5 e 0,1 × altura de distância', () => {
     // Altura 20: junta de −10 a 2 px (exclusive).
     const comDistancia = (distancia: number): string[] =>

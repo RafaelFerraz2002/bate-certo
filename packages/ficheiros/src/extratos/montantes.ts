@@ -3,7 +3,12 @@
 // lê); o modo de conta corrente por argumento, em vez da variável global LEDGER; confianças e
 // tolerâncias com nome, num só objeto; nome diferente do `lerValor` do pacote `dinheiro` (#48), que
 // lê o que as pessoas escrevem (GL-10) e é estrito; o corte dos separadores no fim do número sai,
-// porque não fazia nada (o sufixo já os separa). A regra fica igual.
+// porque não fazia nada (o sufixo já os separa). A regra fica igual, menos as leituras erradas
+// (erros da app; #128): o fim do número conta o lixo dos decimais pela mesma leitura que dá os
+// cêntimos (em «1.234,56» a app punha o fim um carácter antes); ao recuperar o ponto decimal perdido
+// («300» «00D»), o sufixo fica; os decimais à parte («,56») juntam-se a uma parte inteira de qualquer
+// tamanho (a app só os juntava a 1 a 3 algarismos); e quando a junção com os grupos de milhares à
+// esquerda não se lê, o montante da direita lê-se sozinho (a app perdia os dois).
 //
 // Os montantes de um extrato em PDF (#75): tolerante aos erros típicos do OCR (o «−» lido como «, o
 // separador decimal perdido, lixo nos decimais), com uma confiança para cada leitura. A
@@ -83,16 +88,24 @@ function emCents(algarismos: string): Cents | undefined {
   return cents(Number.parseInt(total.toString(), 10));
 }
 
+/**
+ * Quantos caracteres no fim do número são lixo do OCR nos decimais: em «12,3400», os 2 zeros (sem
+ * dúvida na leitura); em «12,345» ou «12,3456», o que passa dos 2 decimais (com dúvida, `lixo`).
+ */
+function lixoNosDecimais(numero: string): { caracteres: number; lixo: boolean } {
+  if (/[.,]\d{2}00$/.test(numero) && !/^\d{1,3}([ .,]\d{3})+$/.test(numero)) {
+    return { caracteres: 2, lixo: false };
+  }
+  const depoisDoSeparador = /[.,/]\d{3,4}$/.exec(numero)?.[0];
+  if (depoisDoSeparador) return { caracteres: depoisDoSeparador.length - 3, lixo: true };
+  return { caracteres: 0, lixo: false };
+}
+
 /** Tira o lixo do OCR dos decimais: «12,3400» → «12,34»; «12,345» → «12,34» (com `lixo`). */
 function semLixoNosDecimais(texto: string): { resto: string; lixo: boolean } {
   const resto = texto.replace(/\s+(?=[.,]\d{2}$)/, '');
-  if (/[.,]\d{2}00$/.test(resto) && !/^\d{1,3}([ .,]\d{3})+$/.test(resto)) {
-    return { resto: resto.slice(0, -2), lixo: false };
-  }
-  if (/[.,/]\d{3,4}$/.test(resto)) {
-    return { resto: resto.replace(/([.,/]\d{2})\d{1,2}$/, '$1'), lixo: true };
-  }
-  return { resto, lixo: false };
+  const { caracteres, lixo } = lixoNosDecimais(resto);
+  return { resto: resto.slice(0, resto.length - caracteres), lixo };
 }
 
 function confiancaComDecimais(separador: string, lixo: boolean): number {
@@ -168,35 +181,45 @@ export function pareceNumero(texto: string): boolean {
 const grupoDaEsquerda = (texto: string): string =>
   /^\d+/.exec(texto.replace(/^[-+«“"']+/, ''))?.[0] ?? '';
 
-/** O fim do número na palavra, sem o sufixo (D, C, sinal) nem o lixo depois dos 2 decimais. */
-function fimDoNumero(palavra: Palavra): number {
-  const { texto, caixa } = palavra;
+/**
+ * O fim do número na última palavra, sem o sufixo (D, C, sinal) nem o lixo dos decimais. O sufixo e o
+ * lixo contam-se no texto junto (`texto`, que acaba nesta palavra), pela mesma leitura dos cêntimos.
+ */
+function fimDoNumero(ultima: Palavra, texto: string): number {
+  const { caixa } = ultima;
   const nucleo = /^.*\d/.exec(texto)?.[0] ?? texto;
-  const lixo = /^\d+[.,/]\d{2}(\d+)/.exec(texto)?.[1]?.length ?? 0;
-  const cauda = texto.length - nucleo.length + lixo;
+  const { caracteres } = lixoNosDecimais(nucleo.replace(/^\D+/, ''));
+  const cauda = texto.length - nucleo.length + caracteres;
   if (cauda === 0) return caixa.x1;
-  return caixa.x0 + ((caixa.x1 - caixa.x0) * (texto.length - cauda)) / texto.length;
+  const largura = ultima.texto.length;
+  return caixa.x0 + ((caixa.x1 - caixa.x0) * (largura - cauda)) / largura;
 }
 
-/** Os decimais num pedaço à parte («1 234» «,56»), ou sem o ponto decimal («300» «00»). */
-function juntarDecimais(textos: readonly string[], j: number): { texto: string; k: number } {
+interface Juntos {
+  readonly texto: string;
+  /** A posição do primeiro pedaço. */
+  readonly k: number;
+}
+
+/**
+ * Os decimais num pedaço à parte («1 234» «,56»), ou sem o ponto decimal («300» «00», com o sufixo
+ * que tiver: «300» «00D»).
+ */
+function juntarDecimais(textos: readonly string[], j: number): Juntos {
   const texto = textos[j] ?? '';
   const anterior = textos[j - 1] ?? '';
-  if (!/^[-«“]?\d{1,3}$/.test(anterior)) return { texto, k: j };
-  if (/^[.,]\d{2}/.test(texto)) return { texto: anterior + texto, k: j - 1 };
-  if (/^\d{2}[^\d\s]{0,2}$/.test(texto)) {
-    return { texto: `${anterior}.${texto.slice(0, 2)}`, k: j - 1 };
+  if (/^[.,]\d{2}/.test(texto) && /^[-«“]?\d+$/.test(anterior)) {
+    return { texto: anterior + texto, k: j - 1 };
+  }
+  if (/^\d{2}[^\d\s]{0,2}$/.test(texto) && /^[-«“]?\d{1,3}$/.test(anterior)) {
+    return { texto: `${anterior}.${texto}`, k: j - 1 };
   }
   return { texto, k: j };
 }
 
-/**
- * Junta o pedaço `j` ao da esquerda quando são os decimais à parte («1 234» «,56») ou quando o OCR
- * perdeu o ponto decimal («300» «00»), e depois os grupos de milhares à esquerda. Devolve o texto e
- * a posição do primeiro pedaço.
- */
-function juntarPedacos(textos: readonly string[], j: number): { texto: string; k: number } {
-  let { texto, k } = juntarDecimais(textos, j);
+/** Junta ao número os grupos de milhares à esquerda («1» «234,56»). */
+function juntarMilhares(textos: readonly string[], juntos: Juntos): Juntos {
+  let { texto, k } = juntos;
   while (
     /^[-«“"']?\d{1,4}$/.test(textos[k - 1] ?? '') &&
     grupoDaEsquerda(texto).length === 3 &&
@@ -208,13 +231,29 @@ function juntarPedacos(textos: readonly string[], j: number): { texto: string; k
   return { texto, k };
 }
 
+/**
+ * Junta o pedaço `j` ao da esquerda quando são os decimais à parte ou quando o OCR perdeu o ponto
+ * decimal, e depois os grupos de milhares à esquerda, e lê o número. Se a junção com os milhares não
+ * se ler («1234» «567,89»), lê-se o número sem eles.
+ */
+function lerPedacos(
+  textos: readonly string[],
+  j: number,
+  opcoes: OpcoesMontante,
+): Juntos & { lido: MontanteExtrato | null } {
+  const decimais = juntarDecimais(textos, j);
+  const comMilhares = juntarMilhares(textos, decimais);
+  const lido = lerMontanteExtrato(comMilhares.texto, opcoes);
+  if (lido || comMilhares.k === decimais.k) return { ...comMilhares, lido };
+  return { ...decimais, lido: lerMontanteExtrato(decimais.texto, opcoes) };
+}
+
 /** Lê os números de um grupo de pedaços seguidos, da direita para a esquerda. */
 function numerosDoGrupo(grupo: readonly Palavra[], opcoes: OpcoesMontante): NumeroDaLinha[] {
   const numeros: NumeroDaLinha[] = [];
   const textos = grupo.map((p) => p.texto);
   for (let j = grupo.length - 1; j >= 0;) {
-    const { texto, k } = juntarPedacos(textos, j);
-    const lido = lerMontanteExtrato(texto, opcoes);
+    const { texto, k, lido } = lerPedacos(textos, j, opcoes);
     const pedacos = grupo.slice(k, j + 1);
     const [primeira] = pedacos;
     const ultima = pedacos.at(-1);
@@ -222,7 +261,7 @@ function numerosDoGrupo(grupo: readonly Palavra[], opcoes: OpcoesMontante): Nume
       numeros.push({
         ...lido,
         x0: primeira.caixa.x0,
-        x1: fimDoNumero(ultima),
+        x1: fimDoNumero(ultima, texto),
         texto,
         qualidade: Math.min(...pedacos.map((p) => p.confianca)) / 100,
         traco: false,
