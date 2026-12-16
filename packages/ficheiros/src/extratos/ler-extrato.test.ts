@@ -288,16 +288,47 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     expect(lidos.length + ignoradas.length).toBe(doFicticio.length);
   });
 
-  it('com Débito e Crédito, mas sem Saldo, lê-se como a app (decisão do dono, #81)', () => {
+  it('com Débito e Crédito, mas sem Saldo, dá erro (decisão do dono, #173)', () => {
     // O layout com Débito e Crédito, sem a coluna mais à direita (o «Saldo» e os saldos): a coluna
-    // do crédito passa por saldo e não há erro (a validar num ticket à parte).
+    // mais à direita fica debaixo de «Crédito». A app lia-a como a do saldo, e os movimentos saíam
+    // errados sem erro nenhum.
     const { paginas } = gerar({ layout: 'debito-credito', extrato: { movimentos: 12 } });
     const semSaldo = paginas.map((p) => {
       const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
       return { ...p, palavras: p.palavras.filter((w) => w.caixa.x1 !== direita) };
     });
-    expect(lerExtratoDePaginas(paginasLidas(semSaldo)).movimentos.length).toBeGreaterThan(0);
+    expect(() => lerExtratoDePaginas(paginasLidas(semSaldo))).toThrow(ERRO);
+    // Com «Débito» à direita (as colunas trocadas, sem acentos e em maiúsculas), também.
+    const trocadas = semSaldo.map((p) => ({
+      ...p,
+      palavras: p.palavras.map((w) =>
+        w.texto === 'Crédito'
+          ? { ...w, texto: 'DEBITO' }
+          : w.texto === 'Débito'
+            ? { ...w, texto: 'CREDITO' }
+            : w,
+      ),
+    }));
+    expect(() => lerExtratoDePaginas(paginasLidas(trocadas))).toThrow(ERRO);
   });
+
+  it.each(['Saldo', 'Valor', 'SALDOS'])(
+    'com Débito e Crédito e uma coluna mais à direita debaixo de «%s» (como os do Millennium e da CCA), lê-se (#173)',
+    (titulo) => {
+      const { extrato: ficticio, paginas } = gerar({
+        layout: 'debito-credito',
+        extrato: { movimentos: 12 },
+      });
+      const comTitulo = paginas.map((p) => ({
+        ...p,
+        palavras: p.palavras.map((w) => (w.texto === 'Saldo' ? { ...w, texto: titulo } : w)),
+      }));
+      const extrato = lerExtratoDePaginas(paginasLidas(comTitulo));
+      expect(extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido])).toEqual(
+        ficticio.movimentos.map((m) => [m.valor, m.saldo]),
+      );
+    },
+  );
 
   it('todas as linhas largadas por não terem montante (o saldo não muda): dá erro', () => {
     const linhas = agruparEmLinhas([

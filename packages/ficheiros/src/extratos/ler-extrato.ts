@@ -4,11 +4,12 @@
 // global LEDGER (o modo vem nas opções); o ano por omissão vem de quem chama (do relógio injetado), em
 // vez do ano atual; sem movimentos dá o erro da app (app/template.html, processQueue) aqui, em vez de
 // mais tarde, na interface; sem coluna de saldo (uma só coluna de números, fora do título «Saldo»),
-// o mesmo erro, como pede o #81 (a app lia essa coluna como a do saldo); com Débito e Crédito sem
-// Saldo, como a app; quando todas as linhas se largam (1A), o mesmo erro; devolve um `ExtratoLido`
-// (#73), sem alterar a entrada.
-// Decisões do dono (2026-12-12, #81): o `saldoLido` é o saldo reconciliado (o lido ou o corrigido);
-// Débito e Crédito sem Saldo ficam como na app, a validar num ticket à parte. Na passagem de cada
+// o mesmo erro, como pede o #81 (a app lia essa coluna como a do saldo); com a coluna mais à direita
+// debaixo de «Débito» ou «Crédito» (Débito e Crédito sem Saldo), o mesmo erro (decisão do dono,
+// 2026-12-14, #173; a app lia a coluna do crédito como a do saldo); quando todas as linhas se largam
+// (1A), o mesmo erro; devolve um `ExtratoLido` (#73), sem alterar a entrada.
+// Decisões do dono (2026-12-12, #81): o `saldoLido` é o saldo reconciliado (o lido ou o corrigido).
+// Na passagem de cada
 // linha reconciliada a `MovimentoLido`, que exige um valor maior do que zero (ganha o modelo; a app
 // deixava passar o zero):
 // - 1A: uma linha com o valor 0 (fica `rever` na reconciliação) leva o montante lido, se for maior
@@ -120,22 +121,22 @@ export function movimentosLidos(
 }
 
 /**
- * O #81 pede o erro sem coluna de saldo. A geometria toma sempre a coluna mais à direita pelo saldo.
- * Com duas colunas de números ou mais, há saldo (com Débito e Crédito sem Saldo, a do crédito passa
- * por saldo, como na app; decisão do dono, 2026-12-12, #81). Com uma só, é o saldo se ficar debaixo
- * do título «Saldo» do cabeçalho (os montantes lidos com dúvidas não fazem coluna, e a reconciliação
- * tira-os dos saldos, como na app); sem esse título, é a dos montantes, e não há saldo.
+ * ⚠️ O #81 pede o erro sem coluna de saldo. A geometria toma sempre a coluna mais à direita pelo
+ * saldo. Com duas colunas de números ou mais, há saldo, menos se a mais à direita ficar debaixo do
+ * título «Débito» ou «Crédito» (Débito e Crédito sem Saldo; decisão do dono, 2026-12-14, #173). Com uma
+ * só, é o saldo se ficar debaixo do título «Saldo» do cabeçalho (os montantes lidos com dúvidas não
+ * fazem coluna, e a reconciliação tira-os dos saldos, como na app); sem esse título, é a dos
+ * montantes, e não há saldo.
  */
 function temColunaDeSaldo(
   geometrias: readonly (GeometriaDaPagina | null)[],
   paginas: readonly PaginaLida[],
 ): boolean {
   return geometrias.some((g, i) => {
-    if (!g) return false;
-    if (g.colunas.length >= 2) return true;
-    const [unica] = g.colunas;
-    const largura = paginas[i]?.largura ?? 0;
-    return unica !== undefined && tipoDaColuna(unica.x, g.montantesDoCabecalho, largura) === 'S';
+    const direita = g?.colunas.at(-1);
+    if (!g || !direita) return false;
+    const tipo = tipoDaColuna(direita.x, g.montantesDoCabecalho, paginas[i]?.largura ?? 0);
+    return g.colunas.length >= 2 ? tipo !== 'D' && tipo !== 'C' : tipo === 'S';
   });
 }
 
