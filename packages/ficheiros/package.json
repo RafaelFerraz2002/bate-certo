@@ -19,6 +19,9 @@
   "dependencies": {
     "@bate-certo/dinheiro": "workspace:*",
     "@bate-certo/dominio": "workspace:*",
-    "saxes": "6.0.0"
+    "@napi-rs/canvas": "1.2.1",
+    "pdfjs-dist": "6.5.438",
+    "saxes": "6.0.0",
+    "tesseract.js": "7.0.0"
   }
 }
