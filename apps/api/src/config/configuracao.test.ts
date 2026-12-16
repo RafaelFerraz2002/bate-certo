@@ -32,6 +32,26 @@ describe('lerConfiguracao', () => {
     expect(configuracao.web).toBe('C:\\BateCerto\\web');
   });
 
+  it('liga a demonstração ao gabinete só com BATE_CERTO_DEMONSTRACAO=1 (#189)', () => {
+    expect(
+      lerConfiguracao({ BATE_CERTO_PG_APP: URL_VALIDO, BATE_CERTO_DEMONSTRACAO: '0' }),
+    ).not.toHaveProperty('demonstracao');
+    expect(
+      lerConfiguracao({ BATE_CERTO_PG_APP: URL_VALIDO, BATE_CERTO_DEMONSTRACAO: '1' }).demonstracao,
+    ).toEqual({ pasta: 'demonstracao' });
+    expect(
+      lerConfiguracao({
+        BATE_CERTO_PG_APP: URL_VALIDO,
+        BATE_CERTO_DEMONSTRACAO: '1',
+        BATE_CERTO_DEMONSTRACAO_PASTA: '/tmp/exemplo',
+        BATE_CERTO_PASTA_MODELO_OCR: '/tmp/modelo',
+      }).demonstracao,
+    ).toEqual({ pasta: '/tmp/exemplo', pastaDoModeloOcr: '/tmp/modelo' });
+    expect(
+      erroDe({ BATE_CERTO_PG_APP: URL_VALIDO, BATE_CERTO_DEMONSTRACAO: 'sim' }).message,
+    ).toContain('- BATE_CERTO_DEMONSTRACAO: tem de ser 0 ou 1');
+  });
+
   it('recusa uma pasta da web só com espaços', () => {
     expect(
       erroDe({ BATE_CERTO_PG_APP: URL_VALIDO, BATE_CERTO_WEB_PASTA: '   ' }).message,
