@@ -575,6 +575,25 @@ describe('geometriaDaPagina: as colunas', () => {
     ]);
   });
 
+  it('⚠️ com um número par de montantes duvidosos debaixo de um título, a coluna fica na mediana superior (#180)', () => {
+    // Fins em 1100 e 1108: o do meio de cima, 1108 (nem a média, 1104, nem o de baixo, 1100).
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Débito', 1100, 100),
+        ate('Saldo', 1580, 100),
+        ...movimento(140, ['10/00', 1108], ['900,00', 1580]),
+        ...movimento(180, ['20/00', 1100], ['880,00', 1580]),
+        ...movimento(220, ['870,00', 1580]),
+      ]),
+    );
+    expect(geometria?.colunas).toEqual([
+      { x: 1108, numeros: 0, tipo: 'D' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+  });
+
   it('⚠️ numa página sem margens, com as da anterior, as colunas dos títulos ficam nos números duvidosos dela (#180)', () => {
     const cabecalho = [
       em('Data', 80, 100),

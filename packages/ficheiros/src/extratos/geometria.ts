@@ -337,7 +337,10 @@ export function tipoDaColuna(
   return titulo ? tipoDoTitulo(titulo.nome) : 'V';
 }
 
-/** O x da coluna de um título: a mediana do fim dos números duvidosos debaixo dele, ou o fim dele. */
+/**
+ * O x da coluna de um título: a mediana superior do fim dos números duvidosos debaixo dele (com um
+ * número par, a de cima, como nas margens), ou o fim dele.
+ */
 function xDoTitulo(
   titulo: PalavraDoCabecalho,
   duvidosos: readonly number[],
@@ -353,9 +356,10 @@ function xDoTitulo(
 /**
  * ⚠️ Com uma só margem, a do saldo (debaixo do título «Saldo»), os montantes não fizeram margem (lidos
  * com dúvidas, #180): as colunas deles vêm dos títulos de montante à esquerda do saldo, sem números
- * contados, na mediana do fim dos números duvidosos debaixo de cada título (o título mais próximo,
- * até 8 % de W; os traços das células vazias não contam) ou, sem eles, no fim do título. Senão (também quando há margens dos montantes, mas
- * com poucos números para serem colunas), as colunas ficam como estão.
+ * contados, na mediana superior do fim dos números duvidosos debaixo de cada título (o título mais
+ * próximo, até 8 % de W; os traços das células vazias não contam) ou, sem eles, no fim do título.
+ * Senão (também quando há margens dos montantes, mas com poucos números para serem colunas), as
+ * colunas ficam como estão.
  */
 function comColunasDosTitulos(
   margens: readonly Margem[],
