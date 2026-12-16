@@ -9,6 +9,7 @@
 // O OCR de uma página de um extrato digitalizado (#83): a imagem da página passa a linhas de
 // palavras com a sua posição e confiança, como as do texto de um PDF (#82).
 
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -33,6 +34,8 @@ export const OCR_EXTRATOS = Object.freeze({
   /** O modelo de português, `por` 4.0.0 `best_int`, comprimido. */
   idioma: 'por',
   ficheiroDoModelo: 'por.traineddata.gz',
+  /** O SHA-256 do modelo descomprimido (o do `@tesseract.js-data/por` 1.0.0, o da app). */
+  sha256DoModelo: '42fab1f017aedab69b92bdecc01bbb11166cd3b177575612ee860f8e2825ece0',
   /** Só o motor LSTM (o `OEM.LSTM_ONLY` do tesseract.js). */
   motor: Tesseract.OEM.LSTM_ONLY,
   parametros: Object.freeze({
@@ -50,7 +53,8 @@ export const OCR_EXTRATOS = Object.freeze({
     `Falta o modelo do OCR (por.traineddata.gz, por 4.0.0 best_int) em ${caminho}. ` +
     'O instalador põe-no na pasta configurada.',
   erroModeloEstragado: (caminho: string): string =>
-    `O modelo do OCR em ${caminho} está estragado (não se descomprime). Volta a instalá-lo.`,
+    `O modelo do OCR em ${caminho} está estragado (não se descomprime ou não é o por 4.0.0 ` +
+    'best_int). Volta a instalá-lo.',
   erroNoArranque: (causa: string): string =>
     `O OCR não arrancou com o modelo da pasta configurada (${causa}). O ficheiro pode estar estragado.`,
 });
@@ -114,14 +118,24 @@ export function linhasDoOcr(blocos: readonly BlocoDoOcr[] | null): Linha[] {
   );
 }
 
+/** O SHA-256 do modelo descomprimido, ou `null` se não se descomprimir. */
+async function sha256Descomprimido(modelo: string): Promise<string | null> {
+  try {
+    return createHash('sha256')
+      .update(await gunzip(await readFile(modelo)))
+      .digest('hex');
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Confirma que o modelo se descomprime, antes de arrancar o tesseract.js: com um ficheiro truncado ou
- * que não é um modelo, o tesseract.js 7 deixa o trabalhador a meio e erros fora da promessa.
+ * Confirma que o modelo é o esperado (descomprime-se e o conteúdo tem o SHA-256 do por 4.0.0
+ * best_int), antes de arrancar o tesseract.js: com um ficheiro truncado ou que não é o modelo, o
+ * tesseract.js 7 deixa o trabalhador a meio e erros fora da promessa.
  */
 async function confirmarModelo(modelo: string): Promise<void> {
-  try {
-    await gunzip(await readFile(modelo));
-  } catch {
+  if ((await sha256Descomprimido(modelo)) !== OCR_EXTRATOS.sha256DoModelo) {
     throw new ErroModeloOcr(OCR_EXTRATOS.erroModeloEstragado(modelo));
   }
 }

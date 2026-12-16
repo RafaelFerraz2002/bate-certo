@@ -118,6 +118,27 @@ describe('juntarTextoEOcr: o mesmo n.º de movimentos', () => {
     expect(ocr.movimentos[0]?.valor).toBe(1000);
   });
 
+  it('dois saldos em falta não coincidem: com montantes diferentes, ficam as datas do texto', () => {
+    const semSaldo = (m: MovimentoLido): MovimentoLido => {
+      const copia: { -readonly [K in keyof MovimentoLido]: MovimentoLido[K] } = { ...m };
+      delete copia.saldoLido;
+      return copia;
+    };
+    const junto = juntarTextoEOcr(
+      extrato([semSaldo(movimento(1000, 0, 1))]),
+      extrato([semSaldo(movimento(2000, 0, 2))]),
+    );
+    expect(junto?.extrato.movimentos[0]?.dataLancamento.dia).toBe(1);
+  });
+
+  it('um saldo zero nos dois coincide: as datas vêm do OCR', () => {
+    const junto = juntarTextoEOcr(
+      extrato([movimento(1000, 0, 1)]),
+      extrato([movimento(2000, 0, 2)]),
+    );
+    expect(junto?.extrato.movimentos[0]?.dataLancamento.dia).toBe(2);
+  });
+
   it('com um só movimento e sem nada a bater, fica o texto como estava (mais as posições)', () => {
     const t = extrato([movimento(1000, 9000, 1)]);
     const o = extrato([movimento(5, 6, 7)]);

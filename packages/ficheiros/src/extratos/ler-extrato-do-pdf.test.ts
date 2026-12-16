@@ -25,11 +25,17 @@ const REFERENCIA = join(import.meta.dirname, 'referencia');
 const SEMENTE_COM_CREDITOS = 16;
 const PAGINA = { largura: 1656, altura: 2339 } as const;
 
-function paginasDoGerador(extrato: OpcoesExtrato = { movimentos: 12 }): readonly PaginaFicticia[] {
+function paginasDoGerador(
+  extrato: OpcoesExtrato = { movimentos: 12 },
+  movimentosPorPagina?: number,
+): readonly PaginaFicticia[] {
   const gerador = criarGerador(SEMENTE_COM_CREDITOS);
   const [conta] = gerador.gabinetes()[0]?.empresas[0]?.contas ?? [];
   if (!conta) throw new Error('O gerador devia dar uma conta.');
-  return gerador.paginas(gerador.extrato(conta, extrato), { layout: 'debito-credito' });
+  return gerador.paginas(gerador.extrato(conta, extrato), {
+    layout: 'debito-credito',
+    ...(movimentosPorPagina && { movimentosPorPagina }),
+  });
 }
 
 const itemDe = (p: PalavraFicticia): ItemDeTexto => ({
@@ -107,13 +113,18 @@ describe('lerExtratoDoPdf: texto, OCR ou texto + OCR', () => {
   });
 
   it('um PDF digitalizado: OCR de cada página, desenhada com 1656 píxeis', async () => {
-    const paginas = paginasDoGerador({ movimentos: 24 }).slice(0, 1);
+    const paginas = paginasDoGerador({ movimentos: 24 }, 12);
+    expect(paginas).toHaveLength(2);
     const ocr = ocrAFingir(comoOcr(paginas));
     const leitura = await lerExtratoDoPdf(escreverPdf([DIGITALIZADA, DIGITALIZADA]), { ocr });
     expect(leitura.modo).toBe('ocr');
     expect(ocr.numeros).toEqual([1, 2]);
     expect(ocr.imagens.map((i) => i.largura)).toEqual([1656, 1656]);
-    expect(leitura.extrato.movimentos.length).toBeGreaterThan(0);
+    // Os movimentos das duas páginas, todos.
+    expect(leitura.extrato.movimentos).toHaveLength(24);
+    expect(new Set(leitura.extrato.movimentos.map((m) => m.posicao?.pagina))).toEqual(
+      new Set([1, 2]),
+    );
   });
 
   it('o texto com perdas (o IBAN não se lê): OCR com 2480 píxeis, e o OCR completa o texto', async () => {

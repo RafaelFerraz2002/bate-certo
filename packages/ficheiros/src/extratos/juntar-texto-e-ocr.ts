@@ -3,7 +3,8 @@
 // são os do `ExtratoLido` (#73): as datas, a data preenchida e a posição de cada linha, e os
 // metadados (o IBAN e se é válido, o banco, o BIC e o n.º do extrato; o período, só os dois juntos);
 // sem o `pagesFrom` (as posições passam a ser as do OCR); o OCR sem movimentos (`null`; a leitura
-// dá um erro, #81) conta como um OCR sem linhas, como na app.
+// dá um erro, #81) conta como um OCR sem linhas, como na app; dois saldos em falta não contam
+// como um saldo que coincide (na app, sim: um erro).
 //
 // Quando o texto do PDF é bom mas tem caracteres em falta, o OCR completa-o (#83): os montantes do
 // texto são exatos, as datas e o IBAN podem vir melhor do OCR.
@@ -44,7 +45,10 @@ function semPosicao(linha: MovimentoLido): MovimentoLido {
 
 /** A linha do texto com as datas do OCR, se o montante ou o saldo coincidirem, e a posição do OCR. */
 function linhaJunta(doTexto: MovimentoLido, doOcr: MovimentoLido): MovimentoLido {
-  const coincide = doOcr.valor === doTexto.valor || doOcr.saldoLido === doTexto.saldoLido;
+  // Dois saldos em falta não coincidem (a app comparava `null === null`).
+  const coincide =
+    doOcr.valor === doTexto.valor ||
+    (doTexto.saldoLido !== undefined && doOcr.saldoLido === doTexto.saldoLido);
   return {
     ...semPosicao(doTexto),
     ...(coincide && {

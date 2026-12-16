@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
@@ -91,6 +92,18 @@ describe('criarOcr: o modelo vem de uma pasta configurada, sem rede', () => {
       );
     } finally {
       rmSync(estragado, { recursive: true, force: true });
+    }
+  });
+
+  it('um gzip válido que não é o modelo dá um erro, antes de arrancar o tesseract.js', async () => {
+    const outro = mkdtempSync(join(tmpdir(), 'bate-certo-outro-modelo-'));
+    writeFileSync(join(outro, 'por.traineddata.gz'), gzipSync(Buffer.from('isto nao e um modelo')));
+    try {
+      await expect(criarOcr({ pastaDoModelo: outro })).rejects.toThrow(
+        `O modelo do OCR em ${join(outro, 'por.traineddata.gz')} está estragado`,
+      );
+    } finally {
+      rmSync(outro, { recursive: true, force: true });
     }
   });
 });

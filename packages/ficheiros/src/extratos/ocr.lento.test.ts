@@ -75,7 +75,7 @@ describe('OCR de ponta a ponta (lento)', () => {
     expect(
       existsSync(MODELO),
       `Falta o modelo do OCR em «${MODELO}». Põe o por.traineddata.gz (por 4.0.0 best_int, do ` +
-        'pacote npm @tesseract.js-data/por) numa pasta e indica-a em BATE_CERTO_PASTA_MODELO_OCR.',
+        'pacote npm @tesseract.js-data/por 1.0.0) numa pasta e indica-a em BATE_CERTO_PASTA_MODELO_OCR.',
     ).toBe(true);
   });
 
