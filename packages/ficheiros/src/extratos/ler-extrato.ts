@@ -28,7 +28,7 @@ import { formatarData, type ExtratoLido, type MovimentoLido } from '@bate-certo/
 import { resolverDatas, type DatasDaLinha, type OpcoesDatas } from './datas.ts';
 import { geometriasDoExtrato, tipoDaColuna, type GeometriaDaPagina } from './geometria.ts';
 import { limparLinhas, textoDasPaginas, type PaginaLida } from './linhas.ts';
-import { lerMetadadosExtrato } from './metadados.ts';
+import { lerMetadadosExtrato, type MetadadosLidos } from './metadados.ts';
 import { lerLinhasDoExtrato, type MovimentoBruto } from './movimentos.ts';
 import {
   reconciliarLeitura,
@@ -140,10 +140,31 @@ function temColunaDeSaldo(
 }
 
 /**
+ * ⚠️ Os metadados das páginas, com os que faltam vindos dos da `reserva`: cada campo só se faltar,
+ * e o período só se faltar todo (num PDF misto, o texto das páginas lidas pelo OCR; PR #188).
+ */
+function metadadosComReserva(
+  limpas: readonly PaginaLida[],
+  reserva: readonly PaginaLida[] = [],
+): MetadadosLidos {
+  const lidos = lerMetadadosExtrato(textoDasPaginas(limpas));
+  if (reserva.length === 0) return lidos;
+  const daReserva = lerMetadadosExtrato(textoDasPaginas(reserva.map(limparLinhas)));
+  const { inicio, fim } = lidos.periodo;
+  return {
+    metadados: { ...daReserva.metadados, ...lidos.metadados },
+    periodo: inicio || fim ? lidos.periodo : daReserva.periodo,
+  };
+}
+
+/**
  * ⚠️ Lê um extrato em PDF a partir das páginas (as linhas do `agruparEmLinhas`), pelas regras da app:
  * limpa as linhas; lê os metadados e o período do texto todo; encontra a tabela de cada página;
  * percorre as linhas e monta os movimentos; resolve as datas; escolhe os saldos e reconcilia. Cada
  * passo é provisório como na sua função. Não altera a entrada.
+ *
+ * Os metadados (e o período, que dá o ano às datas) que faltem nas páginas leem-se, se as houver, nas
+ * páginas da `reserva`, que só servem para isso (num PDF misto, o texto das páginas lidas pelo OCR).
  *
  * Dá `ErroExtratoSemMovimentos` se não houver movimentos (também quando todas as linhas se largam
  * por não terem montante) ou coluna de saldo, e `ErroDatasExtrato` se precisar do ano e o extrato
@@ -152,10 +173,11 @@ function temColunaDeSaldo(
 export function lerExtratoDePaginas(
   paginas: readonly PaginaLida[],
   opcoes: OpcoesLeituraExtrato = {},
+  reserva?: readonly PaginaLida[],
 ): ExtratoLidoDoPdf {
   const modo = opcoes.modo ?? 'banco';
   const limpas = paginas.map(limparLinhas);
-  const { metadados, periodo: doCabecalho } = lerMetadadosExtrato(textoDasPaginas(limpas));
+  const { metadados, periodo: doCabecalho } = metadadosComReserva(limpas, reserva);
   const geometrias = geometriasDoExtrato(limpas);
   const linhas = lerLinhasDoExtrato(limpas, geometrias, { modo });
   if (linhas.movimentos.length === 0 || !temColunaDeSaldo(geometrias, limpas)) {
@@ -186,9 +208,10 @@ export function lerExtratoDePaginas(
 export function lerExtratoOuNull(
   paginas: readonly PaginaLida[],
   opcoes: OpcoesLeituraExtrato = {},
+  reserva?: readonly PaginaLida[],
 ): ExtratoLidoDoPdf | null {
   try {
-    return lerExtratoDePaginas(paginas, opcoes);
+    return lerExtratoDePaginas(paginas, opcoes, reserva);
   } catch (erro) {
     if (erro instanceof ErroExtratoSemMovimentos) return null;
     throw erro;

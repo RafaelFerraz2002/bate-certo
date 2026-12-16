@@ -187,14 +187,15 @@ export function modoDaLeitura(leitura: ExtratoLidoDoPdf | null): ModoDoPdf {
  * precisa de OCR; os outros erros da leitura (por exemplo, o das datas sem ano) passam a quem chama.
  *
  * As `lidas` são, por omissão, as próprias `paginas`; num PDF com páginas sem texto, quem chama dá-as
- * já com essas páginas lidas pelo OCR (decisão do dono, 2026-12-16, PR #188; `lerExtratoDoPdf`).
+ * já com essas páginas lidas pelo OCR (decisão do dono, 2026-12-16, PR #188; `lerExtratoDoPdf`), e o
+ * texto dessas páginas só preenche os metadados que faltem na leitura (por exemplo, o período).
  */
 export function escolherModo(
   paginas: readonly PaginaDoPdf[],
   opcoes: OpcoesLeituraExtrato = {},
   lidas: readonly PaginaLida[] = paginas,
 ): ModoDoPdf {
-  return temTextoBastante(paginas)
-    ? modoDaLeitura(lerExtratoOuNull(lidas, opcoes))
-    : { modo: 'ocr' };
+  if (!temTextoBastante(paginas)) return { modo: 'ocr' };
+  const trocadas = paginas.filter((p, i) => lidas[i] !== p);
+  return modoDaLeitura(lerExtratoOuNull(lidas, opcoes, trocadas));
 }

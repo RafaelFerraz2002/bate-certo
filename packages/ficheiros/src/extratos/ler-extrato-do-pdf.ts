@@ -9,7 +9,8 @@
 // Desvio à app (decisão do dono, 2026-12-16, PR #188): num PDF com texto, as páginas com menos de 50
 // caracteres de texto leem-se pelo OCR e entram na leitura do texto pela ordem das páginas (a app não
 // fazia OCR de nenhuma página quando ficava com o texto, e perdia os movimentos dessas páginas); sem
-// movimentos no OCR, a página conta como branca, sem erro; cada página lê-se pelo OCR uma só vez.
+// movimentos no OCR, a página conta como branca, sem erro, e os metadados que faltem na leitura (o
+// período, por exemplo) leem-se no texto dela; cada página lê-se pelo OCR uma só vez.
 //
 // A leitura completa de um extrato em PDF (#83): do ficheiro ao extrato lido, pelo texto, pelo OCR
 // ou pelos dois.
@@ -132,7 +133,8 @@ async function lerTextoOuOcr(
  * Desvio à app (decisão do dono, 2026-12-16, PR #188): num PDF com texto (`temTextoBastante`), as
  * páginas com menos de 50 caracteres leem-se pelo OCR (com 1656 píxeis), e o «texto» que se escolhe
  * ou se junta ao OCR já as traz, pela ordem das páginas; a leitura diz então `texto-e-ocr`, em vez
- * de `texto`. Uma página dessas sem movimentos no OCR conta como branca, sem erro: é a verificação
+ * de `texto`. Os metadados que faltem na leitura (o período, por exemplo) leem-se no texto dessas
+ * páginas. Uma página dessas sem movimentos no OCR conta como branca, sem erro: é a verificação
  * do extrato que mostra uma página perdida (o saldo final que não bate, ou a linha em `rever` onde a
  * reconciliação pôs a diferença dos saldos). Cada página lê-se pelo OCR uma só vez.
  *

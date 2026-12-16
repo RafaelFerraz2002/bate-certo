@@ -308,6 +308,57 @@ describe('lerExtratoDoPdf: num PDF com texto, as páginas com menos de 50 caract
     expect(leitura.extrato.movimentos).toHaveLength(36);
   });
 
+  describe('os metadados do texto da página que vai para OCR', () => {
+    // Uma capa só com o período em texto (28 caracteres, vai para OCR) e uma página de movimentos
+    // com as datas sem o ano (DD-MM), também as do período dela: o ano só pode vir da capa.
+    const capa = (inicio: string, fim: string): PaginaNoPdf => ({
+      ...PAGINA,
+      palavras: ['PERIODO', inicio, 'A', fim].map((texto, i) => ({
+        texto,
+        x0: 80 + 200 * i,
+        x1: 80 + 200 * i + 14 * texto.length,
+        y0: 100,
+        y1: 130,
+      })),
+    });
+    const [doGerador] = comTexto(paginasDoGerador());
+    const movimentos: PaginaNoPdf = {
+      ...PAGINA,
+      palavras: doGerador?.palavras?.map((w) => ({
+        ...w,
+        texto: w.texto.replace(/^(\d\d-\d\d)-\d{4}$/, '$1'),
+      })),
+    };
+    const JUNHO = { inicio: { ano: 2026, mes: 6, dia: 1 }, fim: { ano: 2026, mes: 6, dia: 30 } };
+
+    it('o OCR não lê a capa: o período do texto dela fica, e dá o ano às outras páginas', async () => {
+      const ocr = ocrAFingir([]);
+      const pdf = escreverPdf([capa('01-06-2026', '30-06-2026'), movimentos]);
+      const leitura = await lerExtratoDoPdf(pdf, { ocr });
+      expect(ocr.numeros).toEqual([1]);
+      expect(leitura.modo).toBe('texto-e-ocr');
+      expect(leitura.extrato.periodo).toEqual(JUNHO);
+      expect(leitura.extrato.movimentos).toHaveLength(12);
+      expect(leitura.extrato.movimentos.every((m) => m.dataLancamento.ano === 2026)).toBe(true);
+    });
+
+    it('o OCR lê outro período na capa: fica o do OCR, como antes (o texto só preenche o que falta)', async () => {
+      const capaDoOcr = comoOcr([
+        {
+          largura: PAGINA.largura,
+          altura: PAGINA.altura,
+          numero: 1,
+          palavras: (capa('01-06-2025', '30-06-2025').palavras ?? []).map(
+            ({ texto, ...caixa }) => ({ texto, caixa, confianca: 0.9 }),
+          ),
+        },
+      ]);
+      const pdf = escreverPdf([capa('01-06-2026', '30-06-2026'), movimentos]);
+      const leitura = await lerExtratoDoPdf(pdf, { ocr: ocrAFingir(capaDoOcr) });
+      expect(leitura.extrato.periodo?.inicio).toEqual({ ano: 2025, mes: 6, dia: 1 });
+    });
+  });
+
   it('um PDF digitalizado (pouco texto em média): OCR de todas as páginas, como antes', async () => {
     const paginas = paginasDoGerador({ movimentos: 24 }, 12);
     const ocr = ocrAFingir(comoOcr(paginas));
