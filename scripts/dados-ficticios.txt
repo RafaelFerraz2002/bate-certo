@@ -5,7 +5,7 @@
 
 # A empresa fictícia da demonstração ao gabinete (#189; apps/api/demonstracao/), autorizados pelo
 # dono a 2026-12-16: os NIF (prefixo 599) da empresa, do programa e dos terceiros do SAF-T e o IBAN
-# do banco 9999, que não existe.
+# do banco 9999, escolhido por não dever existir (por confirmar).
 599123451
 599999993
 599000112
