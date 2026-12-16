@@ -93,6 +93,9 @@ describe('ficheiros da demonstração', () => {
     expect(essencial(pdf.movimentos)).toEqual(essencial(mt940.movimentos));
     expect(pdf.movimentos).toHaveLength(17);
     expect(pdf.metadados.iban).toBe(mt940.metadados.iban);
+    // O IBAN fictício tem o dígito certo (autorizado em scripts/dados-ficticios.txt): sem aviso.
+    expect(mt940.metadados.ibanValido).toBe(true);
+    expect(pdf.metadados.ibanValido).toBe(true);
     expect(pdf.periodo).toEqual({ inicio: data('2026-11-01'), fim: data('2026-11-30') });
     expect(mt940.periodo).toEqual(pdf.periodo);
     // Os saldos do guião: 28 778,83 € no início de novembro e 25 479,84 € no fim.

@@ -30,10 +30,8 @@ Para o passo 3 (o extrato digitalizado), o OCR precisa do modelo de português n
 (`BATE_CERTO_PASTA_MODELO_OCR`, ver o `CLAUDE.md`). Ensaiar uma vez antes: o OCR da página leva uns
 3 segundos.
 
-⚠️ Enquanto os NIF e o IBAN fictícios não estiverem autorizados em `scripts/dados-ficticios.txt`, os
-ficheiros saem com o dígito de controlo errado (como os do gerador de dados fictícios). Na demo
-isso aparece como um aviso "O dígito de controlo do IBAN lido não bate" e, no SAF-T, como 10 NIF
-inválidos. Depois da autorização, regeneram-se com `--numeros-validos` e os avisos desaparecem.
+Os NIF e o IBAN fictícios têm o dígito de controlo certo, para a demo não mostrar avisos de números
+inválidos. O dono autorizou-os a 2026-12-16 e estão em `scripts/dados-ficticios.txt`.
 
 ## O guião
 
@@ -112,9 +110,8 @@ caso F, para não haver pares por acaso.
 
 ## O resto da contabilidade
 
-Para o SAF-T ser coerente (as verificações do SAF-T passam todas, menos a dos NIF enquanto os
-números não forem autorizados): de janeiro a setembro há recebimentos de quatro clientes, pagamentos
-a seis fornecedores, vendas por TPA, ordenados e Segurança Social, com as faturas de venda e de
+Para o SAF-T ser coerente (as verificações do SAF-T passam todas): de janeiro a setembro há
+recebimentos de quatro clientes, pagamentos a seis fornecedores, vendas por TPA, ordenados e Segurança Social, com as faturas de venda e de
 compra antes de cada recebimento e pagamento. O plano de contas é simplificado: os saldos de
 abertura são só os dos bancos (do outro lado, os resultados transitados) e só as contas 12, 21 e 22
 levam o código de taxonomia.
@@ -123,13 +120,14 @@ levam o código de taxonomia.
 
 ```sh
 pip install reportlab pillow   # e o pdftoppm: brew install poppler
-python3 apps/api/demonstracao/gerador/gerar.py                    # dígitos de controlo errados
-python3 apps/api/demonstracao/gerador/gerar.py --numeros-validos  # só com a autorização do dono
+python3 apps/api/demonstracao/gerador/gerar.py                    # os ficheiros versionados
+python3 apps/api/demonstracao/gerador/gerar.py --digitos-errados  # NIF e IBAN com o dígito errado
 ```
 
 O gerador escreve sempre os mesmos ficheiros (a semente é fixa) e confere que nenhum valor da conta
-12101 se repete por acaso. Com `--numeros-validos`, escreve no fim os NIF e o IBAN para juntar a
-`scripts/dados-ficticios.txt`. Os NIF começam por 599 (os de empresas ainda não chegaram aí) e o IBAN
-é do banco 9999: números que não devem ser de ninguém. O teste
+12101 se repete por acaso. Escreve no fim os NIF e o IBAN, que têm de estar em
+`scripts/dados-ficticios.txt`: um número novo só entra lá com a autorização do dono. Os NIF começam
+por 599 (os de empresas ainda não chegaram aí) e o IBAN é do banco 9999: números que não devem ser de
+ninguém. O teste
 `apps/api/testes/ficheiros-da-demonstracao.test.ts` confere os ficheiros com os leitores do Bate
 Certo e os números deste guião.

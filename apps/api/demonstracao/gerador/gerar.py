@@ -4,9 +4,9 @@
 # (MT940 e PDF com texto), coerentes entre si e com os casos do guião (../LEIA-ME.md).
 #
 # Só dados inventados (ADR-004): a empresa, os terceiros, as moradas, os valores, o banco e o código
-# do banco (9999, que não existe). Por omissão, os NIF e o IBAN têm o dígito de controlo errado,
-# como os do pacote dados-ficticios. Com --numeros-validos, ficam com o dígito certo: só depois de o
-# dono os autorizar em scripts/dados-ficticios.txt (o gerador escreve-os no fim).
+# do banco (9999, que não existe). Os NIF e o IBAN têm o dígito de controlo certo: o dono autorizou-os
+# a 2026-12-16 e estão em scripts/dados-ficticios.txt (o gerador escreve-os no fim). Com
+# --digitos-errados, saem com o dígito errado, como os do pacote dados-ficticios.
 #
 # Porquê Python: o PDF de um extrato tem de parecer de um banco (letras proporcionais, linhas, negrito)
 # para a demo, e o repositório não tem uma biblioteca de escrita de PDF (o pdf-minimo.ts dos testes só
@@ -15,7 +15,7 @@
 #
 # Precisa de: Python 3.10+, reportlab e Pillow (pip install reportlab pillow) e o pdftoppm (poppler,
 # brew install poppler), para a digitalização. Corre-se da raiz do repositório:
-#   python3 apps/api/demonstracao/gerador/gerar.py [--numeros-validos]
+#   python3 apps/api/demonstracao/gerador/gerar.py [--digitos-errados]
 
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ EXERCICIO = 2026
 
 # Os 8 primeiros algarismos dos NIF; o 9.º é o de controlo (certo ou errado, conforme a opção).
 # Começam por 599: os NIF de pessoas coletivas (5…) ainda não chegaram aí, por isso um NIF válido
-# destes não deve ser de uma empresa real (⚠️ por confirmar com o dono).
+# destes não deve ser de uma empresa real (⚠️ ninguém o confirmou; o dono autorizou-os a 2026-12-16).
 NIF_EMPRESA = '59912345'
 CLIENTES = {
     '2111001': ('Café Central Exemplo, Lda', '59900011', 'Praça Inventada, 1', '9999-201', 'Vila Exemplo'),
@@ -721,8 +721,8 @@ def digitalizar(pdf: bytes, semente: int) -> bytes:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--numeros-validos', action='store_true', help='NIF e IBAN com o dígito de controlo certo (só com a autorização do dono)')
-    validos = parser.parse_args().numeros_validos
+    parser.add_argument('--digitos-errados', action='store_true', help='NIF e IBAN com o dígito de controlo errado (os certos estão autorizados em scripts/dados-ficticios.txt)')
+    validos = not parser.parse_args().digitos_errados
 
     rng = random.Random(189)
     desenhados = OUTUBRO + NOVEMBRO + [DUPLICADO] + DEZEMBRO
@@ -776,7 +776,7 @@ def main() -> None:
     print(f'Saldo do banco a 30/09: {euros_pt(saldo_outubro)}; a 31/10: {euros_pt(saldo_novembro)}; a 30/11: {euros_pt(mov_nov[-1].saldo)}')
     print(f'Contabilidade (12101) a 31/10: {euros_pt(saldo_contab(D(EXERCICIO, 10, 31)))}; a 30/11: {euros_pt(saldo_contab(D(EXERCICIO, 11, 30)))}')
     if validos:
-        print('Números com o dígito de controlo certo (para scripts/dados-ficticios.txt, com a autorização do dono):')
+        print('Os NIF e o IBAN, com o dígito de controlo certo (autorizados em scripts/dados-ficticios.txt):')
         for oito in [NIF_EMPRESA, '59999999', *[t[1] for t in CLIENTES.values()], *[t[1] for t in FORNECEDORES.values()]]:
             print(f'  {nif(oito, True)}')
         print(f'  {iban_texto}')
