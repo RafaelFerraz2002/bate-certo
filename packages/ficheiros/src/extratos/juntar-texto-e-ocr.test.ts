@@ -98,10 +98,11 @@ describe('juntarTextoEOcr: o mesmo n.º de movimentos', () => {
     ]);
   });
 
-  it('a posição de cada linha é a do OCR (as páginas vistas são as do OCR)', () => {
-    expect(junto?.extrato.movimentos.map((m) => m.posicao)).toEqual(
-      ocr.movimentos.map((m) => m.posicao),
-    );
+  it('a posição é a do OCR (as páginas vistas são as do OCR), só nas linhas em que o montante ou o saldo coincidem', () => {
+    // Na 3.ª, nada coincide: a linha do OCR pode ser outra, e a linha fica sem posição.
+    const [p1, p2] = ocr.movimentos.map((m) => m.posicao);
+    expect(junto?.extrato.movimentos.map((m) => m.posicao)).toEqual([p1, p2, undefined]);
+    expect(junto?.extrato.movimentos[2]).not.toHaveProperty('posicao');
   });
 
   it('sem posição no OCR, a linha fica sem posição', () => {

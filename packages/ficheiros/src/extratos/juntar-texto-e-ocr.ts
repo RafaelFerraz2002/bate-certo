@@ -4,7 +4,8 @@
 // metadados (o IBAN e se é válido, o banco, o BIC e o n.º do extrato; o período, só os dois juntos);
 // sem o `pagesFrom` (as posições passam a ser as do OCR); o OCR sem movimentos (`null`; a leitura
 // dá um erro, #81) conta como um OCR sem linhas, como na app; dois saldos em falta não contam
-// como um saldo que coincide (na app, sim: um erro).
+// como um saldo que coincide (na app, sim: um erro); a posição do OCR, só nas linhas em que o
+// montante ou o saldo coincidem (na app, em todas: um erro, a linha do OCR podia ser outra).
 //
 // Quando o texto do PDF é bom mas tem caracteres em falta, o OCR completa-o (#83): os montantes do
 // texto são exatos, as datas e o IBAN podem vir melhor do OCR.
@@ -43,7 +44,10 @@ function semPosicao(linha: MovimentoLido): MovimentoLido {
   return copia;
 }
 
-/** A linha do texto com as datas do OCR, se o montante ou o saldo coincidirem, e a posição do OCR. */
+/**
+ * A linha do texto com as datas e a posição do OCR, se o montante ou o saldo coincidirem (sem isso,
+ * a linha do OCR pode ser outra, e a linha fica sem posição).
+ */
 function linhaJunta(doTexto: MovimentoLido, doOcr: MovimentoLido): MovimentoLido {
   // Dois saldos em falta não coincidem (a app comparava `null === null`).
   const coincide =
@@ -55,8 +59,8 @@ function linhaJunta(doTexto: MovimentoLido, doOcr: MovimentoLido): MovimentoLido
       dataLancamento: doOcr.dataLancamento,
       dataValor: doOcr.dataValor,
       dataPreenchida: doOcr.dataPreenchida,
+      ...(doOcr.posicao && { posicao: doOcr.posicao }),
     }),
-    ...(doOcr.posicao && { posicao: doOcr.posicao }),
   };
 }
 
@@ -74,7 +78,7 @@ function metadadosJuntos(texto: MetadadosExtrato, ocr: MetadadosExtrato): Metada
 /**
  * ⚠️ Junta a leitura do texto (com caracteres em falta) com a do OCR, como a app:
  * - com o mesmo n.º de movimentos, fica o texto (os montantes e os saldos são exatos), com as datas
- *   do OCR nas linhas em que o montante ou o saldo coincidem, a posição de cada linha do OCR, os
+ *   e a posição do OCR nas linhas em que o montante ou o saldo coincidem (nas outras, sem posição), os
  *   metadados em falta do OCR e o IBAN do OCR se só esse for válido (`texto-e-ocr`);
  * - com um n.º diferente, fica o texto, sem as posições, se só o saldo final do texto bater com a
  *   última linha; senão, o OCR.
