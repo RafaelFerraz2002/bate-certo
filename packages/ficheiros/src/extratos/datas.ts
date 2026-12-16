@@ -99,6 +99,14 @@ const completaPor =
     return m ? completa(inteiro(m[ano]), inteiro(m[mes]), inteiro(m[dia])) : null;
   };
 
+/** O formato, só quando dá uma data completa com um dia e um mês possíveis. */
+const comDiaEMesPossiveis =
+  (formato: Formato): Formato =>
+  (t, contexto) => {
+    const data = formato(t, contexto);
+    return data?.tipo === 'completa' && !mesEDiaPossiveis(data.mes, data.dia) ? null : data;
+  };
+
 const FORMATOS: readonly Formato[] = [
   completaPor(/^(\d{4})[-/.:](\d{1,2})[-/.:](\d{1,2})$/, 1, 2, 3),
   completaPor(/^(\d{1,2})[-/.:](\d{1,2})[-/.:](\d{4})$/, 3, 2, 1),
@@ -108,12 +116,8 @@ const FORMATOS: readonly Formato[] = [
     const [a, b, c] = [inteiro(m[1]), inteiro(m[2]), inteiro(m[3])];
     return mesEDiaPossiveis(b, a) || mesEDiaPossiveis(b, c) ? { tipo: 'anoCurto', a, b, c } : null;
   },
-  (t) => {
-    // Só com um dia e um mês possíveis: «2026-0305» é AAAA-MMDD, o formato seguinte.
-    const m = /^(\d{2})(\d{2})[-/.:](\d{4})$/.exec(t);
-    const [dia, mes] = [inteiro(m?.[1]), inteiro(m?.[2])];
-    return m && mesEDiaPossiveis(mes, dia) ? completa(inteiro(m[3]), mes, dia) : null;
-  },
+  // Só com um dia e um mês possíveis: «2026-0305» é AAAA-MMDD, o formato seguinte.
+  comDiaEMesPossiveis(completaPor(/^(\d{2})(\d{2})[-/.:](\d{4})$/, 3, 2, 1)),
   (t) => {
     const m = /^(\d{4})[-/.:]?(\d{2})(\d{2})$/.exec(t);
     const ano = inteiro(m?.[1]);
@@ -228,6 +232,7 @@ export function dataCivilSeExistir(ano: number, mes: number, dia: number): DataC
 function mesPrimeiro(linhas: readonly LinhaComDatas[], periodo: PeriodoDoCabecalho): boolean {
   const { inicio, fim } = periodo;
   const noPeriodo = (mes: number, dia: number): boolean =>
+    mesEDiaPossiveis(mes, dia) &&
     dataCivilSeExistir(ANO_BISSEXTO, mes, dia) !== null &&
     (!inicio ||
       !fim ||

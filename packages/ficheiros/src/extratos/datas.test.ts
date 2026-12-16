@@ -220,6 +220,13 @@ describe('resolverDatas', () => {
       dataPreenchida: false,
     });
     expect(lancamentos([linha('01-04-2026')], dezembro2025)).toEqual([d(2025, 12, 1)]);
+    // Nos extremos do calendário (anos 1 e 9999), as janelas passam para o ano 0 e o 10000 sem erro.
+    expect(lancamentos([linha('15-01-0001')], { inicio: d(1, 1, 1), fim: d(1, 1, 31) })).toEqual([
+      d(1, 1, 15),
+    ]);
+    expect(
+      lancamentos([linha('15-12-9999')], { inicio: d(9999, 12, 1), fim: d(9999, 12, 31) }),
+    ).toEqual([d(9999, 12, 15)]);
     // A data-valor tem mais 2 meses: com o início em março, desde 1/12/2025 (na app, 2026-00-01).
     const [, comValor] = resolverDatas(
       [linha('02-03-2026'), linha('05-03-2026', '01-12-2025')],
