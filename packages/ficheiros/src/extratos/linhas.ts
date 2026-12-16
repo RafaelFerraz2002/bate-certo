@@ -2,8 +2,8 @@
 // pdfjsLib.Util.transform) e app/parser.js (prepLines). Mudanças: funções puras que recebem os itens
 // de texto já transformados (a extração do PDF e o OCR são outros tickets); tolerâncias com nome,
 // num só objeto; tipos readonly; sem estado global e sem alterar a página recebida. Desvio (erro da
-// app; #128): o negrito desenhado duas vezes compara-se também com os pedaços já colados, e não só
-// com as palavras já juntas (com «Transfer» e duas cópias de «ência», a app dava «Transferência ência»).
+// app; #128): o negrito desenhado duas vezes compara-se também com os pedaços já colados que a
+// palavra sobrepõe (começa antes do meio deles), e não só com as palavras já juntas (com «Transfer» e duas cópias de «ência», a app dava «Transferência ência»).
 //
 // O primeiro passo do leitor de extratos em PDF (#74): o texto da página (do PDF ou do OCR) passa a
 // palavras com a sua caixa, agrupadas em linhas, e depois a linhas limpas (sem o negrito desenhado
@@ -179,7 +179,9 @@ function limparPalavras(palavras: readonly Palavra[]): Palavra[] {
     .sort(porX);
   for (const palavra of ordenadas) {
     const anterior = limpas.at(-1);
-    if (eNegritoRepetido(limpas, palavra) || eNegritoRepetido(pedacos, palavra)) continue;
+    // Entre os pedaços, só os que a palavra sobrepõe: duas letras iguais seguidas («rr») não são negrito.
+    const sobrepostos = pedacos.filter((p) => palavra.caixa.x0 < (p.caixa.x0 + p.caixa.x1) / 2);
+    if (eNegritoRepetido(limpas, palavra) || eNegritoRepetido(sobrepostos, palavra)) continue;
     pedacos.push(palavra);
     if (anterior && estaColada(anterior, palavra))
       limpas[limpas.length - 1] = juntar(anterior, palavra);
