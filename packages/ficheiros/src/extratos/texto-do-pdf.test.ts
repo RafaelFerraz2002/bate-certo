@@ -284,6 +284,17 @@ describe('escolherModo', () => {
     expect(escolherModo([paginaDoPdf(200, [item])])).toEqual({ modo: 'ocr' });
   });
 
+  it('com as `lidas` (num PDF misto, já com o OCR das páginas sem texto): decide o pouco texto pelas páginas e lê as `lidas`', async () => {
+    const [caso] = CASOS;
+    if (!caso) throw new Error('Falta o caso.');
+    const lidas = await extrairTextoDoPdf(pdfDe(paginasDoGerador(caso)));
+    // As páginas do texto sem linhas, mas com texto bastante: lê-se o extrato das `lidas`.
+    const escolha = escolherModo([paginaDoPdf(200)], {}, lidas);
+    expect(escolha.modo === 'texto' && emJson(escolha.extrato)).toEqual(referencia(caso.nome));
+    // Com pouco texto nas páginas, precisa de OCR, mesmo com as `lidas`.
+    expect(escolherModo([paginaDoPdf(0)], {}, lidas)).toEqual({ modo: 'ocr' });
+  });
+
   it('sem o ano no extrato e sem `anoPorOmissao`, dá o erro das datas (como a leitura)', async () => {
     const paginas = await extrairTextoDoPdf(
       pdfDe(

@@ -5,7 +5,8 @@
 // e o agrupamento em linhas é o do #74 (agruparEmLinhas), que faz o mesmo que o resto de textLines;
 // a escolha do modo é uma função pura, sem o estado global (PAGES) nem a pré-visualização, e sem o
 // «forçar OCR» do ecrã; sem movimentos, a leitura dá um erro (#81), que aqui quer dizer «precisa de
-// OCR», como a app com zero linhas.
+// OCR», como a app com zero linhas; num PDF misto, a escolha lê as páginas já com o OCR das páginas
+// sem texto (`lidas`; decisão do dono, 2026-12-16, PR #188).
 //
 // O texto de um extrato em PDF com texto (não digitalizado), e a escolha entre ficar com ele ou
 // passar ao OCR (#82; o OCR é o #83).
@@ -181,15 +182,19 @@ export function modoDaLeitura(leitura: ExtratoLidoDoPdf | null): ModoDoPdf {
 }
 
 /**
- * ⚠️ Escolhe entre o texto do PDF e o OCR, como a app: com pouco texto, precisa de OCR; senão, lê o
- * extrato do texto e fica com ele se for bom (`modoDaLeitura`). Sem movimentos, precisa de OCR; os
- * outros erros da leitura (por exemplo, o das datas sem ano) passam a quem chama.
+ * ⚠️ Escolhe entre o texto do PDF e o OCR, como a app: com pouco texto (nas `paginas`), precisa de
+ * OCR; senão, lê o extrato das `lidas` e fica com ele se for bom (`modoDaLeitura`). Sem movimentos,
+ * precisa de OCR; os outros erros da leitura (por exemplo, o das datas sem ano) passam a quem chama.
+ *
+ * As `lidas` são, por omissão, as próprias `paginas`; num PDF com páginas sem texto, quem chama dá-as
+ * já com essas páginas lidas pelo OCR (decisão do dono, 2026-12-16, PR #188; `lerExtratoDoPdf`).
  */
 export function escolherModo(
   paginas: readonly PaginaDoPdf[],
   opcoes: OpcoesLeituraExtrato = {},
+  lidas: readonly PaginaLida[] = paginas,
 ): ModoDoPdf {
   return temTextoBastante(paginas)
-    ? modoDaLeitura(lerExtratoOuNull(paginas, opcoes))
+    ? modoDaLeitura(lerExtratoOuNull(lidas, opcoes))
     : { modo: 'ocr' };
 }

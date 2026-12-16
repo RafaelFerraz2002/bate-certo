@@ -7,14 +7,15 @@ import {
   type PaginaFicticia,
   type PalavraFicticia,
 } from '@bate-certo/dados-ficticios';
+import { verificarExtrato, type MovimentoLido } from '@bate-certo/dominio';
 import { describe, expect, it } from 'vitest';
 
 import { escreverPdf, type PaginaNoPdf } from '../../testes/pdf-minimo.ts';
 import { ErroDatasExtrato } from './datas.ts';
 import { ErroExtratoSemMovimentos } from './ler-extrato.ts';
-import { desenharPagina, lerExtratoDoPdf } from './ler-extrato-do-pdf.ts';
+import { desenharPagina, lerExtratoDoPdf, PAGINAS_SEM_TEXTO } from './ler-extrato-do-pdf.ts';
 import { agruparEmLinhas, type ItemDeTexto, type PaginaLida } from './linhas.ts';
-import type { ImagemDaPagina, Ocr } from './ocr.ts';
+import { OCR_EXTRATOS, type ImagemDaPagina, type Ocr } from './ocr.ts';
 import { comPdf } from './texto-do-pdf.ts';
 
 // PDFs fictícios escritos no teste (testes/pdf-minimo.ts) a partir das páginas do gerador (#63). O
@@ -179,5 +180,145 @@ describe('lerExtratoDoPdf: texto, OCR ou texto + OCR', () => {
     await expect(
       lerExtratoDoPdf(escreverPdf([DIGITALIZADA]), { ocr: ocrAFingir(comoOcr(semAno)) }),
     ).rejects.toThrow(ErroDatasExtrato);
+  });
+});
+
+/** O que se compara entre duas leituras dos mesmos movimentos (a posição e a confiança mudam). */
+const essencial = (m: MovimentoLido) => ({
+  valor: m.valor,
+  lado: m.lado,
+  saldoLido: m.saldoLido,
+  descritivo: m.descritivo,
+});
+
+/** Uma página que o OCR lê sem linhas (por exemplo, uma página em branco). */
+const semLinhas = (numero: number): PaginaLida => ({ largura: PAGINA.largura, numero, linhas: [] });
+
+/** Uma página digitalizada com `n` caracteres de texto (por exemplo, um rodapé em texto). */
+const digitalizadaCom = (n: number): PaginaNoPdf => ({
+  ...DIGITALIZADA,
+  palavras: [{ texto: 'x'.repeat(n), x0: 80, x1: 80 + 14 * n, y0: 2200, y1: 2230 }],
+});
+
+describe('lerExtratoDoPdf: num PDF com texto, as páginas com menos de 50 caracteres vão para OCR (decisão do dono, 2026-12-16)', () => {
+  const tresPaginas = (): readonly PaginaFicticia[] => {
+    const paginas = paginasDoGerador({ movimentos: 36 }, 12);
+    expect(paginas).toHaveLength(3);
+    return paginas;
+  };
+
+  it('o limiar é o da resolução: 50 caracteres', () => {
+    expect(PAGINAS_SEM_TEXTO.caracteres).toBe(OCR_EXTRATOS.caracteresParaMaisResolucao);
+    expect(PAGINAS_SEM_TEXTO.caracteres).toBe(50);
+  });
+
+  it('texto, digitalizada, texto: só a do meio vai para OCR, e os movimentos ficam pela ordem das páginas', async () => {
+    const paginas = tresPaginas();
+    const [p1, p2, p3] = comTexto(paginas);
+    if (!p1 || !p2 || !p3) throw new Error('O gerador devia dar três páginas.');
+    const ocr = ocrAFingir(comoOcr(paginas));
+    const leitura = await lerExtratoDoPdf(escreverPdf([p1, DIGITALIZADA, p3]), { ocr });
+    expect(ocr.numeros).toEqual([2]);
+    expect(ocr.imagens.map((i) => i.largura)).toEqual([1656]);
+    expect(leitura.modo).toBe('texto-e-ocr');
+    expect(leitura.extrato.movimentos.map((m) => m.posicao?.pagina)).toEqual([
+      ...Array<number>(12).fill(1),
+      ...Array<number>(12).fill(2),
+      ...Array<number>(12).fill(3),
+    ]);
+    // Os mesmos movimentos do PDF todo em texto, pela mesma ordem; e o extrato bate.
+    const todoEmTexto = await lerExtratoDoPdf(escreverPdf(comTexto(paginas)), {
+      ocr: ocrAFingir([]),
+    });
+    expect(leitura.extrato.movimentos.map(essencial)).toEqual(
+      todoEmTexto.extrato.movimentos.map(essencial),
+    );
+    expect(verificarExtrato(leitura.extrato).saldoFinalBate).toBe(true);
+  });
+
+  it('o OCR da página sem texto não dá movimentos: conta como branca, sem erro, e a verificação mostra a falha', async () => {
+    const paginas = tresPaginas();
+    const [p1, , p3] = comTexto(paginas);
+    if (!p1 || !p3) throw new Error('O gerador devia dar três páginas.');
+    const [o1, , o3] = comoOcr(paginas);
+    if (!o1 || !o3) throw new Error('O gerador devia dar três páginas.');
+    const ocr = ocrAFingir([o1, semLinhas(2), o3]);
+    const leitura = await lerExtratoDoPdf(escreverPdf([p1, DIGITALIZADA, p3]), { ocr });
+    expect(ocr.numeros).toEqual([2]);
+    expect(leitura.modo).toBe('texto-e-ocr');
+    // Só os movimentos das páginas 1 e 3: os da 2 perderam-se.
+    expect(leitura.extrato.movimentos.map((m) => m.posicao?.pagina)).toEqual([
+      ...Array<number>(12).fill(1),
+      ...Array<number>(12).fill(3),
+    ]);
+    // A reconciliação da leitura (como a app) põe a diferença dos saldos numa só linha, em `rever`,
+    // e o saldo final calculado bate: a verificação de sempre não a dá como `nao_confere`, mas deixa
+    // essa linha por verificar, e o extrato não fica `confere` até uma pessoa a ver.
+    const emRever = leitura.extrato.movimentos.flatMap((m, i) => (m.estado === 'rever' ? [i] : []));
+    expect(emRever).toHaveLength(1);
+    const verificacao = verificarExtrato(leitura.extrato);
+    expect(verificacao.porVerificar).toEqual(emRever);
+    expect(verificacao.estado).toBe('avisos');
+  });
+
+  it('a fronteira: uma página com 49 caracteres vai para OCR; com 50, fica o texto', async () => {
+    const [p1] = comTexto(paginasDoGerador());
+    if (!p1) throw new Error('O gerador devia dar uma página.');
+    const limite = PAGINAS_SEM_TEXTO.caracteres;
+
+    const com49 = ocrAFingir([]);
+    const leitura49 = await lerExtratoDoPdf(escreverPdf([p1, digitalizadaCom(limite - 1)]), {
+      ocr: com49,
+    });
+    expect(com49.numeros).toEqual([2]);
+    expect(leitura49.modo).toBe('texto-e-ocr');
+
+    const com50 = ocrAFingir([]);
+    const leitura50 = await lerExtratoDoPdf(escreverPdf([p1, digitalizadaCom(limite)]), {
+      ocr: com50,
+    });
+    expect(com50.numeros).toEqual([]);
+    expect(leitura50.modo).toBe('texto');
+    expect(leitura50.extrato.movimentos.map(essencial)).toEqual(
+      leitura49.extrato.movimentos.map(essencial),
+    );
+  });
+
+  it('um PDF todo com texto (50 caracteres ou mais em todas as páginas): nenhuma página vai para OCR', async () => {
+    const ocr = ocrAFingir([]);
+    const leitura = await lerExtratoDoPdf(escreverPdf(comTexto(tresPaginas())), { ocr });
+    expect(ocr.numeros).toEqual([]);
+    expect(leitura.modo).toBe('texto');
+    expect(leitura.extrato.movimentos).toHaveLength(36);
+  });
+
+  it('com o texto com perdas, o OCR de todas as páginas não volta a ler a página sem texto', async () => {
+    const paginas = tresPaginas();
+    // O IBAN do texto perde algarismos: o texto (com a página 2 do OCR) precisa do OCR todo.
+    const semIban = comTexto(paginas).map((p) => ({
+      ...p,
+      palavras: p.palavras?.map((w) => (/^PT50/.test(w.texto) ? { ...w, texto: 'PT50' } : w)),
+    }));
+    const [p1, , p3] = semIban;
+    if (!p1 || !p3) throw new Error('O gerador devia dar três páginas.');
+    const ocr = ocrAFingir(comoOcr(paginas));
+    const leitura = await lerExtratoDoPdf(escreverPdf([p1, DIGITALIZADA, p3]), { ocr });
+    expect(ocr.numeros).toEqual([2, 1, 3]);
+    expect(leitura.modo).toBe('texto-e-ocr');
+    expect(leitura.extrato.movimentos).toHaveLength(36);
+  });
+
+  it('um PDF digitalizado (pouco texto em média): OCR de todas as páginas, como antes', async () => {
+    const paginas = paginasDoGerador({ movimentos: 24 }, 12);
+    const ocr = ocrAFingir(comoOcr(paginas));
+    // Uma página com texto (mais de 50 caracteres) e outra sem: 51 / 2 por página, em média.
+    const leitura = await lerExtratoDoPdf(
+      escreverPdf([digitalizadaCom(PAGINAS_SEM_TEXTO.caracteres + 1), DIGITALIZADA]),
+      { ocr },
+    );
+    expect(ocr.numeros).toEqual([1, 2]);
+    expect(ocr.imagens.map((i) => i.largura)).toEqual([2480, 1656]);
+    expect(leitura.modo).toBe('ocr');
+    expect(leitura.extrato.movimentos).toHaveLength(24);
   });
 });

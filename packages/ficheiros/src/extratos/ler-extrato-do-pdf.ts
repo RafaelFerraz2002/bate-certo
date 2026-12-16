@@ -6,12 +6,16 @@
 // do ecrã; sem movimentos no OCR, o erro do leitor (#81), como a app sem linhas. Os outros erros da
 // leitura passam a quem chama, também na do OCR: o das datas sem ano só aparece se quem chama não
 // der o `anoPorOmissao` (a app usava o ano atual e nunca dava erro; aqui o ano vem de quem chama, #81).
+// Desvio à app (decisão do dono, 2026-12-16, PR #188): num PDF com texto, as páginas com menos de 50
+// caracteres de texto leem-se pelo OCR e entram na leitura do texto pela ordem das páginas (a app não
+// fazia OCR de nenhuma página quando ficava com o texto, e perdia os movimentos dessas páginas); sem
+// movimentos no OCR, a página conta como branca, sem erro; cada página lê-se pelo OCR uma só vez.
 //
 // A leitura completa de um extrato em PDF (#83): do ficheiro ao extrato lido, pelo texto, pelo OCR
 // ou pelos dois.
 
 import { createCanvas } from '@napi-rs/canvas';
-import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 import { juntarTextoEOcr, type LeituraDoPdf } from './juntar-texto-e-ocr.ts';
 import {
@@ -25,13 +29,14 @@ import { OCR_EXTRATOS, type ImagemDaPagina, type Ocr } from './ocr.ts';
 import {
   comPdf,
   escolherModo,
+  temTextoBastante,
   textoDoDocumento,
   viewportComLargura,
   type PaginaDoPdf,
 } from './texto-do-pdf.ts';
 
 export interface OpcoesLeituraDoPdf extends OpcoesLeituraExtrato {
-  /** O OCR das páginas (`criarOcr`): só se usa se o texto não chegar. */
+  /** O OCR das páginas (`criarOcr`): só se usa nas páginas sem texto ou se o texto não chegar. */
   readonly ocr: Ocr;
 }
 
@@ -57,9 +62,79 @@ const larguraDoOcr = ({ caracteres }: PaginaDoPdf): number =>
     : OCR_EXTRATOS.larguraSemTexto;
 
 /**
+ * ⚠️ As páginas sem texto num PDF com texto (decisão do dono, 2026-12-16, PR #188; desvio à app, que
+ * não fazia OCR de nenhuma página quando ficava com o texto). Provisório até se medirem os extratos
+ * reais (#185).
+ */
+export const PAGINAS_SEM_TEXTO = Object.freeze({
+  /**
+   * Num PDF com texto (`temTextoBastante`), uma página com menos caracteres de texto do que isto lê-se
+   * pelo OCR. É o mesmo limiar da resolução (`caracteresParaMaisResolucao`): 50.
+   */
+  caracteres: OCR_EXTRATOS.caracteresParaMaisResolucao,
+});
+
+/**
+ * ⚠️ As páginas que se leem pelo OCR num PDF com texto: as com menos de 50 caracteres. Num PDF sem
+ * texto bastante, nenhuma (vai todo para OCR, como antes).
+ */
+function paginasSemTexto(paginas: readonly PaginaDoPdf[]): ReadonlySet<PaginaDoPdf> {
+  if (!temTextoBastante(paginas)) return new Set();
+  return new Set(paginas.filter((p) => p.caracteres < PAGINAS_SEM_TEXTO.caracteres));
+}
+
+/** Lê uma página pelo OCR. */
+type LerPeloOcr = (texto: PaginaDoPdf) => Promise<PaginaLida>;
+
+/** O OCR das páginas do documento: cada página lê-se uma só vez, mesmo que se peça outra vez. */
+function lerPeloOcr(documento: PDFDocumentProxy, ocr: Ocr): LerPeloOcr {
+  const lidas = new Map<number, PaginaLida>();
+  return async (texto) => {
+    const jaLida = lidas.get(texto.numero);
+    if (jaLida) return jaLida;
+    const pagina = await documento.getPage(texto.numero);
+    const imagem = await desenharPagina(pagina, larguraDoOcr(texto));
+    const lida = await ocr.ocrDaPagina(imagem, texto.numero);
+    // Larga já as imagens descodificadas da página (numa digitalização, dezenas de MB).
+    pagina.cleanup();
+    lidas.set(texto.numero, lida);
+    return lida;
+  };
+}
+
+/**
+ * A decisão da app entre o texto, o OCR e o texto + OCR, com as páginas a ler (`lidas`: as do texto,
+ * com as páginas sem texto já lidas pelo OCR).
+ */
+async function lerTextoOuOcr(
+  doTexto: readonly PaginaDoPdf[],
+  lidas: readonly PaginaLida[],
+  ocrDa: LerPeloOcr,
+  opcoes: OpcoesLeituraExtrato,
+): Promise<LeituraDoPdf> {
+  const escolha = escolherModo(doTexto, opcoes, lidas);
+  if (escolha.modo === 'texto') return { extrato: escolha.extrato, modo: 'texto' };
+  const paginas: PaginaLida[] = [];
+  for (const texto of doTexto) paginas.push(await ocrDa(texto));
+  const doOcr = lerExtratoOuNull(paginas, opcoes);
+  const leitura = escolha.doTexto
+    ? juntarTextoEOcr(escolha.doTexto, doOcr)
+    : doOcr && { extrato: doOcr, modo: 'ocr' as const };
+  if (!leitura) throw new ErroExtratoSemMovimentos(LEITURA_EXTRATO.erroSemMovimentos);
+  return leitura;
+}
+
+/**
  * ⚠️ Lê um extrato em PDF, como a app: primeiro o texto (`escolherModo`); se não chegar, o OCR de
  * cada página, desenhada com 2480 píxeis se tinha mais de 50 caracteres de texto, senão com 1656;
  * com o texto bom mas com perdas, junta os dois (`juntarTextoEOcr`). Diz de onde veio a leitura.
+ *
+ * Desvio à app (decisão do dono, 2026-12-16, PR #188): num PDF com texto (`temTextoBastante`), as
+ * páginas com menos de 50 caracteres leem-se pelo OCR (com 1656 píxeis), e o «texto» que se escolhe
+ * ou se junta ao OCR já as traz, pela ordem das páginas; a leitura diz então `texto-e-ocr`, em vez
+ * de `texto`. Uma página dessas sem movimentos no OCR conta como branca, sem erro: é a verificação
+ * do extrato que mostra uma página perdida (o saldo final que não bate, ou a linha em `rever` onde a
+ * reconciliação pôs a diferença dos saldos). Cada página lê-se pelo OCR uma só vez.
  *
  * Dá `ErroExtratoSemMovimentos` se nem o texto nem o OCR tiverem movimentos, e os erros da leitura
  * (por exemplo, o das datas sem ano) e do pdf.js.
@@ -70,21 +145,14 @@ export async function lerExtratoDoPdf(
 ): Promise<LeituraDoPdf> {
   return comPdf(bytes, async (documento) => {
     const doTexto = await textoDoDocumento(documento);
-    const escolha = escolherModo(doTexto, opcoes);
-    if (escolha.modo === 'texto') return { extrato: escolha.extrato, modo: 'texto' };
-    const paginas: PaginaLida[] = [];
-    for (const texto of doTexto) {
-      const pagina = await documento.getPage(texto.numero);
-      const imagem = await desenharPagina(pagina, larguraDoOcr(texto));
-      paginas.push(await ocr.ocrDaPagina(imagem, texto.numero));
-      // Larga já as imagens descodificadas da página (numa digitalização, dezenas de MB).
-      pagina.cleanup();
-    }
-    const doOcr = lerExtratoOuNull(paginas, opcoes);
-    const leitura = escolha.doTexto
-      ? juntarTextoEOcr(escolha.doTexto, doOcr)
-      : doOcr && { extrato: doOcr, modo: 'ocr' as const };
-    if (!leitura) throw new ErroExtratoSemMovimentos(LEITURA_EXTRATO.erroSemMovimentos);
-    return leitura;
+    const ocrDa = lerPeloOcr(documento, ocr);
+    const semTexto = paginasSemTexto(doTexto);
+    const lidas: PaginaLida[] = [];
+    for (const texto of doTexto) lidas.push(semTexto.has(texto) ? await ocrDa(texto) : texto);
+    const leitura = await lerTextoOuOcr(doTexto, lidas, ocrDa, opcoes);
+    // Num PDF misto, o «texto» já traz as páginas lidas pelo OCR.
+    return semTexto.size > 0 && leitura.modo === 'texto'
+      ? { ...leitura, modo: 'texto-e-ocr' }
+      : leitura;
   });
 }
