@@ -1,6 +1,6 @@
 // A página inicial (#164): diz se o servidor está a responder, pela rota de saúde da API.
 import { useQuery } from '@tanstack/react-query';
-import { useRouteContext } from '@tanstack/react-router';
+import { Link, useRouteContext } from '@tanstack/react-router';
 import { Button } from '@/componentes/ui/button';
 import { saudeDaApi } from '@/saude';
 
@@ -38,6 +38,12 @@ export function PaginaInicio() {
       <section aria-label="Estado do servidor" className="mt-8">
         <EstadoDoServidor />
       </section>
+      <Link
+        to="/demonstracao"
+        className="mt-8 inline-block text-primary underline underline-offset-4"
+      >
+        Experimentar a reconciliação bancária
+      </Link>
     </main>
   );
 }
