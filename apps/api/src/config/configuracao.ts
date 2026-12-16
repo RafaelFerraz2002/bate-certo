@@ -31,6 +31,12 @@ const FICHEIRO_DOS_LOGS = 'logs/api.log';
  */
 const PASTA_DA_WEB = '../web/dist';
 
+/**
+ * Demonstração ao gabinete (branch de demonstração, #189): os ficheiros fictícios do exemplo, vistos
+ * da pasta de onde a API corre (`apps/api`).
+ */
+const PASTA_DA_DEMONSTRACAO = 'demonstracao';
+
 /** Um caminho de ficheiro ou pasta: não pode ser só espaços. */
 const caminho = z
   .string()
@@ -55,6 +61,9 @@ const esquemaConfiguracao = z.object({
     .default('info'),
   BATE_CERTO_LOG_FICHEIRO: caminho.default(FICHEIRO_DOS_LOGS),
   BATE_CERTO_WEB_PASTA: caminho.default(PASTA_DA_WEB),
+  BATE_CERTO_DEMONSTRACAO: z.enum(['0', '1'], { error: 'tem de ser 0 ou 1' }).default('0'),
+  BATE_CERTO_DEMONSTRACAO_PASTA: caminho.default(PASTA_DA_DEMONSTRACAO),
+  BATE_CERTO_PASTA_MODELO_OCR: caminho.optional(),
 });
 
 /** Os logs técnicos (#50): o nível e o ficheiro onde se escrevem. */
@@ -81,6 +90,19 @@ export interface Configuracao {
    * só há as rotas de /api; a configuração do ambiente tem sempre uma.
    */
   readonly web?: string;
+  /**
+   * As rotas da demonstração ao gabinete (#189), só com `BATE_CERTO_DEMONSTRACAO=1`. Sem isto, não
+   * existem.
+   */
+  readonly demonstracao?: ConfiguracaoDaDemonstracao;
+}
+
+/** A demonstração ao gabinete (#189): carregar um SAF-T e extratos e ver a reconciliação. */
+export interface ConfiguracaoDaDemonstracao {
+  /** A pasta dos ficheiros fictícios do exemplo, relativa à pasta de onde a API corre. */
+  readonly pasta: string;
+  /** A pasta do modelo do OCR (`por.traineddata.gz`, #83); sem ela, os PDF digitalizados não se leem. */
+  readonly pastaDoModeloOcr?: string;
 }
 
 /** Erro de arranque: a mensagem lista as variáveis com problemas, sem os valores. */
@@ -114,5 +136,13 @@ export function lerConfiguracao(ambiente: Ambiente = process.env): Configuracao 
     endereco: dados.BATE_CERTO_ENDERECO,
     logs: { nivel: dados.BATE_CERTO_LOG_NIVEL, ficheiro: dados.BATE_CERTO_LOG_FICHEIRO },
     web: dados.BATE_CERTO_WEB_PASTA,
+    ...(dados.BATE_CERTO_DEMONSTRACAO === '1' && {
+      demonstracao: {
+        pasta: dados.BATE_CERTO_DEMONSTRACAO_PASTA,
+        ...(dados.BATE_CERTO_PASTA_MODELO_OCR !== undefined && {
+          pastaDoModeloOcr: dados.BATE_CERTO_PASTA_MODELO_OCR,
+        }),
+      },
+    }),
   };
 }
