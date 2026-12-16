@@ -136,7 +136,7 @@ export function PaginaCarregar() {
               Extratos
             </label>
             <p id={`${id}-extratos-ajuda`} className="text-sm text-muted-foreground">
-              Um ou mais, da mesma conta, em MT940 ou em PDF com texto.
+              Um ou mais, da mesma conta, em MT940 ou em PDF (com texto ou digitalizado).
             </p>
             <input
               id={`${id}-extratos`}
