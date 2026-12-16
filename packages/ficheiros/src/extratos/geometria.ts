@@ -149,8 +149,15 @@ const nomeDe = (texto: string): string => normalizarTexto(texto).replace(/[:|]/g
 /** O x do meio de uma caixa. */
 export const centro = (caixa: Caixa): number => (caixa.x0 + caixa.x1) / 2;
 
-const temLado = (nome: string): boolean =>
-  PALAVRAS.debito.test(nome) || PALAVRAS.credito.test(nome) || PALAVRAS.saldo.test(nome);
+/** O tipo de uma palavra de montante do cabeçalho. */
+function tipoDoTitulo(nome: string): TipoDeColuna {
+  if (PALAVRAS.debito.test(nome)) return 'D';
+  if (PALAVRAS.credito.test(nome)) return 'C';
+  return PALAVRAS.saldo.test(nome) ? 'S' : 'V';
+}
+
+/** Débito, crédito ou saldo (o valor não tem lado). */
+const temLado = (nome: string): boolean => tipoDoTitulo(nome) !== 'V';
 
 const abreCabecalho = (nome: string): boolean =>
   PALAVRAS.descritivo.test(nome) || temLado(nome) || PALAVRAS.comecaPorData.test(nome);
@@ -291,13 +298,6 @@ function margensDaPagina(pagina: PaginaLida, base: Base): Margem[] {
   return agruparMargens(xs, largura * GEOMETRIA_EXTRATO.toleranciaDasColunas, minimo);
 }
 
-/** O tipo de uma palavra de montante do cabeçalho. */
-function tipoDoTitulo(nome: string): TipoDeColuna {
-  if (PALAVRAS.debito.test(nome)) return 'D';
-  if (PALAVRAS.credito.test(nome)) return 'C';
-  return PALAVRAS.saldo.test(nome) ? 'S' : 'V';
-}
-
 /** ⚠️ O tipo pela palavra de montante do cabeçalho mais próxima (do fim ou do meio), até 8 % de W. */
 export function tipoDaColuna(
   x: number,
@@ -328,10 +328,10 @@ function comColunasDosTitulos(
   colunas: readonly Coluna[],
   montantes: readonly PalavraDoCabecalho[],
   largura: number,
-): Coluna[] {
+): readonly Coluna[] {
   const [saldo] = colunas;
   if (!saldo || margens.length > 1 || tipoDaColuna(saldo.x, montantes, largura) !== 'S') {
-    return [...colunas];
+    return colunas;
   }
   const dosTitulos = montantes.flatMap((p): Coluna[] => {
     const tipo = tipoDoTitulo(p.nome);
@@ -348,7 +348,7 @@ function colunasDe(
   margens: readonly Margem[],
   montantes: readonly PalavraDoCabecalho[],
   largura: number,
-): Coluna[] {
+): readonly Coluna[] {
   const maior = Math.max(...margens.map((m) => m.numeros));
   const { poucos, muitos } = GEOMETRIA_EXTRATO.numerosPorColuna;
   const minimo = Math.max(
