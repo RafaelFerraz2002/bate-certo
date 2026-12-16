@@ -36,13 +36,14 @@ describe('lerDataExtrato', () => {
     expect(lerDataExtrato(texto)).toEqual(esperado);
   });
 
-  it('AAAA-MMDD lê-se: o DDMM-AAAA só a apanha com um dia e um mês possíveis (erro da app; #128)', () => {
+  it('AAAA-MMDD lê-se: com um dia e um mês possíveis, ganha ao DDMM-AAAA (erro da app; #128)', () => {
     // Na app, o DDMM-AAAA vinha primeiro e lia «2026-0305» como dia 20, mês 26, ano 305.
     expect(lerDataExtrato('2026-0305')).toEqual({ tipo: 'completa', ano: 2026, mes: 3, dia: 5 });
     expect(lerDataExtrato('0503-2026')).toEqual({ tipo: 'completa', ano: 2026, mes: 3, dia: 5 });
     expect(lerDataExtrato('3112-2026')).toEqual({ tipo: 'completa', ano: 2026, mes: 12, dia: 31 });
-    // Nem DDMM-AAAA (mês 13) nem AAAA-MMDD (ano 3113): não é uma data.
-    expect(lerDataExtrato('3113-2026')).toBeNull();
+    // Sem AAAA-MMDD possível (ano 3113), fica o DDMM-AAAA, mesmo com o mês impossível (13), como na
+    // app: é uma data lida, que se descarta depois e ocupa o seu lugar entre as datas da linha.
+    expect(lerDataExtrato('3113-2026')).toEqual({ tipo: 'completa', ano: 2026, mes: 13, dia: 31 });
     // Possível nos dois, o AAAA-MMDD ganha: «2012-1203» é 3/12/2012, e não 20/12/1203.
     expect(lerDataExtrato('2012-1203')).toEqual({ tipo: 'completa', ano: 2012, mes: 12, dia: 3 });
     expect(lerDataExtrato('2001-0101')).toEqual({ tipo: 'completa', ano: 2001, mes: 1, dia: 1 });
@@ -355,6 +356,10 @@ describe('resolverDatas', () => {
       dataPreenchida: true,
     };
     expect(resolverDatas([linha('30-02-2026', '07-03-2026')], marco2026).linhas).toEqual([
+      preenchida,
+    ]);
+    // O mesmo com um DDMM-AAAA de mês impossível (13) antes: lê-se, descarta-se e fica na 1.ª posição.
+    expect(resolverDatas([linha('3113-2026', '07-03-2026')], marco2026).linhas).toEqual([
       preenchida,
     ]);
     // Pelas colunas: a única data lida está na coluna da data-valor.

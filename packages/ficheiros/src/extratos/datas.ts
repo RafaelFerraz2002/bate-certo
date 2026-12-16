@@ -5,8 +5,8 @@
 // datas em `DataCivil` (#64), por isso uma data que não existe no calendário (30/02) descarta-se como
 // as outras datas inválidas, em vez de passar; constantes com nome; a condição da DDMM «fraca» que
 // comparava os algarismos da palavra com os da data sai, porque era sempre verdadeira. Desvios
-// (erros da app; #128): o AAAA-MMDD com um dia e um mês possíveis vem antes do DDMM-AAAA, e este só
-// apanha a palavra com um dia e um mês possíveis (na app, apanhava o AAAA-MMDD, que nunca se lia); as
+// (erros da app; #128): o AAAA-MMDD com um dia e um mês possíveis vem antes do DDMM-AAAA (na app, o
+// DDMM-AAAA apanhava o AAAA-MMDD, que nunca se lia); o DDMM-AAAA impossível lê-se como na app; as
 // datas que não existem não contam para a ordem dia/mês, para a posição do ano curto nem para o ano
 // de referência; com uma só data lida, na coluna da data-valor (ou depois de outra que se
 // descartou), o lançamento preenche-se com ela e fica `dataPreenchida`; as janelas somam os meses com
@@ -127,8 +127,9 @@ const FORMATOS: readonly Formato[] = [
   },
   // Com um dia e um mês possíveis, o AAAA-MMDD vem antes do DDMM-AAAA: «2012-1203» é 3/12/2012.
   comDiaEMesPossiveis(anoSemSeparadores),
-  // Só com um dia e um mês possíveis: «0503-2026» é 5/03/2026.
-  comDiaEMesPossiveis(completaPor(/^(\d{2})(\d{2})[-/.:](\d{4})$/, 3, 2, 1)),
+  // «0503-2026» é 5/03/2026. Com o dia ou o mês impossível, lê-se como na app e descarta-se depois,
+  // no seu lugar entre as datas da linha («3113-2026» antes de uma data-valor, #128).
+  completaPor(/^(\d{2})(\d{2})[-/.:](\d{4})$/, 3, 2, 1),
   anoSemSeparadores,
   (t) => {
     const m = /^(\d{1,2})[-/.:,](\d{2})$/.exec(t);
