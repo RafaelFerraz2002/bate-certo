@@ -8,7 +8,8 @@
 // cêntimos (em «1.234,56» a app punha o fim um carácter antes); ao recuperar o ponto decimal perdido
 // («300» «00D»), o sufixo fica; os decimais à parte («,56») juntam-se a uma parte inteira de qualquer
 // tamanho (a app só os juntava a 1 a 3 algarismos); e quando a junção com os grupos de milhares à
-// esquerda não se lê, o montante da direita lê-se sozinho (a app perdia os dois).
+// esquerda não se lê, o montante da direita lê-se sozinho (a app perdia os dois), e, se nem os
+// decimais à parte se juntam num número, cada pedaço lê-se sozinho.
 //
 // Os montantes de um extrato em PDF (#75): tolerante aos erros típicos do OCR (o «−» lido como «, o
 // separador decimal perdido, lixo nos decimais), com uma confiança para cada leitura. A
@@ -234,7 +235,8 @@ function juntarMilhares(textos: readonly string[], juntos: Juntos): Juntos {
 /**
  * Junta o pedaço `j` ao da esquerda quando são os decimais à parte ou quando o OCR perdeu o ponto
  * decimal, e depois os grupos de milhares à esquerda, e lê o número. Se a junção com os milhares não
- * se ler («1234» «567,89»), lê-se o número sem eles.
+ * se ler («1234» «567,89»), lê-se o número sem eles; se nem a dos decimais se ler («1234» «,56789»),
+ * o pedaço `j` lê-se sozinho, e os da esquerda ficam para se lerem à parte.
  */
 function lerPedacos(
   textos: readonly string[],
@@ -242,10 +244,12 @@ function lerPedacos(
   opcoes: OpcoesMontante,
 ): Juntos & { lido: MontanteExtrato | null } {
   const decimais = juntarDecimais(textos, j);
-  const comMilhares = juntarMilhares(textos, decimais);
-  const lido = lerMontanteExtrato(comMilhares.texto, opcoes);
-  if (lido || comMilhares.k === decimais.k) return { ...comMilhares, lido };
-  return { ...decimais, lido: lerMontanteExtrato(decimais.texto, opcoes) };
+  const sozinho = { texto: textos[j] ?? '', k: j };
+  for (const juntos of [juntarMilhares(textos, decimais), decimais, sozinho]) {
+    const lido = lerMontanteExtrato(juntos.texto, opcoes);
+    if (lido) return { ...juntos, lido };
+  }
+  return { ...sozinho, lido: null };
 }
 
 /** Lê os números de um grupo de pedaços seguidos, da direita para a esquerda. */
