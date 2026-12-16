@@ -144,9 +144,9 @@ describe('limparLinhas', () => {
     expect(textos(resultado)).toEqual([['Transferência']]);
     // Letras iguais seguidas, uma por pedaço («rr»), não são negrito: só se sobrepõem as cópias.
     const letraALetra = limparLinhas(
-      pagina(linhaCom([...'Ferreira'].map((letra, i) => palavra(letra, 100 + i * 7, 107 + i * 7)))),
+      pagina(linhaCom([...'Correio'].map((letra, i) => palavra(letra, 100 + i * 7, 107 + i * 7)))),
     );
-    expect(textos(letraALetra)).toEqual([['Ferreira']]);
+    expect(textos(letraALetra)).toEqual([['Correio']]);
   });
 
   it('tolerâncias coladaMinimo e coladaMaximo: junta só entre −0,5 e 0,1 × altura de distância', () => {
