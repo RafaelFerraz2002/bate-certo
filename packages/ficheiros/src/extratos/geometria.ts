@@ -8,7 +8,7 @@
 // perdia o 1.º movimento): com uma só margem, a do saldo (debaixo do título «Saldo»), os montantes
 // (lidos com dúvidas) não fizeram margem, e as colunas deles vêm dos títulos de montante do cabeçalho
 // à esquerda do saldo («Débito», «Crédito», «Valor»…), na margem dos números duvidosos debaixo de
-// cada um (ou no fim do título); sem esses títulos, fica como na app.
+// cada um, sem os traços das células vazias (ou no fim do título); sem esses títulos, fica como na app.
 //
 // O segundo passo do leitor de extratos em PDF (#78): em cada página, onde está a tabela dos
 // movimentos. O cabeçalho (Data, Descritivo, Débito, Crédito, Saldo…) diz onde começa o descritivo,
@@ -301,7 +301,8 @@ function margensDaPagina(
   const conta = (n: { confianca: number }): boolean =>
     n.confianca === GEOMETRIA_EXTRATO.confiancaDasMargens;
   const xs = numeros.filter(conta).map((n) => n.x1);
-  const duvidosos = numeros.filter((n) => !conta(n)).map((n) => n.x1);
+  // Os traços (o zero de uma célula vazia) não são montantes: não dizem onde acaba a coluna.
+  const duvidosos = numeros.filter((n) => !conta(n) && !n.traco).map((n) => n.x1);
   const { poucos, muitos } = GEOMETRIA_EXTRATO.numerosPorColuna;
   const minimo = xs.length < GEOMETRIA_EXTRATO.muitosNumerosNaPagina ? poucos : muitos;
   const margens = agruparMargens(xs, largura * GEOMETRIA_EXTRATO.toleranciaDasColunas, minimo);
@@ -353,7 +354,7 @@ function xDoTitulo(
  * ⚠️ Com uma só margem, a do saldo (debaixo do título «Saldo»), os montantes não fizeram margem (lidos
  * com dúvidas, #180): as colunas deles vêm dos títulos de montante à esquerda do saldo, sem números
  * contados, na mediana do fim dos números duvidosos debaixo de cada título (o título mais próximo,
- * até 8 % de W) ou, sem eles, no fim do título. Senão (também quando há margens dos montantes, mas
+ * até 8 % de W; os traços das células vazias não contam) ou, sem eles, no fim do título. Senão (também quando há margens dos montantes, mas
  * com poucos números para serem colunas), as colunas ficam como estão.
  */
 function comColunasDosTitulos(

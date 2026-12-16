@@ -556,6 +556,25 @@ describe('geometriaDaPagina: as colunas', () => {
     ]);
   });
 
+  it('⚠️ os traços das células vazias não contam para a coluna de um título (#180)', () => {
+    // Os traços acabam no fim do título (1100), e o único montante duvidoso em 1150: com os traços,
+    // a mediana ficava em 1100, a mais da tolerância da leitura do montante.
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Débito', 1100, 100),
+        ate('Saldo', 1580, 100),
+        ...movimento(140, ['10/00', 1150], ['900,00', 1580]),
+        ...movimentos(180, 2, ['-', 1100], ['910,00', 1580]),
+      ]),
+    );
+    expect(geometria?.colunas).toEqual([
+      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+  });
+
   it('⚠️ numa página sem margens, com as da anterior, as colunas dos títulos ficam nos números duvidosos dela (#180)', () => {
     const cabecalho = [
       em('Data', 80, 100),
