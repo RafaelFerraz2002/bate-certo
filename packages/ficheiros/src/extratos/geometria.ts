@@ -432,9 +432,9 @@ export function geometriaDaPagina(
       : baseInferida(pagina);
   if (!base) return null;
   const { margens, duvidosos } = margensDaPagina(pagina, base);
-  if (margens.length > 0) return comMargens(base, margens, pagina.largura, duvidosos);
   const margensDaAnterior = primeiro ? [] : (anterior?.margens ?? []);
-  return comMargens(base, margensDaAnterior, pagina.largura);
+  const usadas = margens.length > 0 ? margens : margensDaAnterior;
+  return comMargens(base, usadas, pagina.largura, duvidosos);
 }
 
 /**

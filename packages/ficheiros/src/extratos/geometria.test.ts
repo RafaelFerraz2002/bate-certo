@@ -556,6 +556,27 @@ describe('geometriaDaPagina: as colunas', () => {
     ]);
   });
 
+  it('⚠️ numa página sem margens, com as da anterior, as colunas dos títulos ficam nos números duvidosos dela (#180)', () => {
+    const cabecalho = [
+      em('Data', 80, 100),
+      em('Descritivo', 440, 100),
+      ate('Débito', 1100, 100),
+      ate('Saldo', 1580, 100),
+    ];
+    const anterior = geometriaDaPagina(
+      paginaCom([...cabecalho, ...movimentos(140, 3, ['12/34', 1150], ['900,00', 1580])]),
+    );
+    // A página seguinte, sem cabeçalho, só com números duvidosos (também os saldos).
+    const geometria = geometriaDaPagina(
+      paginaCom(movimentos(100, 3, ['12/34', 1150], ['900/00', 1580])),
+      anterior,
+    );
+    expect(geometria?.colunas).toEqual([
+      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+  });
+
   it('sem títulos de montante à esquerda do saldo, a coluna do saldo fica sozinha, como hoje (#180)', () => {
     const geometria = geometriaDaPagina(
       paginaCom([
