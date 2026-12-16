@@ -15,3 +15,8 @@ allowBuilds:
   '@scarf/scarf': false
   # Só o pedido de donativos do tesseract.js (opencollective-postinstall, #83): não corre.
   tesseract.js: false
+
+# Skills de agentes que os pacotes trazem e o pnpm instalaria: não se instalam.
+permissions:
+  '@tanstack/react-router':
+    skills: false

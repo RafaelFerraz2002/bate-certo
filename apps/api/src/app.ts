@@ -11,9 +11,8 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.ts';
 import type { Configuracao } from './config/index.ts';
 import { ligarLogs } from './modules/logs/index.ts';
-
-/** Todas as rotas ficam debaixo de /api; o resto do servidor fica para a web (ADR-001). */
-export const PREFIXO_DAS_ROTAS = 'api';
+import { servirWeb } from './modules/web/index.ts';
+import { PREFIXO_DAS_ROTAS } from './prefixo-das-rotas.ts';
 
 /**
  * Monta a app. Os logs, do Nest e dos pedidos, vão para o ficheiro e com o nível da configuração
@@ -29,6 +28,7 @@ export async function criarApp(
   });
   ligarLogs(app);
   app.setGlobalPrefix(PREFIXO_DAS_ROTAS);
+  servirWeb(app, configuracao.web);
   // Valida o que vier com `@Body({ schema })`, `@Query({ schema })` e `@Param(…, { schema })`
   // contra os schemas Zod de @bate-certo/contratos (Standard Schema, NestJS 12).
   app.useGlobalPipes(new StandardSchemaValidationPipe());
