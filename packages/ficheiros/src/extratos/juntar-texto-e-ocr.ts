@@ -1,7 +1,8 @@
 // Portado da app Gabinete 1.10.30: app/template.html (extract, a junção do texto com o OCR, no fim).
-// Mudanças: uma função pura, que devolve um extrato novo em vez de escrever no do texto; os campos
-// são os do `ExtratoLido` (#73): as datas, a data preenchida e a posição de cada linha, e os
-// metadados (o IBAN e se é válido, o banco, o BIC e o n.º do extrato; o período, só os dois juntos);
+// Mudanças: uma função pura, que não altera o extrato do texto (devolve um novo, ou o do OCR quando
+// fica o OCR), em vez de escrever nele; os campos são os do `ExtratoLido` (#73): as datas, a data
+// preenchida e a posição de cada linha, e os metadados (o IBAN e se é válido, o banco, o BIC e o
+// n.º do extrato; o período, só os dois juntos);
 // sem o `pagesFrom` (as posições passam a ser as do OCR); o OCR sem movimentos (`null`; a leitura
 // dá um erro, #81) conta como um OCR sem linhas, como na app; dois saldos em falta não contam
 // como um saldo que coincide (na app, sim: um erro); a posição do OCR, só nas linhas em que o

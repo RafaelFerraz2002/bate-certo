@@ -359,6 +359,43 @@ describe('lerExtratoDoPdf: num PDF com texto, as páginas com menos de 50 caract
     });
   });
 
+  it('com o texto com perdas, o OCR integral também lê o período no texto da capa (sem o ano nas datas)', async () => {
+    // A capa só com o período em texto (o OCR não a lê) e os movimentos com as datas sem o ano, com o
+    // IBAN do texto a perder algarismos: a leitura do texto + capa pede o OCR de todas as páginas.
+    const capa: PaginaNoPdf = {
+      ...PAGINA,
+      palavras: ['PERIODO', '01-06-2026', 'A', '30-06-2026'].map((texto, i) => ({
+        texto,
+        x0: 80 + 200 * i,
+        x1: 80 + 200 * i + 14 * texto.length,
+        y0: 100,
+        y1: 130,
+      })),
+    };
+    const [semAno] = paginasDoGerador().map((p) => ({
+      ...p,
+      numero: 2,
+      palavras: p.palavras.map((w) => ({
+        ...w,
+        texto: w.texto.replace(/^(\d\d-\d\d)-\d{4}$/, '$1'),
+      })),
+    }));
+    if (!semAno) throw new Error('O gerador devia dar uma página.');
+    const [movimentos] = comTexto([semAno]).map((p) => ({
+      ...p,
+      palavras: p.palavras?.map((w) => (/^PT50/.test(w.texto) ? { ...w, texto: 'PT50' } : w)),
+    }));
+    if (!movimentos) throw new Error('O gerador devia dar uma página.');
+    const [doOcr] = comoOcr([semAno]);
+    if (!doOcr) throw new Error('O gerador devia dar uma página.');
+    const ocr = ocrAFingir([semLinhas(1), doOcr]);
+    const leitura = await lerExtratoDoPdf(escreverPdf([capa, movimentos]), { ocr });
+    expect(ocr.numeros).toEqual([1, 2]);
+    expect(leitura.modo).toBe('texto-e-ocr');
+    expect(leitura.extrato.periodo?.inicio).toEqual({ ano: 2026, mes: 6, dia: 1 });
+    expect(leitura.extrato.movimentos.every((m) => m.dataLancamento.ano === 2026)).toBe(true);
+  });
+
   it('um PDF digitalizado (pouco texto em média): OCR de todas as páginas, como antes', async () => {
     const paginas = paginasDoGerador({ movimentos: 24 }, 12);
     const ocr = ocrAFingir(comoOcr(paginas));

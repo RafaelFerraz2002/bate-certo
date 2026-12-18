@@ -10,9 +10,10 @@
 // caracteres de texto leem-se pelo OCR e entram na leitura do texto pela ordem das páginas (a app não
 // fazia OCR de nenhuma página quando ficava com o texto, e perdia os movimentos dessas páginas); sem
 // movimentos no OCR, a página conta como branca, sem erro, e os metadados que faltem na leitura (o
-// período, por exemplo) leem-se no texto dela; cada página lê-se pelo OCR uma só vez. R21 (decisão
-// do dono, 2026-12-18, PR #188): uma página dessas sem movimentos no OCR deixa no extrato lido um
-// aviso com o número dela, para a confirmar no PDF original.
+// período, por exemplo) leem-se no texto dela, também na leitura do OCR de todas as páginas; cada
+// página lê-se pelo OCR uma só vez. R21 (decisão do dono, 2026-12-18, PR #188): uma página dessas
+// sem movimentos no OCR deixa no extrato lido um aviso com o número dela, para a confirmar no PDF
+// original.
 //
 // A leitura completa de um extrato em PDF (#83): do ficheiro ao extrato lido, pelo texto, pelo OCR
 // ou pelos dois.
@@ -124,7 +125,8 @@ interface LeituraComOrigem {
 
 /**
  * A decisão da app entre o texto, o OCR e o texto + OCR, com as páginas a ler (`lidas`: as do texto,
- * com as páginas sem texto já lidas pelo OCR; `semTexto`, essas páginas).
+ * com as páginas sem texto já lidas pelo OCR). O texto das páginas sem texto (`semTexto`) dá os
+ * metadados que faltem, também na leitura do OCR de todas as páginas.
  */
 async function lerTextoOuOcr(
   doTexto: readonly PaginaDoPdf[],
@@ -139,7 +141,7 @@ async function lerTextoOuOcr(
   }
   const paginas: PaginaLida[] = [];
   for (const texto of doTexto) paginas.push(await ocrDa(texto));
-  const doOcr = lerExtratoOuNull(paginas, opcoes);
+  const doOcr = lerExtratoOuNull(paginas, opcoes, semTexto);
   const leitura = escolha.doTexto
     ? juntarTextoEOcr(escolha.doTexto, doOcr)
     : doOcr && { extrato: doOcr, modo: 'ocr' as const };
@@ -171,9 +173,10 @@ function avisosDasPaginasSemMovimentos(
  * páginas com menos de 50 caracteres leem-se pelo OCR (com 1656 píxeis), e o «texto» que se escolhe
  * ou se junta ao OCR já as traz, pela ordem das páginas; a leitura diz então `texto-e-ocr`, em vez
  * de `texto`. Os metadados que faltem na leitura (o período, por exemplo) leem-se no texto dessas
- * páginas. Uma página dessas sem movimentos no OCR conta como branca, sem erro, e o extrato lido
- * leva o aviso dela (R21, decisão do dono, 2026-12-18), pela ordem das páginas, depois dos outros
- * avisos: o número da página, para a confirmar no PDF original. A verificação do extrato mostra também uma
+ * páginas, também na leitura do OCR de todas as páginas (quando o texto não chega ou tem perdas).
+ * Uma página dessas sem movimentos no OCR conta como branca, sem erro, e o extrato lido leva o aviso
+ * dela (R21, decisão do dono, 2026-12-18), pela ordem das páginas, depois dos outros avisos: o
+ * número da página, para a confirmar no PDF original. A verificação do extrato mostra também uma
  * página perdida (o saldo final que não bate, ou a linha em `rever` onde a reconciliação pôs a
  * diferença dos saldos). Cada página lê-se pelo OCR uma só vez.
  *
