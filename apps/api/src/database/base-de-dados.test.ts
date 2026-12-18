@@ -2,6 +2,7 @@
 // com o contexto das empresas, como `bate_certo_app`, e o `int8` chega como `number`.
 
 import { criarGerador, SEMENTE_DOS_TESTES } from '@bate-certo/dados-ficticios';
+import { Logger } from '@nestjs/common';
 import { eq, is, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
@@ -289,7 +290,9 @@ describe('comEmpresas', () => {
   it('uma ligação parada no pool que o servidor fecha não derruba o processo', async () => {
     // Depois de o comEmpresas a devolver ao pool, o servidor fecha a ligação (reinício, timeout,
     // administrador). O pg-pool deita-a fora e emite `error` na Pool: sem quem o ouça, o processo
-    // morria com um erro não tratado (que o Vitest mostra como "Unhandled Errors").
+    // morria com um erro não tratado (que o Vitest mostra como "Unhandled Errors"). Fica um aviso
+    // nos logs, só com o erro (o LoggerDoNest escreve dele só o tipo e o sítio).
+    const aviso = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     const { base, pool } = abrirComPool({ max: 1 });
     const pidAntes = await base.comEmpresas([empresaA], async (tx) => (await verContas(tx)).pid);
     expect(pool.idleCount).toBe(1);
@@ -305,6 +308,9 @@ describe('comEmpresas', () => {
     await vi.waitFor(() => {
       expect(pool.totalCount).toBe(0);
     }, 5_000);
+
+    expect(aviso).toHaveBeenCalledWith(expect.any(Error));
+    aviso.mockRestore();
 
     const depois = await base.comEmpresas([empresaB], verContas);
     expect(depois.pid).not.toBe(pidAntes);

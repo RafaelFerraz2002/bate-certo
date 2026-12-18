@@ -2,6 +2,7 @@
 // trabalha com o único gabinete da instalação (ADR-003, secção 1): este ficheiro tem uma base só sua,
 // migrada, que volta a ficar vazia antes de cada teste.
 
+import { COMPRIMENTO_MAXIMO_DA_PASSWORD } from '@bate-certo/contratos';
 import { criarGerador, SEMENTE_DOS_TESTES } from '@bate-certo/dados-ficticios';
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
@@ -292,6 +293,12 @@ describe('executarCriarAdmin (o comando)', () => {
   it.each([
     ['curta', 'curta-demais\n', 'A password tem de ter pelo menos 15 caracteres.'],
     ['vazia', '', 'A password tem de ter pelo menos 15 caracteres.'],
+    // Acima do máximo do login: o administrador não conseguia entrar com ela.
+    [
+      'com 1025 caracteres',
+      `${'a'.repeat(COMPRIMENTO_MAXIMO_DA_PASSWORD + 1)}\n`,
+      `A password pode ter até ${COMPRIMENTO_MAXIMO_DA_PASSWORD} caracteres.`,
+    ],
     [
       'em várias linhas',
       `${PASSWORD}\noutra-linha\n`,

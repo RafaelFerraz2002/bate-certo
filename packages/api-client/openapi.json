@@ -1,6 +1,169 @@
 {
   "openapi": "3.0.0",
   "paths": {
+    "/api/sessao": {
+      "post": {
+        "operationId": "SessaoController_entrar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoEntrar"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Entrou: o cookie da sessão vem no Set-Cookie.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaSessao"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "O pedido não cumpre o contrato (campos em falta, vazios ou longos demais).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidoInvalido"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Não entrou. A mesma resposta para uma conta que não existe, desativada, à espera depois de falhas ou com a password errada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Sessao"
+        ]
+      },
+      "get": {
+        "operationId": "SessaoController_quemSou",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "A pessoa da sessão.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaSessao"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Sessao"
+        ]
+      },
+      "delete": {
+        "operationId": "SessaoController_sair",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Saiu: a sessão terminou no servidor."
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Sessao"
+        ]
+      }
+    },
+    "/api/sessao/password": {
+      "post": {
+        "operationId": "SessaoController_mudarPassword",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoMudarPassword"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Mudou a password; as outras sessões da pessoa terminaram."
+          },
+          "400": {
+            "description": "Uma recusa da sessão: a password nova não cumpre as regras ou é igual à atual. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecusaDaSessao"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PedidoInvalido"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password atual não está certa (ou a conta está à espera depois de falhas).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Sessao"
+        ]
+      }
+    },
     "/api/saude": {
       "get": {
         "operationId": "SaudeController_ver",
@@ -33,6 +196,140 @@
   "servers": [],
   "components": {
     "schemas": {
+      "PedidoEntrar": {
+        "type": "object",
+        "properties": {
+          "nomeUtilizador": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "nomeUtilizador",
+          "password"
+        ]
+      },
+      "RespostaSessao": {
+        "type": "object",
+        "properties": {
+          "utilizador": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 0,
+                "exclusiveMinimum": true,
+                "maximum": 9007199254740991
+              },
+              "nome": {
+                "type": "string"
+              },
+              "nomeUtilizador": {
+                "type": "string"
+              },
+              "papel": {
+                "type": "string",
+                "enum": [
+                  "administrador",
+                  "colaborador"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "nome",
+              "nomeUtilizador",
+              "papel"
+            ],
+            "additionalProperties": false
+          },
+          "passwordTemporaria": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "utilizador",
+          "passwordTemporaria"
+        ],
+        "additionalProperties": false
+      },
+      "PedidoInvalido": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "enum": [
+              400
+            ]
+          },
+          "message": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusCode",
+          "message",
+          "error"
+        ],
+        "additionalProperties": false
+      },
+      "RecusaDaSessao": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "credenciais_invalidas",
+              "password_atual_errada",
+              "password_conhecida",
+              "password_curta",
+              "password_igual",
+              "password_longa",
+              "password_temporaria",
+              "sem_sessao"
+            ]
+          },
+          "mensagem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "mensagem"
+        ],
+        "additionalProperties": false
+      },
+      "PedidoMudarPassword": {
+        "type": "object",
+        "properties": {
+          "passwordAtual": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "passwordNova": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "passwordAtual",
+          "passwordNova"
+        ]
+      },
       "RespostaSaude": {
         "type": "object",
         "properties": {

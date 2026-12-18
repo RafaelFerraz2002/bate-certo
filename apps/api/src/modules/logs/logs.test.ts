@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { AppModule } from '../../app.module.ts';
 import { criarApp } from '../../app.ts';
 import type { Configuracao, NivelDeLog } from '../../config/index.ts';
+import { Publica } from '../autenticacao/index.ts';
 import {
   dadosNosLogs,
   emEuros,
@@ -65,7 +66,9 @@ interface CorpoDoTeste {
 }
 
 /** As maneiras de registar e de deixar cair um erro que o código da API pode vir a ter. */
+// Sem sessão: o guard global do login (#51) não entra neste teste.
 @Controller('teste-dos-logs')
+@Publica()
 class ControladorDoTeste {
   private readonly logger = new Logger('ControladorDoTeste');
 
