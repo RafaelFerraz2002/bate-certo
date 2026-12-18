@@ -12,7 +12,8 @@
 // cujo anterior está noutra página só se aceita se essa for a página logo anterior, e não outra
 // qualquer (com o anterior na mesma página, basta estar perto dele; aceite, fica um movimento
 // próprio, sem data, e não se junta ao anterior). Os dois desvios ficam ⚠️ por validar com o
-// gabinete. O resto da regra fica igual.
+// gabinete. Regra nova (#196): os números lidos com confiança 1 não vão para as colunas dos títulos
+// juntas com as margens do extrato todo (`soDuvidosos`). O resto da regra fica igual.
 //
 // O terceiro passo do leitor de extratos em PDF (#79): com a tabela de cada página conhecida (#78),
 // percorrem-se as linhas e montam-se os movimentos brutos (ainda com as datas por resolver e sem
@@ -336,7 +337,8 @@ function lerRotulo(estado: Estado, linha: Linha, texto: string, largura: number)
 const eIndice = (x: number): boolean => Number.isInteger(x) && x >= 0 && x < 2 ** 32 - 1;
 
 /**
- * ⚠️ Cada número vai para a coluna mais próxima (`colunas` nunca vem vazia), até à tolerância, e em
+ * ⚠️ Cada número vai para a coluna mais próxima (`colunas` nunca vem vazia; as `soDuvidosos`, #196,
+ * só para os lidos com dúvidas), até à tolerância, e em
  * cada coluna fica o de maior confiança, com o tipo e o x da coluna. A ordem é a do objeto da app,
  * com a chave no x da coluna: primeiro as colunas com o x inteiro, por ordem, e depois as outras pela
  * ordem em que receberam o primeiro número. Conta no saldo (a primeira coluna S) e no montante, no
@@ -350,8 +352,10 @@ function porColuna(
   const tolerancia = largura * L.toleranciaDaColuna;
   const colocados = new Map<Coluna, NumeroNaColuna>();
   for (const numero of numeros) {
+    // ⚠️ As colunas dos títulos com as margens do extrato todo só recebem os duvidosos (#196).
+    const candidatas = numero.confianca === 1 ? colunas.filter((c) => !c.soDuvidosos) : colunas;
     // No empate, fica a primeira coluna.
-    const maisProxima = colunas.reduce((a, b) =>
+    const maisProxima = candidatas.reduce((a, b) =>
       Math.abs(numero.x1 - b.x) < Math.abs(numero.x1 - a.x) ? b : a,
     );
     const distancia = Math.abs(numero.x1 - maisProxima.x);
