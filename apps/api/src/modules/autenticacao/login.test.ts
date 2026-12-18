@@ -316,6 +316,65 @@ describe('entrar (POST /api/sessao)', () => {
   });
 });
 
+describe('mudanças na conta durante o hash (entre a confirmação e a sessão)', () => {
+  /** Na próxima confirmação de password, corre `durante` antes do hash verdadeiro. */
+  async function duranteOHash(durante: () => Promise<unknown>): Promise<void> {
+    const real = await vi.importActual<typeof import('./passwords/hash.ts')>('./passwords/hash.ts');
+    vi.mocked(confirmarPassword).mockImplementationOnce(async (password, guardado) => {
+      await durante();
+      return real.confirmarPassword(password, guardado);
+    });
+  }
+
+  it('a password mudada a meio: a antiga já não abre sessão', async () => {
+    const pessoa = await criarPessoa();
+    const outroHash = await calcularHash(NOVA);
+    await duranteOHash(() =>
+      consultarComoAdmin(admin, 'update utilizador set hash_password = $2 where id = $1', [
+        pessoa.id,
+        outroHash,
+      ]),
+    );
+    const resposta = await entrar(pessoa.nomeUtilizador);
+    expect([resposta.status, resposta.corpo, resposta.cookies]).toEqual([
+      401,
+      RECUSA_DE_ENTRADA,
+      [],
+    ]);
+    expect(
+      await consultarComoAdmin(admin, 'select id from sessao where utilizador_id = $1', [
+        pessoa.id,
+      ]),
+    ).toEqual([]);
+  });
+
+  it('a conta desativada a meio: não abre sessão', async () => {
+    const pessoa = await criarPessoa();
+    await duranteOHash(() =>
+      consultarComoAdmin(admin, 'update utilizador set ativo = false where id = $1', [pessoa.id]),
+    );
+    expect((await entrar(pessoa.nomeUtilizador)).status).toBe(401);
+  });
+
+  it('a password mudada a meio de outra mudança: a segunda é recusada', async () => {
+    const pessoa = await criarPessoa();
+    const token = await entrarComToken(pessoa);
+    const outroHash = await calcularHash('outra-password-mudada-noutro-sitio');
+    await duranteOHash(() =>
+      consultarComoAdmin(admin, 'update utilizador set hash_password = $2 where id = $1', [
+        pessoa.id,
+        outroHash,
+      ]),
+    );
+    const resposta = await pedir('POST', 'sessao/password', {
+      token,
+      corpo: { passwordAtual: PASSWORD, passwordNova: NOVA },
+    });
+    expect(resposta.status).toBe(403);
+    expect((await entrar(pessoa.nomeUtilizador, NOVA)).status).toBe(401);
+  });
+});
+
 describe('espera depois de falhas (ADR-004, secção 9: espera crescente)', () => {
   it('a partir da 5.ª falha espera 1 s, depois 2 s…; à espera, nem a password certa entra', async () => {
     const pessoa = await criarPessoa();

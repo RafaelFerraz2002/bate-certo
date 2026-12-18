@@ -5,8 +5,10 @@
 // 1. numa transação, tranca-se a conta (`for update`), vê-se se está à espera e, se não estiver,
 //    conta-se já a tentativa como falha;
 // 2. fora da transação, calcula-se o hash (sempre um, mesmo quando já se sabe que falha: o tempo de
-//    resposta não denuncia a conta);
-// 3. noutra transação, uma password certa põe as falhas a zero; uma errada fica no registo.
+//    resposta é o do hash, e não denuncia a conta; fica só a diferença de uma escrita pequena na
+//    base de dados, de milissegundos, entre uma conta ativa e as outras ⚠️);
+// 3. noutra transação, que volta a trancar a conta, uma password certa põe as falhas a zero, se a
+//    conta não mudou de password nem foi desativada durante o hash; uma errada fica no registo.
 
 import { Inject, Injectable } from '@nestjs/common';
 import type { RecusaDaSessao } from '@bate-certo/contratos';
@@ -35,7 +37,11 @@ export interface SessaoDoPedido {
 
 /** Porque falhou uma tentativa; fica no registo do gabinete. */
 type MotivoDaFalha =
-  'conta_desativada' | 'em_espera' | 'password_errada' | 'utilizador_desconhecido';
+  | 'conta_alterada'
+  | 'conta_desativada'
+  | 'em_espera'
+  | 'password_errada'
+  | 'utilizador_desconhecido';
 
 /** O maior valor da coluna `falhas_seguidas` (integer do PostgreSQL). */
 const FALHAS_MAXIMAS = 2 ** 31 - 1;
@@ -92,11 +98,12 @@ export class ServicoDeSessoes {
     );
     const conferida = await this.conferir(password, tentativa);
     return this.base.doGabinete(async (c) => {
-      if (!conferida.certa) {
-        await this.registarFalha(c, 'entrada_falhada', null, conferida.falha);
+      const final = await this.aindaCerta(c, conferida);
+      if (!final.certa) {
+        await this.registarFalha(c, 'entrada_falhada', null, final.falha);
         return undefined;
       }
-      const u = conferida.utilizador;
+      const u = final.utilizador;
       await c.guardarFalhas(u.id, 0, null);
       // As sessões da pessoa que já acabaram e ninguém fechou (o browser fechou-se sem sair).
       await c.fecharSessoesAcabadas(
@@ -175,16 +182,16 @@ export class ServicoDeSessoes {
       this.comecarTentativa(c, await c.utilizadorPorId(quem), agora),
     );
     const conferida = await this.conferir(atual, tentativa);
-    if (!conferida.certa) {
-      await this.base.doGabinete((c) =>
-        this.registarFalha(c, 'mudanca_de_password_falhada', quem, conferida.falha),
-      );
-      return recusa('password_atual_errada');
-    }
-    const u = conferida.utilizador;
-    const hashNovo = await calcularHash(nova);
+    const hashNovo = conferida.certa ? await calcularHash(nova) : undefined;
     return this.base.doGabinete(async (c) => {
-      await c.guardarPassword(u.id, hashNovo);
+      const final = await this.aindaCerta(c, conferida);
+      if (!final.certa) {
+        await this.registarFalha(c, 'mudanca_de_password_falhada', quem, final.falha);
+        return recusa('password_atual_errada');
+      }
+      const u = final.utilizador;
+      // A password atual estava certa: o hash da nova já está calculado.
+      await c.guardarPassword(u.id, hashNovo ?? (await calcularHash(nova)));
       const sessoesTerminadas = await c.fecharOutrasSessoes(u.id, sessao.id);
       await c.registar({
         gabineteId: u.gabineteId,
@@ -226,6 +233,20 @@ export class ServicoDeSessoes {
     return (await confirmarPassword(password, utilizador.hashPassword))
       ? { certa: true, utilizador }
       : { certa: false, falha: { utilizador, motivo: 'password_errada' } };
+  }
+
+  /**
+   * Passo 3, dentro da transação: volta a trancar a conta confirmada e só a dá como certa se,
+   * durante o hash, não mudou de password nem foi desativada. Senão, a password confirmada já não é
+   * a da conta (ou a conta já não entra), e a tentativa falha.
+   */
+  private async aindaCerta(c: ConsultasDoGabinete, conferida: Conferida): Promise<Conferida> {
+    if (!conferida.certa) return conferida;
+    const relida = await c.utilizadorPorId(conferida.utilizador.id);
+    if (relida?.ativo === true && relida.hashPassword === conferida.utilizador.hashPassword) {
+      return { certa: true, utilizador: relida };
+    }
+    return { certa: false, falha: { utilizador: conferida.utilizador, motivo: 'conta_alterada' } };
   }
 
   /** Deixa a falha no registo do gabinete, sem a password nem o nome escrito. */
