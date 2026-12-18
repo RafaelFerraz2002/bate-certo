@@ -17,7 +17,8 @@ const VIOLACAO_UNICIDADE = '23505';
 // Chave do trinco que serializa a criação dos utilizadores entre corridas (valor arbitrário).
 const TRINCO_UTILIZADORES = 49_001;
 
-async function comLigacao<T>(
+/** Abre uma ligação, corre o trabalho e fecha-a sempre. */
+export async function comLigacao<T>(
   configuracao: ClientConfig,
   trabalho: (cliente: pg.Client) => Promise<T>,
 ): Promise<T> {
