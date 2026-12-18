@@ -12,6 +12,7 @@ import {
 } from '@nestjs/swagger';
 import {
   pedidoEntrar,
+  pedidoInvalido,
   pedidoMudarPassword,
   recusaDaSessao,
   respostaSessao,
@@ -20,6 +21,7 @@ import {
   type RespostaSessao,
 } from '@bate-certo/contratos';
 import type { Response } from 'express';
+import { z } from 'zod';
 import { NOME_DO_COOKIE, OPCOES_DO_COOKIE } from './cookie.ts';
 import { ComPasswordTemporaria, Publica, SessaoAtual } from './guarda-da-sessao.ts';
 import { excecaoDaRecusa, recusa } from './recusas.ts';
@@ -32,6 +34,10 @@ function resposta({ utilizador, passwordTemporaria }: SessaoDoPedido): RespostaS
 
 const SEM_SESSAO = { description: 'Sem uma sessão válida.', standardSchema: recusaDaSessao };
 
+/** Um corpo que não cumpre o contrato: recusado pela validação, antes da rota (o corpo do Nest). */
+const PEDIDO_INVALIDO =
+  'O pedido não cumpre o contrato (campos em falta, vazios ou longos demais).';
+
 @Controller('sessao')
 export class SessaoController {
   constructor(private readonly sessoes: ServicoDeSessoes) {}
@@ -42,6 +48,7 @@ export class SessaoController {
     description: 'Entrou: o cookie da sessão vem no Set-Cookie.',
     standardSchema: respostaSessao,
   })
+  @ApiBadRequestResponse({ description: PEDIDO_INVALIDO, standardSchema: pedidoInvalido })
   @ApiUnauthorizedResponse({
     description:
       'Não entrou. A mesma resposta para uma conta que não existe, desativada, à espera depois de ' +
@@ -86,8 +93,8 @@ export class SessaoController {
     description: 'Mudou a password; as outras sessões da pessoa terminaram.',
   })
   @ApiBadRequestResponse({
-    description: 'A password nova não cumpre as regras ou é igual à atual.',
-    standardSchema: recusaDaSessao,
+    description: `Uma recusa da sessão: a password nova não cumpre as regras ou é igual à atual. Ou: ${PEDIDO_INVALIDO}`,
+    standardSchema: z.union([recusaDaSessao, pedidoInvalido]),
   })
   @ApiForbiddenResponse({
     description: 'A password atual não está certa (ou a conta está à espera depois de falhas).',

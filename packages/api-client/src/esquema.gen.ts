@@ -68,9 +68,15 @@ export interface components {
             };
             passwordTemporaria: boolean;
         };
+        PedidoInvalido: {
+            /** @enum {number} */
+            statusCode: 400;
+            message: string[];
+            error: string;
+        };
         RecusaDaSessao: {
             /** @enum {string} */
-            codigo: "credenciais_invalidas" | "password_atual_errada" | "password_conhecida" | "password_curta" | "password_igual" | "password_temporaria" | "sem_sessao";
+            codigo: "credenciais_invalidas" | "password_atual_errada" | "password_conhecida" | "password_curta" | "password_igual" | "password_longa" | "password_temporaria" | "sem_sessao";
             mensagem: string;
         };
         PedidoMudarPassword: {
@@ -141,6 +147,15 @@ export interface operations {
                     "application/json": components["schemas"]["RespostaSessao"];
                 };
             };
+            /** @description O pedido não cumpre o contrato (campos em falta, vazios ou longos demais). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PedidoInvalido"];
+                };
+            };
             /** @description Não entrou. A mesma resposta para uma conta que não existe, desativada, à espera depois de falhas ou com a password errada. */
             401: {
                 headers: {
@@ -199,13 +214,13 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description A password nova não cumpre as regras ou é igual à atual. */
+            /** @description Uma recusa da sessão: a password nova não cumpre as regras ou é igual à atual. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais). */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RecusaDaSessao"];
+                    "application/json": components["schemas"]["RecusaDaSessao"] | components["schemas"]["PedidoInvalido"];
                 };
             };
             /** @description Sem uma sessão válida. */

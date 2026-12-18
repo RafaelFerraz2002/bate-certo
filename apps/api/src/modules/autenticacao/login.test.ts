@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { COMPRIMENTO_MAXIMO_DA_PASSWORD } from '@bate-certo/contratos';
+import { COMPRIMENTO_MAXIMO_DA_PASSWORD, pedidoInvalido } from '@bate-certo/contratos';
 import { criarGerador, SEMENTE_DOS_TESTES } from '@bate-certo/dados-ficticios';
 import { Controller, Get, Module, type INestApplication } from '@nestjs/common';
 import {
@@ -300,6 +300,26 @@ describe('entrar (POST /api/sessao)', () => {
     ]);
   });
 
+  it('só aceita JSON: um formulário de outro site não entra (login CSRF)', async () => {
+    const pessoa = await criarPessoa();
+    // Um formulário HTML de outro site só manda estes tipos sem pedir licença ao browser (CORS).
+    for (const [tipo, corpo] of [
+      [
+        'application/x-www-form-urlencoded',
+        new URLSearchParams({ nomeUtilizador: pessoa.nomeUtilizador, password: PASSWORD }),
+      ],
+      ['text/plain', JSON.stringify({ nomeUtilizador: pessoa.nomeUtilizador, password: PASSWORD })],
+    ] as const) {
+      const resposta = await fetch(`${endereco}/api/sessao`, {
+        method: 'POST',
+        headers: { 'content-type': tipo },
+        body: corpo,
+      });
+      expect([tipo, resposta.status, resposta.headers.getSetCookie()]).toEqual([tipo, 400, []]);
+    }
+    expect(vi.mocked(confirmarPassword)).not.toHaveBeenCalled();
+  });
+
   it('o nome de utilizador não se corta nem muda de forma: com espaços ou maiúsculas é outro', async () => {
     const pessoa = await criarPessoa();
     for (const nome of [` ${pessoa.nomeUtilizador} `, pessoa.nomeUtilizador.toUpperCase()]) {
@@ -320,7 +340,12 @@ describe('entrar (POST /api/sessao)', () => {
       },
       { nomeUtilizador: pessoa.nomeUtilizador, password: 12_345 },
     ]) {
-      expect((await pedir('POST', 'sessao', { corpo })).status).toBe(400);
+      const resposta = await pedir('POST', 'sessao', { corpo });
+      expect(resposta.status).toBe(400);
+      // O corpo é o do contrato documentado para o 400 (o do Nest), e não uma recusa da sessão.
+      expect(pedidoInvalido.safeParse(resposta.corpo).success, JSON.stringify(resposta.corpo)).toBe(
+        true,
+      );
     }
     expect(vi.mocked(confirmarPassword)).not.toHaveBeenCalled();
     expect(await falhas(pessoa)).toBe(0);
@@ -639,6 +664,16 @@ describe('mudar a password (POST /api/sessao/password)', () => {
         { codigo, mensagem: expect.any(String) as unknown },
       ]);
     }
+    // Acima do máximo do contrato, nem chega às regras: o 400 é o de um pedido inválido.
+    const longa = await pedir('POST', 'sessao/password', {
+      token,
+      corpo: {
+        passwordAtual: PASSWORD,
+        passwordNova: 'a'.repeat(COMPRIMENTO_MAXIMO_DA_PASSWORD + 1),
+      },
+    });
+    expect(longa.status).toBe(400);
+    expect(pedidoInvalido.safeParse(longa.corpo).success, JSON.stringify(longa.corpo)).toBe(true);
     expect(vi.mocked(confirmarPassword)).toHaveBeenCalledTimes(1); // só o de entrar
     expect((await entrar(pessoa.nomeUtilizador)).status).toBe(201);
   });

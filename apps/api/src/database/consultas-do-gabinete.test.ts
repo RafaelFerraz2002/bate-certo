@@ -148,6 +148,39 @@ describe('consultas do gabinete', () => {
     expect(ordem).toEqual(['a primeira acabou', 'a segunda leu']);
   });
 
+  it('sair de uma sessão e mudar a password noutra, ao mesmo tempo, acabam as duas (sem deadlock)', async () => {
+    // A ordem dos trincos do `sair` (sessão B, depois o registo, cuja chave estrangeira pede um
+    // `key share` à pessoa) contra a do `mudarPassword` (a pessoa, depois apagar as outras sessões,
+    // entre elas a B). Com a pessoa trancada em `for update`, o PostgreSQL acabava com uma delas.
+    const id = await inserirUtilizador(nomeNovo('deadlock'));
+    const [sessaoA, sessaoB] = await base.doGabinete(async (c) => [
+      await c.abrirSessao(id, hashDeToken(), HORA),
+      await c.abrirSessao(id, hashDeToken(), HORA),
+    ]);
+    let fechouB: () => void = () => undefined;
+    const bFechada = new Promise<void>((resolver) => {
+      fechouB = resolver;
+    });
+    let trancou: () => void = () => undefined;
+    const pessoaTrancada = new Promise<void>((resolver) => {
+      trancou = resolver;
+    });
+    const sair = base.doGabinete(async (c) => {
+      await c.fecharSessao(sessaoB ?? 0);
+      fechouB();
+      await pessoaTrancada;
+      await c.registar({ gabineteId: gabineteA, utilizadorId: id, acao: 'saida' });
+    });
+    const mudar = base.doGabinete(async (c) => {
+      await bFechada;
+      await c.utilizadorPorId(id);
+      trancou();
+      return c.fecharOutrasSessoes(id, sessaoA ?? 0);
+    });
+    // A B já tinha saído: a mudança da password não tem outra sessão para fechar.
+    await expect(Promise.all([sair, mudar])).resolves.toEqual([undefined, 0]);
+  });
+
   it('o mesmo nome de utilizador em dois gabinetes não dá nenhum: não se sabe qual é', async () => {
     const nome = nomeNovo('repetido');
     await inserirUtilizador(nome, gabineteA);

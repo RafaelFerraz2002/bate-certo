@@ -26,6 +26,16 @@
               }
             }
           },
+          "400": {
+            "description": "O pedido não cumpre o contrato (campos em falta, vazios ou longos demais).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidoInvalido"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Não entrou. A mesma resposta para uma conta que não existe, desativada, à espera depois de falhas ou com a password errada.",
             "content": {
@@ -112,11 +122,18 @@
             "description": "Mudou a password; as outras sessões da pessoa terminaram."
           },
           "400": {
-            "description": "A password nova não cumpre as regras ou é igual à atual.",
+            "description": "Uma recusa da sessão: a password nova não cumpre as regras ou é igual à atual. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais).",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RecusaDaSessao"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecusaDaSessao"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PedidoInvalido"
+                    }
+                  ]
                 }
               }
             }
@@ -242,6 +259,32 @@
         ],
         "additionalProperties": false
       },
+      "PedidoInvalido": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number",
+            "enum": [
+              400
+            ]
+          },
+          "message": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "statusCode",
+          "message",
+          "error"
+        ],
+        "additionalProperties": false
+      },
       "RecusaDaSessao": {
         "type": "object",
         "properties": {
@@ -253,6 +296,7 @@
               "password_conhecida",
               "password_curta",
               "password_igual",
+              "password_longa",
               "password_temporaria",
               "sem_sessao"
             ]

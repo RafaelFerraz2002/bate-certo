@@ -2,7 +2,7 @@
 //
 // Confirmar uma password faz-se em três passos, para a espera depois de falhas valer também com
 // tentativas ao mesmo tempo e sem prender uma ligação à base de dados durante o hash:
-// 1. numa transação, tranca-se a conta (`for update`), vê-se se está à espera e, se não estiver,
+// 1. numa transação, tranca-se a conta (`for no key update`), vê-se se está à espera e, se não estiver,
 //    conta-se já a tentativa como falha;
 // 2. fora da transação, calcula-se o hash (sempre um, mesmo quando já se sabe que falha: o tempo de
 //    resposta é o do hash, e não denuncia a conta; fica só a diferença de uma escrita pequena na
@@ -11,7 +11,7 @@
 //    conta não mudou de password nem foi desativada durante o hash; uma errada fica no registo.
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { RecusaDaSessao } from '@bate-certo/contratos';
+import type { CodigoDeRecusaDaSessao, RecusaDaSessao } from '@bate-certo/contratos';
 import {
   BASE_DE_DADOS,
   type BaseDeDados,
@@ -21,7 +21,7 @@ import {
 } from '../../../database/index.ts';
 import { calcularHash, confirmarPassword } from '../passwords/hash.ts';
 import { normalizarPassword } from '../passwords/normalizar.ts';
-import { validarPasswordNova } from '../passwords/regras.ts';
+import { validarPasswordNova, type ValidacaoPassword } from '../passwords/regras.ts';
 import { esperaQueFalta } from './espera.ts';
 import { recusa } from './recusas.ts';
 import { gerarToken, hashDoToken } from './token.ts';
@@ -42,6 +42,17 @@ type MotivoDaFalha =
   | 'em_espera'
   | 'password_errada'
   | 'utilizador_desconhecido';
+
+/** A recusa de cada regra da password nova. */
+const RECUSA_DA_REGRA = {
+  curta: 'password_curta',
+  // O contrato já recusa uma password longa com 400; esta é a de quem chama o serviço sem ele.
+  longa: 'password_longa',
+  conhecida: 'password_conhecida',
+} as const satisfies Record<
+  Extract<ValidacaoPassword, { valida: false }>['motivo'],
+  CodigoDeRecusaDaSessao
+>;
 
 /** O maior valor da coluna `falhas_seguidas` (integer do PostgreSQL). */
 const FALHAS_MAXIMAS = 2 ** 31 - 1;
@@ -171,10 +182,7 @@ export class ServicoDeSessoes {
   ): Promise<RecusaDaSessao | undefined> {
     const regras = validarPasswordNova(nova);
     if (!regras.valida) {
-      return recusa(
-        regras.motivo === 'curta' ? 'password_curta' : 'password_conhecida',
-        regras.mensagem,
-      );
+      return recusa(RECUSA_DA_REGRA[regras.motivo], regras.mensagem);
     }
     if (normalizarPassword(atual) === normalizarPassword(nova)) return recusa('password_igual');
 

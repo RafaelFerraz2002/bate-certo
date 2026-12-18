@@ -43,9 +43,11 @@ export interface ConsultasDoGabinete {
   /** O gabinete da instalação, se houver só um (uma instalação serve um só gabinete). */
   gabineteDaInstalacao(): Promise<number | undefined>;
   /**
-   * O utilizador com este nome de utilizador, trancado até ao fim da transação (`for update`): duas
-   * tentativas ao mesmo tempo na mesma conta não passam as duas pela espera. Com o nome em mais de
-   * um gabinete, nenhum: não se sabe qual é.
+   * O utilizador com este nome de utilizador, trancado até ao fim da transação (`for no key update`):
+   * duas tentativas ao mesmo tempo na mesma conta não passam as duas pela espera. O trinco deixa
+   * passar o `key share` das chaves estrangeiras (o registo ou a sessão de outra transação que
+   * aponta para a pessoa): com `for update`, sair de uma sessão e mudar a password noutra trancavam-se
+   * uma à outra. Com o nome em mais de um gabinete, nenhum: não se sabe qual é.
    */
   utilizadorPorNome(nomeUtilizador: string): Promise<UtilizadorParaEntrar | undefined>;
   /** O utilizador com este id, trancado como no `utilizadorPorNome`. */
@@ -107,7 +109,7 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
       .from(utilizador)
       .where(filtro)
       .limit(2)
-      .for('update');
+      .for('no key update');
     return linhas.length === 1 ? linhas[0] : undefined;
   };
 

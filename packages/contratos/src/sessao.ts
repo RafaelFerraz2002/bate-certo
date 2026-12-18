@@ -6,8 +6,10 @@ import { z } from 'zod';
 
 /**
  * O máximo de caracteres de uma password ⚠️ (escolha do loop): muito acima do que alguém escreve, e
- * trava um pedido com megabytes de texto antes de chegar ao hash. O mínimo (15) é o das regras da
- * password nova, na API.
+ * trava um pedido com megabytes de texto antes de chegar ao hash. O Zod conta pontos de código (um
+ * emoji conta como um) da password como chega. As regras da password nova, na API
+ * (`validarPasswordNova`), usam o mesmo máximo, contado da mesma maneira, e o mínimo (15): uma
+ * password que se cria (o `criar-admin`, a mudança) serve sempre para entrar.
  */
 export const COMPRIMENTO_MAXIMO_DA_PASSWORD = 1024;
 
@@ -56,6 +58,7 @@ export const CODIGOS_DE_RECUSA_DA_SESSAO = [
   'password_conhecida',
   'password_curta',
   'password_igual',
+  'password_longa',
   'password_temporaria',
   'sem_sessao',
 ] as const;
