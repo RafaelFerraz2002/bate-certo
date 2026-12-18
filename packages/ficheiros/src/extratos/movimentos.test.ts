@@ -464,6 +464,25 @@ describe('lerLinhasDoExtrato: números nas colunas', () => {
     expect(montanteEm('12,34', D + 67)).toBeNull();
   });
 
+  it('⚠️ uma coluna `soDuvidosos` só recebe os números lidos com dúvidas (#196)', () => {
+    // A D em C − 50: um legível em C − 30 vai para a C, e um duvidoso para a D; em C − 70, perde-se.
+    const lido = (texto: string, x1: number): MovimentoBruto | undefined =>
+      ler([[...movimento(100, 'X'), ate(texto, x1, 100), ate('9,00', S, 100)]], {
+        geometrias: [
+          geometria({
+            colunas: [
+              { ...coluna(C - 50, 'D'), soDuvidosos: true },
+              coluna(C, 'C'),
+              coluna(S, 'S'),
+            ],
+          }),
+        ],
+      }).movimentos[0];
+    expect(lido('10,00', C - 30)).toMatchObject({ montante: { valor: 1000 }, lado: 'C' });
+    expect(lido('10/00', C - 30)).toMatchObject({ montante: { valor: 1000 }, lado: 'D' });
+    expect(lido('10,00', C - 70)?.montante).toBeNull();
+  });
+
   it('em cada coluna fica o número de maior confiança (no empate, o primeiro)', () => {
     const saldoDe = (...itens: ItemDeTexto[]): MovimentoBruto['saldo'] | undefined =>
       ler([[...movimento(100, 'X'), ...itens]]).movimentos[0]?.saldo;

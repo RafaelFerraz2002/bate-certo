@@ -13,9 +13,11 @@
 // tinha a margem dele, mas passava às margens do extrato todo): quando uma página passa às margens do
 // extrato todo, juntam-se as colunas dos títulos de montante dela sem uma coluna perto (que não são o
 // título mais próximo de nenhuma coluna, até 8 % de W) e com números duvidosos debaixo, na margem
-// deles; sem esses títulos, fica como na app. Nas duas regras, a coluna de um título a até 2 % de W de
+// deles, que só recebem os números duvidosos (os legíveis vão para as outras colunas, como na app);
+// sem esses títulos, fica como na app. Nas duas regras, a coluna de um título a até 2 % de W de
 // outra coluna (também de outro título: fica a primeira) é a mesma, e não se junta (as condições dos
-// números duvidosos e dos 2 % vêm da revisão do PR do #196, para não mudar o que hoje se lê).
+// números duvidosos, dos 2 % e só dos duvidosos vêm da revisão do PR do #196, para não mudar o que
+// hoje se lê).
 //
 // O segundo passo do leitor de extratos em PDF (#78): em cada página, onde está a tabela dos
 // movimentos. O cabeçalho (Data, Descritivo, Débito, Crédito, Saldo…) diz onde começa o descritivo,
@@ -126,6 +128,8 @@ export interface Margem {
 
 export interface Coluna extends Margem {
   readonly tipo: TipoDeColuna;
+  /** ⚠️ A coluna de um título com as margens do extrato todo (#196) só recebe os duvidosos. */
+  readonly soDuvidosos?: true;
 }
 
 export interface GeometriaDaPagina {
@@ -482,7 +486,7 @@ export function geometriaDaPagina(
  * geometria encontrada antes dela; no fim, as páginas com menos de 2 margens passam a usar as margens
  * do extrato todo, se este tiver pelo menos 2 com 3 números ou mais, mais as colunas dos títulos de
  * montante da página sem uma coluna perto e com números duvidosos debaixo (`comColunasDosTitulos`,
- * #196).
+ * #196), que só recebem esses números (`soDuvidosos`).
  */
 export function geometriasDoExtrato(paginas: readonly PaginaLida[]): (GeometriaDaPagina | null)[] {
   const [primeira] = paginas;
@@ -516,7 +520,7 @@ export function geometriasDoExtrato(paginas: readonly PaginaLida[]): (GeometriaD
       colunas: comColunasDosTitulos(comExtrato.colunas, montantesDoCabecalho, largura, {
         duvidosos,
         noFimDoTitulo: false,
-      }),
+      }).map((c) => (comExtrato.colunas.includes(c) ? c : { ...c, soDuvidosos: true })),
     };
   });
 }

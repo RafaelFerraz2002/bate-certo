@@ -911,7 +911,7 @@ describe('geometriasDoExtrato', () => {
       { x: 1580, numeros: 6 },
     ]);
     expect(geometria?.colunas).toEqual([
-      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1150, numeros: 0, tipo: 'D', soDuvidosos: true },
       { x: 1350, numeros: 3, tipo: 'C' },
       { x: 1580, numeros: 6, tipo: 'S' },
     ]);
@@ -960,7 +960,7 @@ describe('geometriasDoExtrato', () => {
       creditosEm(1280, titulos),
     ]);
     expect(geometria?.colunas).toEqual([
-      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1150, numeros: 0, tipo: 'D', soDuvidosos: true },
       { x: 1280, numeros: 3, tipo: 'C' },
       { x: 1580, numeros: 6, tipo: 'S' },
     ]);
@@ -993,7 +993,7 @@ describe('geometriasDoExtrato', () => {
     const [geometria] = geometriasDoExtrato([duvidosos, creditosEm(900)]);
     expect(geometria?.colunas).toEqual([
       { x: 900, numeros: 3, tipo: 'V' },
-      { x: 1200, numeros: 0, tipo: 'D' },
+      { x: 1200, numeros: 0, tipo: 'D', soDuvidosos: true },
       { x: 1580, numeros: 7, tipo: 'S' },
     ]);
   });

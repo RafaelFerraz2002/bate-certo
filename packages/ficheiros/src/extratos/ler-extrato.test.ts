@@ -395,6 +395,49 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     ]);
   });
 
+  it('⚠️ a coluna do título só recebe os números duvidosos: um crédito legível fica crédito (#196)', () => {
+    // O caso do review do CodeRabbit ao PR #199. A 1.ª página: um crédito legível que acaba em 1220
+    // (sozinho, não faz margem) e 11 débitos duvidosos em 1200; a 2.ª dá a margem dos créditos em
+    // 1250. A coluna D do título fica em 1200, mais perto do crédito do que a C: sem a regra, o
+    // crédito passava a débito, e o saldo inicial deduzido a 120,00.
+    const montante = (texto: string, x1: number, y: number): ItemDeTexto =>
+      palavra(texto, x1 - texto.length * 14, y);
+    const titulos = (y: number): ItemDeTexto[] => [
+      palavra('Data', 80, y),
+      palavra('Descritivo', 440, y),
+      montante('Débito', 1150, y),
+      montante('Crédito', 1350, y),
+      montante('Saldo', 1580, y),
+    ];
+    const linhaDe = (dia: number, y: number, valor: [string, number], saldo: string) => [
+      palavra(`${String(dia).padStart(2, '0')}-03-2026`, 80, y),
+      palavra('Movimento', 440, y),
+      montante(...valor, y),
+      montante(saldo, 1580, y),
+    ];
+    const euros = (centimos: number): string => (centimos / 100).toFixed(2).replace('.', ',');
+    const primeira = [
+      ...titulos(130),
+      ...linhaDe(1, 170, ['10,00', 1220], '110,00'),
+      ...Array.from({ length: 11 }, (_, i) =>
+        linhaDe(i + 2, 210 + i * 40, ['1/00', 1200], euros(10_900 - i * 100)),
+      ).flat(),
+    ];
+    const segunda = [
+      ...titulos(130),
+      ...Array.from({ length: 3 }, (_, i) =>
+        linhaDe(i + 13, 170 + i * 40, ['5,00', 1250], euros(10_400 + i * 500)),
+      ).flat(),
+    ];
+    const extrato = lerExtratoDePaginas([
+      { largura: 1656, numero: 1, linhas: agruparEmLinhas(primeira) },
+      { largura: 1656, numero: 2, linhas: agruparEmLinhas(segunda) },
+    ]);
+    expect(extrato.saldoInicial?.valor).toBe(10_000);
+    const valores = [1000, ...Array<number>(11).fill(-100), 500, 500, 500];
+    expect(extrato.movimentos.map((m) => paraMovimento(m).valor)).toEqual(valores);
+  });
+
   it('com Débito e Crédito, mas sem Saldo, dá erro (decisão do dono, #173)', () => {
     // O layout com Débito e Crédito, sem a coluna mais à direita (o «Saldo» e os saldos): a coluna
     // mais à direita fica debaixo de «Crédito». A app lia-a como a do saldo, e os movimentos saíam
