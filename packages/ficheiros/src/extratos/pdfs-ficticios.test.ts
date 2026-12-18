@@ -96,10 +96,6 @@ describe('pdfComTexto, lido pelo extrator do #82 e pelo lerExtratoDePaginas (#18
     expect(verificacao.saldoFinalBate).toBe(true);
     expect(verificacao.linhasComErro).toEqual([]);
     expect(verificacao.estado).toBe('confere');
-  });
-
-  it.each(LAYOUTS)('%s: fica com o texto, sem OCR', async (layout) => {
-    const doPdf = await extrairTextoDoPdf(await pdfComTexto(gerar(layout).paginas));
     expect(escolherModo(doPdf).modo).toBe('texto');
   });
 
@@ -113,8 +109,9 @@ describe('pdfComTexto, lido pelo extrator do #82 e pelo lerExtratoDePaginas (#18
 });
 
 describe('pdfDigitalizado: só imagens (#184)', { timeout: 60_000 }, () => {
-  it.each(LAYOUTS)('%s: o extrator do #82 não encontra texto nenhum', async (layout) => {
-    const { paginas } = gerar(layout, 12, 6);
+  // Ter ou não camada de texto não depende do layout: basta um, com duas páginas.
+  it('o extrator do #82 não encontra texto nenhum, e o PDF vai para o OCR', async () => {
+    const { paginas } = gerar('moeda-valor-saldo', 12, 6);
     const doPdf = await extrairTextoDoPdf(await pdfDigitalizado(paginas, { semente: 184 }));
     expect(doPdf).toHaveLength(paginas.length);
     for (const pagina of doPdf) {

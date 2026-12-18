@@ -7,8 +7,10 @@ import { data } from './datas.ts';
 import type { ExtratoFicticio, MovimentoFicticio } from './extratos.ts';
 import { gerarGabinetes } from './gabinetes.ts';
 import { BANCOS } from './identificadores.ts';
+import { desenhoDe, TITULO_SEM_BANCO } from './paginas-layouts.ts';
 import {
   LARGURA_PAGINA,
+  LAYOUTS_EXTRATO,
   MAXIMO_MONTANTE_NA_PAGINA,
   paginasDoExtrato,
   type LayoutExtrato,
@@ -16,26 +18,14 @@ import {
   type PalavraFicticia,
 } from './paginas.ts';
 
-/** Os layouts com os títulos e a ordem das colunas dos extratos dos bancos (#184). */
-const DOS_BANCOS: readonly LayoutExtrato[] = [
-  'moeda-valor-saldo',
-  'valor-saldo-contabilistico',
-  'montante-saldo-moeda',
-  'montante-saldo-texto',
-  'debito-credito-valor',
-];
+const LAYOUTS = LAYOUTS_EXTRATO;
 
-const LAYOUTS: readonly LayoutExtrato[] = [
-  'debito-credito',
-  'coluna-com-sinal',
-  'sufixo-dc',
-  'datas-curtas',
-  ...DOS_BANCOS,
-];
+/** Os layouts com os títulos e a ordem das colunas dos extratos dos bancos (#184), sem o banco. */
+const DOS_BANCOS = LAYOUTS.filter((layout) => !desenhoDe(layout).comBanco);
 
 /** A primeira linha de cada página: o banco, nos layouts do #63; nos do #184, sem o nome dele. */
 const primeiraLinha = (layout: LayoutExtrato): string =>
-  DOS_BANCOS.includes(layout) ? 'Extrato de conta' : conta.banco.nome;
+  desenhoDe(layout).comBanco ? conta.banco.nome : TITULO_SEM_BANCO;
 
 const conta = gerarGabinetes(criarAleatorio(7))[0]!.empresas[0]!.contas[0]!;
 

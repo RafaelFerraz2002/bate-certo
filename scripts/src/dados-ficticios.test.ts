@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
-import { criarGerador, type LayoutExtrato } from '@bate-certo/dados-ficticios';
+import { criarGerador, LAYOUTS_EXTRATO } from '@bate-certo/dados-ficticios';
 import { ESLint } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
@@ -12,17 +12,7 @@ import { ibanValido, nifValido, procurarDadosReais } from './dados-reais.ts';
 // O gerador não pode importar os scripts, por isso a confirmação faz-se aqui, com o próprio check.
 
 const SEMENTES = Array.from({ length: 300 }, (_, i) => i);
-const LAYOUTS: readonly LayoutExtrato[] = [
-  'debito-credito',
-  'coluna-com-sinal',
-  'sufixo-dc',
-  'datas-curtas',
-  'moeda-valor-saldo',
-  'valor-saldo-contabilistico',
-  'montante-saldo-moeda',
-  'montante-saldo-texto',
-  'debito-credito-valor',
-];
+const LAYOUTS = LAYOUTS_EXTRATO;
 
 /** Tudo o que o gerador sabe fazer, a partir de uma semente: o texto que o check vai ler. */
 function tudoDoGerador(semente: number) {

@@ -19,7 +19,10 @@ export interface ColunaDoLayout {
 export interface DesenhoDoLayout {
   /** Da esquerda para a direita. */
   readonly colunas: readonly ColunaDoLayout[];
-  /** Onde acabam os saldos: o saldo anterior, o transporte e o saldo final ficam por baixo. */
+  /**
+   * Onde acaba a coluna do saldo: o saldo anterior, o transporte e o saldo final ficam por baixo.
+   * Tira-se das colunas.
+   */
   readonly saldoX: number;
   /** A primeira linha de cada página: o banco (layouts do #63) ou um título sem o nome dele. */
   readonly comBanco: boolean;
@@ -47,8 +50,6 @@ const comSinal = (m: MovimentoFicticio): string => formatarMontante(m.valor);
 const saldo = (m: MovimentoFicticio): string => formatarMontante(m.saldo);
 const debito = (m: MovimentoFicticio): string => (m.valor < 0 ? absoluto(m) : '');
 const credito = (m: MovimentoFicticio): string => (m.valor < 0 ? '' : absoluto(m));
-const lancamento = (m: MovimentoFicticio): string => formatarData(m.dataLancamento, false);
-const dataValor = (m: MovimentoFicticio): string => formatarData(m.dataValor, false);
 const descritivo = (m: MovimentoFicticio): string =>
   m.descritivo.slice(0, MAXIMO_DESCRITIVO).trimEnd();
 const euro = (): string => 'EUR';
@@ -57,7 +58,7 @@ const euro = (): string => 'EUR';
  * ⚠️ O texto da coluna «Observações» (provisório: a coluna de texto do extrato que a inspirou não se
  * leu, #184). Sem algarismos, para não parecer um montante.
  */
-export const OBSERVACOES: Readonly<Record<TipoMovimento, string>> = Object.freeze({
+const OBSERVACOES: Readonly<Record<TipoMovimento, string>> = Object.freeze({
   'transferencia-recebida': 'Transferência',
   'transferencia-emitida': 'Transferência',
   comissao: 'Comissão',
@@ -68,106 +69,96 @@ export const OBSERVACOES: Readonly<Record<TipoMovimento, string>> = Object.freez
   levantamento: 'Numerário',
 });
 
-/** As colunas das datas e do descritivo dos layouts do #63 (as datas curtas não têm ano). */
-const datasEDescritivo = (curtas: boolean): readonly ColunaDoLayout[] => [
-  esquerda('Data Mov.', 80, (m) => formatarData(m.dataLancamento, curtas)),
-  esquerda('Data Valor', 260, (m) => formatarData(m.dataValor, curtas)),
-  esquerda('Descritivo', 440, descritivo),
+/** As datas do movimento e a data-valor, nas colunas de sempre (as curtas não têm ano). */
+const datas = (
+  [tituloLancamento, tituloValor]: readonly [string, string],
+  curtas = false,
+): readonly ColunaDoLayout[] => [
+  esquerda(tituloLancamento, 80, (m) => formatarData(m.dataLancamento, curtas)),
+  esquerda(tituloValor, 260, (m) => formatarData(m.dataValor, curtas)),
 ];
 
-const debitoCreditoSaldo: readonly ColunaDoLayout[] = [
+const DATA_MOV_E_VALOR = ['Data Mov.', 'Data Valor'] as const;
+
+const debitoCredito: readonly ColunaDoLayout[] = [
   direita('Débito', 1150, debito),
   direita('Crédito', 1350, credito),
-  direita('Saldo', 1580, saldo),
 ];
 
-/** Uma só coluna de montante, com o saldo à direita (os layouts do #63). */
-const montanteESaldo = (celula: ColunaDoLayout['celula']): readonly ColunaDoLayout[] => [
-  direita('Montante', 1250, celula),
-  direita('Saldo', 1580, saldo),
+/** O saldo na coluna mais à direita (x 1580), como nos layouts do #63. */
+const saldoADireita = (titulo: string): ColunaDoLayout => direita(titulo, 1580, saldo);
+
+/** Os layouts do #63: as duas datas, o descritivo, os montantes e o saldo. */
+const do63 = (curtas: boolean, montantes: readonly ColunaDoLayout[]): readonly ColunaDoLayout[] => [
+  ...datas(DATA_MOV_E_VALOR, curtas),
+  esquerda('Descritivo', 440, descritivo),
+  ...montantes,
+  saldoADireita('Saldo'),
 ];
+
+/** Um layout com estas colunas; o x dos saldos é o da coluna do saldo, que tem de existir. */
+function desenho(colunas: readonly ColunaDoLayout[], comBanco: boolean): DesenhoDoLayout {
+  const doSaldo = colunas.find((c) => c.celula === saldo);
+  if (!doSaldo) throw new RangeError('Um layout precisa de uma coluna de saldo.');
+  return { colunas, saldoX: doSaldo.x, comBanco };
+}
 
 const DESENHOS: Readonly<Record<LayoutExtrato, DesenhoDoLayout>> = Object.freeze({
-  'debito-credito': {
-    colunas: [...datasEDescritivo(false), ...debitoCreditoSaldo],
-    saldoX: 1580,
-    comBanco: true,
-  },
-  'datas-curtas': {
-    colunas: [...datasEDescritivo(true), ...debitoCreditoSaldo],
-    saldoX: 1580,
-    comBanco: true,
-  },
-  'coluna-com-sinal': {
-    colunas: [...datasEDescritivo(false), ...montanteESaldo(comSinal)],
-    saldoX: 1580,
-    comBanco: true,
-  },
-  'sufixo-dc': {
-    colunas: [
-      ...datasEDescritivo(false),
-      ...montanteESaldo((m) => `${absoluto(m)} ${m.valor < 0 ? 'D' : 'C'}`),
-    ],
-    saldoX: 1580,
-    comBanco: true,
-  },
-  'moeda-valor-saldo': {
-    colunas: [
-      esquerda('Data', 80, lancamento),
-      esquerda('Data', 260, dataValor),
+  'debito-credito': desenho(do63(false, debitoCredito), true),
+  'datas-curtas': desenho(do63(true, debitoCredito), true),
+  'coluna-com-sinal': desenho(do63(false, [direita('Montante', 1250, comSinal)]), true),
+  'sufixo-dc': desenho(
+    do63(false, [direita('Montante', 1250, (m) => `${absoluto(m)} ${m.valor < 0 ? 'D' : 'C'}`)]),
+    true,
+  ),
+  'moeda-valor-saldo': desenho(
+    [
+      ...datas(['Data', 'Data']),
       esquerda('Descrição do movimento', 440, descritivo),
       esquerda('Moeda', 980, euro),
       direita('Valor', 1300, comSinal),
-      direita('Saldo', 1580, saldo),
+      saldoADireita('Saldo'),
     ],
-    saldoX: 1580,
-    comBanco: false,
-  },
-  'valor-saldo-contabilistico': {
-    colunas: [
-      esquerda('Data Mov.', 80, lancamento),
-      esquerda('Data Valor', 260, dataValor),
+    false,
+  ),
+  'valor-saldo-contabilistico': desenho(
+    [
+      ...datas(DATA_MOV_E_VALOR),
       esquerda('Descrição', 440, descritivo),
       direita('Valor', 1250, comSinal),
-      direita('Saldo Contabilístico', 1580, saldo),
+      saldoADireita('Saldo Contabilístico'),
     ],
-    saldoX: 1580,
-    comBanco: false,
-  },
-  'montante-saldo-moeda': {
-    colunas: [
-      esquerda('Data', 80, lancamento),
-      esquerda('Data Valor', 260, dataValor),
+    false,
+  ),
+  'montante-saldo-moeda': desenho(
+    [
+      ...datas(['Data', 'Data Valor']),
       esquerda('Descrição', 440, descritivo),
       direita('Montante', 1150, comSinal),
       direita('Saldo', 1400, saldo),
       esquerda('Moeda', 1450, euro),
     ],
-    saldoX: 1400,
-    comBanco: false,
-  },
-  'montante-saldo-texto': {
-    colunas: [
-      esquerda('Data', 80, lancamento),
-      esquerda('Data Valor', 260, dataValor),
+    false,
+  ),
+  'montante-saldo-texto': desenho(
+    [
+      ...datas(['Data', 'Data Valor']),
       esquerda('Descrição', 440, descritivo),
       direita('Montante', 1150, comSinal),
       direita('Saldo', 1350, saldo),
       esquerda('Observações', 1390, (m) => OBSERVACOES[m.tipo]),
     ],
-    saldoX: 1350,
-    comBanco: false,
-  },
-  'debito-credito-valor': {
-    colunas: [
-      esquerda('Data Mov.', 80, lancamento),
+    false,
+  ),
+  'debito-credito-valor': desenho(
+    [
+      esquerda('Data Mov.', 80, (m) => formatarData(m.dataLancamento, false)),
       esquerda('Descritivo', 260, descritivo),
-      ...debitoCreditoSaldo.slice(0, 2),
-      direita('Valor', 1580, saldo),
+      ...debitoCredito,
+      saldoADireita('Valor'),
     ],
-    saldoX: 1580,
-    comBanco: false,
-  },
+    false,
+  ),
 });
 
 export const desenhoDe = (layout: LayoutExtrato): DesenhoDoLayout => DESENHOS[layout];

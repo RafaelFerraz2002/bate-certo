@@ -14,7 +14,12 @@ import {
   palavrasDoBloco,
   type Bloco,
 } from './paginas-formatar.ts';
-import { desenhoDe, TITULO_SEM_BANCO, type DesenhoDoLayout } from './paginas-layouts.ts';
+import {
+  desenhoDe,
+  TITULO_SEM_BANCO,
+  type ColunaDoLayout,
+  type DesenhoDoLayout,
+} from './paginas-layouts.ts';
 
 /** A largura das páginas, em píxeis (a do leitor da app Gabinete). */
 export const LARGURA_PAGINA = 1656;
@@ -60,16 +65,18 @@ export interface PaginaFicticia {
  * - `debito-credito-valor`: Data Mov., Descritivo, Débito, Crédito, Valor (que é o saldo; ⚠️ o
  *   título pode estar incompleto).
  */
-export type LayoutExtrato =
-  | 'debito-credito'
-  | 'coluna-com-sinal'
-  | 'sufixo-dc'
-  | 'datas-curtas'
-  | 'moeda-valor-saldo'
-  | 'valor-saldo-contabilistico'
-  | 'montante-saldo-moeda'
-  | 'montante-saldo-texto'
-  | 'debito-credito-valor';
+export const LAYOUTS_EXTRATO = Object.freeze([
+  'debito-credito',
+  'coluna-com-sinal',
+  'sufixo-dc',
+  'datas-curtas',
+  'moeda-valor-saldo',
+  'valor-saldo-contabilistico',
+  'montante-saldo-moeda',
+  'montante-saldo-texto',
+  'debito-credito-valor',
+] as const);
+export type LayoutExtrato = (typeof LAYOUTS_EXTRATO)[number];
 
 /**
  * O maior montante, em valor absoluto, que cabe nas colunas da página: 99.999.999,99 €. Com mais
@@ -89,17 +96,16 @@ export interface OpcoesPaginas {
 const PRIMEIRA_LINHA = 100;
 
 /** Os blocos de um movimento: o texto de cada coluna, sem as células vazias. */
+const blocoDe = ({ x, alinhar }: ColunaDoLayout, texto: string): Bloco => ({ texto, x, alinhar });
+
 const blocosDoMovimento = (desenho: DesenhoDoLayout, movimento: MovimentoFicticio): Bloco[] =>
   desenho.colunas.flatMap((coluna) => {
     const texto = coluna.celula(movimento);
-    if (texto === '') return [];
-    return [coluna.alinhar === 'esquerda' ? esquerda(texto, coluna.x) : direita(texto, coluna.x)];
+    return texto === '' ? [] : [blocoDe(coluna, texto)];
   });
 
 const blocosDosTitulos = (desenho: DesenhoDoLayout): Bloco[] =>
-  desenho.colunas.map((c) =>
-    c.alinhar === 'esquerda' ? esquerda(c.titulo, c.x) : direita(c.titulo, c.x),
-  );
+  desenho.colunas.map((coluna) => blocoDe(coluna, coluna.titulo));
 
 const comSaldo = (desenho: DesenhoDoLayout, rotulo: string, saldo: number): readonly Bloco[] => [
   esquerda(rotulo, MARGEM),
