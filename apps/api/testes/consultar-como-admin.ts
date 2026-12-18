@@ -4,6 +4,9 @@
 
 import { comLigacao, type ClientConfig } from '../src/database/preparar-base.ts';
 
+/** Uma ligação como `admin`, para um teste que precisa de uma transação sua (trancar uma linha). */
+export { comLigacao as comClienteComoAdmin };
+
 /** Corre uma instrução SQL como `admin` e devolve as linhas. */
 export async function consultarComoAdmin<T extends Record<string, unknown>>(
   admin: ClientConfig,

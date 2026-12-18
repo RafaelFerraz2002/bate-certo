@@ -92,9 +92,8 @@ export class ServicoDeSessoes {
     nomeUtilizador: string,
     password: string,
   ): Promise<{ token: string; sessao: SessaoDoPedido } | undefined> {
-    const agora = new Date();
     const tentativa = await this.base.doGabinete(async (c) =>
-      this.comecarTentativa(c, await c.utilizadorPorNome(nomeUtilizador), agora),
+      this.comecarTentativa(c, await c.utilizadorPorNome(nomeUtilizador)),
     );
     const conferida = await this.conferir(password, tentativa);
     return this.base.doGabinete(async (c) => {
@@ -104,6 +103,8 @@ export class ServicoDeSessoes {
         return undefined;
       }
       const u = final.utilizador;
+      // A hora depois de trancar a conta outra vez (no aindaCerta).
+      const agora = new Date();
       await c.guardarFalhas(u.id, 0, null);
       // As sessões da pessoa que já acabaram e ninguém fechou (o browser fechou-se sem sair).
       await c.fecharSessoesAcabadas(
@@ -130,10 +131,11 @@ export class ServicoDeSessoes {
    */
   async sessaoDoToken(token: string | undefined): Promise<SessaoDoPedido | undefined> {
     if (token === undefined) return undefined;
-    const agora = new Date();
     return this.base.doGabinete(async (c) => {
       const guardada = await c.sessaoPorToken(hashDoToken(token));
       if (guardada === undefined) return undefined;
+      // A hora depois de trancar a sessão: um pedido que esperou pelo trinco vê a renovação do outro.
+      const agora = new Date();
       if (!guardada.utilizador.ativo || !sessaoValida(guardada, agora)) {
         await c.fecharSessao(guardada.id);
         return undefined;
@@ -176,10 +178,9 @@ export class ServicoDeSessoes {
     }
     if (normalizarPassword(atual) === normalizarPassword(nova)) return recusa('password_igual');
 
-    const agora = new Date();
     const quem = sessao.utilizador.id;
     const tentativa = await this.base.doGabinete(async (c) =>
-      this.comecarTentativa(c, await c.utilizadorPorId(quem), agora),
+      this.comecarTentativa(c, await c.utilizadorPorId(quem)),
     );
     const conferida = await this.conferir(atual, tentativa);
     const hashNovo = conferida.certa ? await calcularHash(nova) : undefined;
@@ -207,13 +208,15 @@ export class ServicoDeSessoes {
 
   /**
    * Passo 1, dentro da transação que trancou a conta: vê se ela aceita a tentativa e, se aceitar,
-   * conta-a já como falha (uma password certa, no passo 3, põe a contagem a zero).
+   * conta-a já como falha (uma password certa, no passo 3, põe a contagem a zero). A hora lê-se aqui,
+   * depois do trinco: uma tentativa que esperou por outra não compara a falha dessa com uma hora
+   * anterior a ela (parecia um relógio para trás, e passava a espera).
    */
   private async comecarTentativa(
     c: ConsultasDoGabinete,
     utilizador: UtilizadorParaEntrar | undefined,
-    agora: Date,
   ): Promise<Tentativa> {
+    const agora = new Date();
     if (utilizador === undefined) return { utilizador, motivo: 'utilizador_desconhecido' };
     if (!utilizador.ativo) return { utilizador, motivo: 'conta_desativada' };
     if (esperaQueFalta(utilizador.falhasSeguidas, utilizador.ultimaFalha, agora) > 0) {

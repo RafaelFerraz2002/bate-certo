@@ -25,7 +25,7 @@ import {
 import { AppModule } from '../../app.module.ts';
 import { criarApp } from '../../app.ts';
 import type { Configuracao } from '../../config/index.ts';
-import { consultarComoAdmin } from '../../../testes/consultar-como-admin.ts';
+import { comClienteComoAdmin, consultarComoAdmin } from '../../../testes/consultar-como-admin.ts';
 import { dadosNosLogs } from '../../../testes/dados-nos-logs.ts';
 import { urlDaBaseDeTeste } from '../../../testes/url-da-base.ts';
 import { calcularHash, confirmarPassword } from './passwords/hash.ts';
@@ -70,8 +70,13 @@ async function abrirApp(config: Configuracao): Promise<{ app: INestApplication; 
     imports: [AppModule.com(config)],
     controllers: [ControladorProtegido],
   });
-  await app.listen(0, '127.0.0.1');
-  return { app, url: await app.getUrl() };
+  try {
+    await app.listen(0, '127.0.0.1');
+    return { app, url: await app.getUrl() };
+  } catch (erro) {
+    await app.close();
+    throw erro;
+  }
 }
 
 let app: INestApplication;
@@ -269,11 +274,18 @@ describe('entrar (POST /api/sessao)', () => {
   it('uma conta inexistente, desativada ou com a password errada dão a mesma resposta e o mesmo trabalho (um hash)', async () => {
     const certa = await criarPessoa();
     const desativada = await criarPessoa({ ativo: false });
-    const respostas = [
-      await entrar(`ninguem.${randomBytes(4).toString('hex')}`),
-      await entrar(desativada.nomeUtilizador),
-      await entrar(certa.nomeUtilizador, 'nao-e-esta-a-password-certa'),
+    const tentativas = [
+      () => entrar(`ninguem.${randomBytes(4).toString('hex')}`),
+      () => entrar(desativada.nomeUtilizador),
+      () => entrar(certa.nomeUtilizador, 'nao-e-esta-a-password-certa'),
     ];
+    const respostas: Resposta[] = [];
+    for (const tentativa of tentativas) {
+      vi.mocked(confirmarPassword).mockClear();
+      respostas.push(await tentativa());
+      // Cada pedido confirma uma password, nem mais nem menos.
+      expect(vi.mocked(confirmarPassword)).toHaveBeenCalledTimes(1);
+    }
     for (const resposta of respostas) {
       expect({ status: resposta.status, corpo: resposta.corpo, cookies: resposta.cookies }).toEqual(
         {
@@ -283,7 +295,6 @@ describe('entrar (POST /api/sessao)', () => {
         },
       );
     }
-    expect(vi.mocked(confirmarPassword)).toHaveBeenCalledTimes(3);
     expect(await registoDe(desativada)).toEqual([
       expect.objectContaining({ acao: 'entrada_falhada', depois: { motivo: 'conta_desativada' } }),
     ]);
@@ -444,15 +455,32 @@ describe('espera depois de falhas (ADR-004, secção 9: espera crescente)', () =
     await Promise.all(Array.from({ length: 4 }, () => entrar(pessoa.nomeUtilizador, errada)));
     // Só uma chegou a contar (a 6.ª falha); as outras encontraram a conta já à espera.
     expect(await falhas(pessoa)).toBe(6);
-    const motivos = (await registoDe(pessoa)).slice(-4).map((r) => r.depois);
-    expect(motivos).toEqual(
-      expect.arrayContaining([
-        { motivo: 'password_errada' },
-        { motivo: 'em_espera' },
-        { motivo: 'em_espera' },
-        { motivo: 'em_espera' },
-      ]),
-    );
+    const motivos = (await registoDe(pessoa))
+      .slice(-4)
+      .map((r) => (r.depois as { motivo: string }).motivo)
+      .sort();
+    expect(motivos).toEqual(['em_espera', 'em_espera', 'em_espera', 'password_errada']);
+  });
+
+  it('uma tentativa que esperou pelo trinco conta a espera com a hora depois de o obter', async () => {
+    // A tentativa chega às 0 ms e fica à espera da conta, trancada por outra transação; essa outra
+    // regista a 5.ª falha às 500 ms e solta-a às 600 ms. A espera de 1 s conta a partir dos 500 ms.
+    const pessoa = await criarPessoa();
+    const resposta = await comClienteComoAdmin(admin, async (cliente) => {
+      await cliente.query('begin');
+      await cliente.query('select 1 from utilizador where id = $1 for update', [pessoa.id]);
+      const pedido = entrar(pessoa.nomeUtilizador);
+      await new Promise((resolver) => setTimeout(resolver, 300));
+      await cliente.query(
+        'update utilizador set falhas_seguidas = 5, ultima_falha = $2 where id = $1',
+        [pessoa.id, new Date(INICIO + 500)],
+      );
+      aos(600);
+      await cliente.query('commit');
+      return pedido;
+    });
+    expect([resposta.status, resposta.corpo]).toEqual([401, RECUSA_DE_ENTRADA]);
+    expect((await registoDe(pessoa)).at(-1)).toMatchObject({ depois: { motivo: 'em_espera' } });
   });
 });
 
@@ -670,34 +698,45 @@ describe('mudar a password (POST /api/sessao/password)', () => {
 describe('logs técnicos (ADR-004, secção 4)', () => {
   it('não levam a password, o token, o cookie nem o nome de utilizador', async () => {
     const pasta = await mkdtemp(join(tmpdir(), 'bate-certo-login-'));
-    const ficheiro = join(pasta, 'api.log');
-    const comLogs = await abrirApp(configuracao({ nivel: 'trace', ficheiro }));
-    const base = comLogs.url;
-    const pessoa = await criarPessoa({ temporaria: true });
-    const corpo = (password: string) => ({ nomeUtilizador: pessoa.nomeUtilizador, password });
-    let token: string | undefined;
     try {
-      await pedir('POST', 'sessao', { base, corpo: corpo('nao-e-esta-a-password-certa') });
-      token = tokenDe(await pedir('POST', 'sessao', { base, corpo: corpo(PASSWORD) }));
-      await pedir('GET', 'sessao', { base, token });
-      await pedir('POST', 'sessao/password', {
-        base,
-        token,
-        corpo: { passwordAtual: PASSWORD, passwordNova: NOVA },
-      });
-      await pedir('DELETE', 'sessao', { base, token });
-    } finally {
-      await comLogs.app.close();
-    }
-    const logs = existsSync(ficheiro) ? await readFile(ficheiro, 'utf8') : '';
-    await rm(pasta, { recursive: true, force: true });
+      const ficheiro = join(pasta, 'api.log');
+      const pessoa = await criarPessoa({ temporaria: true });
+      const corpo = (password: string) => ({ nomeUtilizador: pessoa.nomeUtilizador, password });
+      const comLogs = await abrirApp(configuracao({ nivel: 'trace', ficheiro }));
+      const base = comLogs.url;
+      let token: string | undefined;
+      try {
+        const falhada = await pedir('POST', 'sessao', {
+          base,
+          corpo: corpo('nao-e-esta-a-password-certa'),
+        });
+        const entrada = await pedir('POST', 'sessao', { base, corpo: corpo(PASSWORD) });
+        token = tokenDe(entrada);
+        const quem = await pedir('GET', 'sessao', { base, token });
+        const mudanca = await pedir('POST', 'sessao/password', {
+          base,
+          token,
+          corpo: { passwordAtual: PASSWORD, passwordNova: NOVA },
+        });
+        const saida = await pedir('DELETE', 'sessao', { base, token });
+        // Os percursos todos correram até ao fim: os logs que se leem são os deles.
+        expect([falhada, entrada, quem, mudanca, saida].map((r) => r.status)).toEqual([
+          401, 201, 200, 204, 204,
+        ]);
+      } finally {
+        await comLogs.app.close();
+      }
+      const logs = existsSync(ficheiro) ? await readFile(ficheiro, 'utf8') : '';
 
-    expect(logs).toContain('/api/sessao');
-    const textos = [PASSWORD, NOVA, 'nao-e-esta-a-password-certa', pessoa.nomeUtilizador];
-    if (token === undefined) throw new Error('A entrada não deu token.');
-    textos.push(token);
-    expect(dadosNosLogs(logs, { textos })).toEqual([]);
-    expect(logs).not.toContain('bate_certo_sessao');
-    expect(logs).not.toContain(createHash('sha256').update(token).digest('hex'));
+      expect(logs).toContain('/api/sessao');
+      const textos = [PASSWORD, NOVA, 'nao-e-esta-a-password-certa', pessoa.nomeUtilizador];
+      if (token === undefined) throw new Error('A entrada não deu token.');
+      textos.push(token);
+      expect(dadosNosLogs(logs, { textos })).toEqual([]);
+      expect(logs).not.toContain('bate_certo_sessao');
+      expect(logs).not.toContain(createHash('sha256').update(token).digest('hex'));
+    } finally {
+      await rm(pasta, { recursive: true, force: true });
+    }
   });
 });

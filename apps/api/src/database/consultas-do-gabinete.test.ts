@@ -197,6 +197,36 @@ describe('consultas do gabinete', () => {
     expect(await base.doGabinete((c) => c.sessaoPorToken(token))).toBeUndefined();
   });
 
+  it('a sessão fica trancada até ao fim da transação: outra que a procure espera', async () => {
+    const utilizadorId = await inserirUtilizador(nomeNovo('sessao.trinco'));
+    const token = hashDeToken();
+    await base.doGabinete((c) => c.abrirSessao(utilizadorId, token, HORA));
+    const ordem: string[] = [];
+    let soltar: () => void = () => undefined;
+    const solta = new Promise<void>((resolver) => {
+      soltar = resolver;
+    });
+    let leu: () => void = () => undefined;
+    const lida = new Promise<void>((resolver) => {
+      leu = resolver;
+    });
+    const primeira = base.doGabinete(async (c) => {
+      await c.sessaoPorToken(token);
+      leu();
+      await solta;
+      ordem.push('a primeira acabou');
+    });
+    await lida;
+    const segunda = base
+      .doGabinete((c) => c.sessaoPorToken(token))
+      .then(() => ordem.push('a segunda leu'));
+    await new Promise((resolver) => setTimeout(resolver, 200));
+    expect(ordem).toEqual([]);
+    soltar();
+    await Promise.all([primeira, segunda]);
+    expect(ordem).toEqual(['a primeira acabou', 'a segunda leu']);
+  });
+
   it('fecha as outras sessões da pessoa e as que já acabaram, e não mexe nas de outra pessoa', async () => {
     const ana = await inserirUtilizador(nomeNovo('ana'));
     const rui = await inserirUtilizador(nomeNovo('rui'));

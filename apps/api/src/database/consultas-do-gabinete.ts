@@ -56,7 +56,11 @@ export interface ConsultasDoGabinete {
   guardarPassword(id: number, hashPassword: string): Promise<void>;
   /** Abre uma sessão com o hash do token; devolve o seu id. */
   abrirSessao(utilizadorId: number, tokenHash: string, agora: Date): Promise<number>;
-  /** A sessão com este hash do token, com a pessoa dela. */
+  /**
+   * A sessão com este hash do token, com a pessoa dela, trancada até ao fim da transação: dois
+   * pedidos ao mesmo tempo não decidem com a mesma última atividade (um apagava a que o outro
+   * acabou de renovar).
+   */
   sessaoPorToken(tokenHash: string): Promise<SessaoGuardada | undefined>;
   /** A última atividade passa a `agora`, se for depois da que lá está (o relógio pode recuar). */
   renovarSessao(id: number, agora: Date): Promise<void>;
@@ -148,7 +152,8 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
         })
         .from(sessao)
         .innerJoin(utilizador, eq(sessao.utilizadorId, utilizador.id))
-        .where(eq(sessao.tokenHash, tokenHash));
+        .where(eq(sessao.tokenHash, tokenHash))
+        .for('update', { of: sessao });
       return linha;
     },
 
