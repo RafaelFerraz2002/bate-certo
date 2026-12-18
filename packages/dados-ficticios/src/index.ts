@@ -39,4 +39,5 @@ export {
   type PaginaFicticia,
   type PalavraFicticia,
 } from './paginas.ts';
+export { DIGITALIZACAO, pdfComTexto, pdfDigitalizado, type OpcoesDigitalizacao } from './pdfs.ts';
 export type { AlteracaoRuido, OpcoesRuido, PaginasComRuido, TipoRuido } from './ruido.ts';
