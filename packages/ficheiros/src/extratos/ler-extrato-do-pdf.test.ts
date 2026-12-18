@@ -373,3 +373,115 @@ describe('lerExtratoDoPdf: num PDF com texto, as páginas com menos de 50 caract
     expect(leitura.extrato.movimentos).toHaveLength(24);
   });
 });
+
+describe('R21: o aviso das páginas sem texto cujo OCR não dá movimentos (decisão do dono, 2026-12-18)', () => {
+  const tresPaginas = (): readonly PaginaFicticia[] => {
+    const paginas = paginasDoGerador({ movimentos: 36 }, 12);
+    expect(paginas).toHaveLength(3);
+    return paginas;
+  };
+
+  /** Os avisos da R21 do extrato lido, pela ordem em que lá estão. */
+  const avisosDasPaginas = (avisos: readonly string[]): string[] => {
+    const daR21 = new Set(Array.from({ length: 10 }, (_, i) => PAGINAS_SEM_TEXTO.aviso(i + 1)));
+    return avisos.filter((a) => daR21.has(a));
+  };
+
+  it('R21: o aviso diz o número da página e pede para a confirmar no PDF original', () => {
+    expect(PAGINAS_SEM_TEXTO.aviso(7)).toMatch(/página 7\b/);
+    expect(PAGINAS_SEM_TEXTO.aviso(7)).toMatch(/confirm.* no PDF original/);
+  });
+
+  it('R21: uma página sem texto cujo OCR não dá movimentos sai com o aviso dessa página, sem erro', async () => {
+    const paginas = tresPaginas();
+    const [p1, , p3] = comTexto(paginas);
+    const [o1, , o3] = comoOcr(paginas);
+    if (!p1 || !p3 || !o1 || !o3) throw new Error('O gerador devia dar três páginas.');
+    const ocr = ocrAFingir([o1, semLinhas(2), o3]);
+    const leitura = await lerExtratoDoPdf(escreverPdf([p1, DIGITALIZADA, p3]), { ocr });
+    expect(leitura.modo).toBe('texto-e-ocr');
+    expect(avisosDasPaginas(leitura.extrato.avisos)).toEqual([PAGINAS_SEM_TEXTO.aviso(2)]);
+    // Os outros avisos da leitura ficam, antes deste.
+    expect(leitura.extrato.avisos.at(-1)).toBe(PAGINAS_SEM_TEXTO.aviso(2));
+  });
+
+  it('R21: uma página sem texto cujo OCR dá movimentos não leva aviso', async () => {
+    const paginas = tresPaginas();
+    const [p1, , p3] = comTexto(paginas);
+    if (!p1 || !p3) throw new Error('O gerador devia dar três páginas.');
+    const leitura = await lerExtratoDoPdf(escreverPdf([p1, DIGITALIZADA, p3]), {
+      ocr: ocrAFingir(comoOcr(paginas)),
+    });
+    expect(leitura.modo).toBe('texto-e-ocr');
+    expect(avisosDasPaginas(leitura.extrato.avisos)).toEqual([]);
+  });
+
+  it('R21: duas páginas nessas condições dão dois avisos, pela ordem das páginas', async () => {
+    const paginas = tresPaginas();
+    const [p1, , p3] = comTexto(paginas);
+    const [o1, , o3] = comoOcr(paginas);
+    if (!p1 || !p3 || !o1 || !o3) throw new Error('O gerador devia dar três páginas.');
+    // Uma página em branco antes de tudo (a 1), os movimentos da 1.ª (na 2), outra em branco (a 3)
+    // e os da 3.ª (na 4).
+    const ocr = ocrAFingir([
+      semLinhas(1),
+      { ...o1, numero: 2 },
+      semLinhas(3),
+      { ...o3, numero: 4 },
+    ]);
+    const pdf = escreverPdf([DIGITALIZADA, p1, DIGITALIZADA, p3]);
+    const leitura = await lerExtratoDoPdf(pdf, { ocr });
+    expect(ocr.numeros).toEqual([1, 3]);
+    expect(avisosDasPaginas(leitura.extrato.avisos)).toEqual([
+      PAGINAS_SEM_TEXTO.aviso(1),
+      PAGINAS_SEM_TEXTO.aviso(3),
+    ]);
+  });
+
+  it('R21: com o texto com perdas (OCR de todas as páginas), a página sem movimentos leva o aviso', async () => {
+    const paginas = tresPaginas();
+    const semIban = comTexto(paginas).map((p) => ({
+      ...p,
+      palavras: p.palavras?.map((w) => (/^PT50/.test(w.texto) ? { ...w, texto: 'PT50' } : w)),
+    }));
+    const [p1, , p3] = semIban;
+    const [o1, , o3] = comoOcr(paginas);
+    if (!p1 || !p3 || !o1 || !o3) throw new Error('O gerador devia dar três páginas.');
+    const ocr = ocrAFingir([o1, semLinhas(2), o3]);
+    const leitura = await lerExtratoDoPdf(escreverPdf([p1, DIGITALIZADA, p3]), { ocr });
+    expect(ocr.numeros).toEqual([2, 1, 3]);
+    expect(leitura.modo).toBe('texto-e-ocr');
+    expect(avisosDasPaginas(leitura.extrato.avisos)).toEqual([PAGINAS_SEM_TEXTO.aviso(2)]);
+  });
+
+  it('R21: com o texto sem movimentos (fica o OCR de todas as páginas), a página sem texto e sem movimentos leva o aviso', async () => {
+    const [o1] = comoOcr(paginasDoGerador());
+    if (!o1) throw new Error('O gerador devia dar uma página.');
+    // A 1.ª página tem texto (200 caracteres) que não dá movimentos; a 2.ª não tem texto.
+    const ocr = ocrAFingir([o1, semLinhas(2)]);
+    const leitura = await lerExtratoDoPdf(escreverPdf([digitalizadaCom(200), DIGITALIZADA]), {
+      ocr,
+    });
+    expect(ocr.numeros).toEqual([2, 1]);
+    expect(leitura.modo).toBe('ocr');
+    expect(avisosDasPaginas(leitura.extrato.avisos)).toEqual([PAGINAS_SEM_TEXTO.aviso(2)]);
+  });
+
+  it('R21: um PDF todo com texto não leva este aviso', async () => {
+    const leitura = await lerExtratoDoPdf(escreverPdf(comTexto(tresPaginas())), {
+      ocr: ocrAFingir([]),
+    });
+    expect(leitura.modo).toBe('texto');
+    expect(avisosDasPaginas(leitura.extrato.avisos)).toEqual([]);
+  });
+
+  it('R21: um PDF todo digitalizado não leva este aviso, mesmo com uma página sem movimentos', async () => {
+    const [o1] = comoOcr(paginasDoGerador());
+    if (!o1) throw new Error('O gerador devia dar uma página.');
+    const ocr = ocrAFingir([o1, semLinhas(2)]);
+    const leitura = await lerExtratoDoPdf(escreverPdf([DIGITALIZADA, DIGITALIZADA]), { ocr });
+    expect(leitura.modo).toBe('ocr');
+    expect(ocr.numeros).toEqual([1, 2]);
+    expect(avisosDasPaginas(leitura.extrato.avisos)).toEqual([]);
+  });
+});

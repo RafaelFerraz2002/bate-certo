@@ -10,7 +10,9 @@
 // caracteres de texto leem-se pelo OCR e entram na leitura do texto pela ordem das páginas (a app não
 // fazia OCR de nenhuma página quando ficava com o texto, e perdia os movimentos dessas páginas); sem
 // movimentos no OCR, a página conta como branca, sem erro, e os metadados que faltem na leitura (o
-// período, por exemplo) leem-se no texto dela; cada página lê-se pelo OCR uma só vez.
+// período, por exemplo) leem-se no texto dela; cada página lê-se pelo OCR uma só vez. R21 (decisão
+// do dono, 2026-12-18, PR #188): uma página dessas sem movimentos no OCR deixa no extrato lido um
+// aviso com o número dela, para a confirmar no PDF original.
 //
 // A leitura completa de um extrato em PDF (#83): do ficheiro ao extrato lido, pelo texto, pelo OCR
 // ou pelos dois.
@@ -21,6 +23,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf
 import { juntarTextoEOcr, type LeituraDoPdf } from './juntar-texto-e-ocr.ts';
 import {
   ErroExtratoSemMovimentos,
+  type ExtratoLidoDoPdf,
   LEITURA_EXTRATO,
   lerExtratoOuNull,
   type OpcoesLeituraExtrato,
@@ -73,15 +76,21 @@ export const PAGINAS_SEM_TEXTO = Object.freeze({
    * pelo OCR. É o mesmo limiar da resolução (`caracteresParaMaisResolucao`): 50.
    */
   caracteres: OCR_EXTRATOS.caracteresParaMaisResolucao,
+  /**
+   * R21 (decisão do dono, 2026-12-18): o aviso de uma página dessas que o OCR leu sem movimentos.
+   * As páginas contam-se a partir do 1.
+   */
+  aviso: (pagina: number): string =>
+    `O OCR não leu movimentos na página ${pagina}, que não tem texto: confirme-a no PDF original.`,
 });
 
 /**
- * ⚠️ As páginas que se leem pelo OCR num PDF com texto: as com menos de 50 caracteres. Num PDF sem
- * texto bastante, nenhuma (vai todo para OCR, como antes).
+ * ⚠️ As páginas que se leem pelo OCR num PDF com texto: as com menos de 50 caracteres, pela ordem.
+ * Num PDF sem texto bastante, nenhuma (vai todo para OCR, como antes).
  */
-function paginasSemTexto(paginas: readonly PaginaDoPdf[]): ReadonlySet<PaginaDoPdf> {
-  if (!temTextoBastante(paginas)) return new Set();
-  return new Set(paginas.filter((p) => p.caracteres < PAGINAS_SEM_TEXTO.caracteres));
+function paginasSemTexto(paginas: readonly PaginaDoPdf[]): readonly PaginaDoPdf[] {
+  if (!temTextoBastante(paginas)) return [];
+  return paginas.filter((p) => p.caracteres < PAGINAS_SEM_TEXTO.caracteres);
 }
 
 /** Lê uma página pelo OCR. */
@@ -103,18 +112,31 @@ function lerPeloOcr(documento: PDFDocumentProxy, ocr: Ocr): LerPeloOcr {
   };
 }
 
+/** A leitura escolhida e a leitura que diz de que páginas vieram os movimentos (`origem`). */
+interface LeituraComOrigem {
+  readonly leitura: LeituraDoPdf;
+  /**
+   * A leitura com a posição de cada movimento, que a junção com o OCR pode tirar: a do texto (com as
+   * páginas sem texto lidas pelo OCR) quando fica o texto, junto ou não com o OCR; senão, a do OCR.
+   */
+  readonly origem: ExtratoLidoDoPdf;
+}
+
 /**
  * A decisão da app entre o texto, o OCR e o texto + OCR, com as páginas a ler (`lidas`: as do texto,
- * com as páginas sem texto já lidas pelo OCR).
+ * com as páginas sem texto já lidas pelo OCR; `semTexto`, essas páginas).
  */
 async function lerTextoOuOcr(
   doTexto: readonly PaginaDoPdf[],
   lidas: readonly PaginaLida[],
+  semTexto: readonly PaginaDoPdf[],
   ocrDa: LerPeloOcr,
   opcoes: OpcoesLeituraExtrato,
-): Promise<LeituraDoPdf> {
+): Promise<LeituraComOrigem> {
   const escolha = escolherModo(doTexto, opcoes, lidas);
-  if (escolha.modo === 'texto') return { extrato: escolha.extrato, modo: 'texto' };
+  if (escolha.modo === 'texto') {
+    return { leitura: { extrato: escolha.extrato, modo: 'texto' }, origem: escolha.extrato };
+  }
   const paginas: PaginaLida[] = [];
   for (const texto of doTexto) paginas.push(await ocrDa(texto));
   const doOcr = lerExtratoOuNull(paginas, opcoes);
@@ -122,7 +144,22 @@ async function lerTextoOuOcr(
     ? juntarTextoEOcr(escolha.doTexto, doOcr)
     : doOcr && { extrato: doOcr, modo: 'ocr' as const };
   if (!leitura) throw new ErroExtratoSemMovimentos(LEITURA_EXTRATO.erroSemMovimentos);
-  return leitura;
+  const origem = leitura.modo === 'ocr' ? leitura.extrato : (escolha.doTexto ?? leitura.extrato);
+  return { leitura, origem };
+}
+
+/**
+ * R21: os avisos das páginas sem texto (`semTexto`) de onde não veio nenhum movimento da `origem`,
+ * pela ordem das páginas.
+ */
+function avisosDasPaginasSemMovimentos(
+  semTexto: readonly PaginaDoPdf[],
+  origem: ExtratoLidoDoPdf,
+): string[] {
+  const comMovimentos = new Set(origem.movimentos.map((m) => m.posicao?.pagina));
+  return semTexto
+    .filter((p) => !comMovimentos.has(p.numero))
+    .map((p) => PAGINAS_SEM_TEXTO.aviso(p.numero));
 }
 
 /**
@@ -134,9 +171,11 @@ async function lerTextoOuOcr(
  * páginas com menos de 50 caracteres leem-se pelo OCR (com 1656 píxeis), e o «texto» que se escolhe
  * ou se junta ao OCR já as traz, pela ordem das páginas; a leitura diz então `texto-e-ocr`, em vez
  * de `texto`. Os metadados que faltem na leitura (o período, por exemplo) leem-se no texto dessas
- * páginas. Uma página dessas sem movimentos no OCR conta como branca, sem erro: é a verificação
- * do extrato que mostra uma página perdida (o saldo final que não bate, ou a linha em `rever` onde a
- * reconciliação pôs a diferença dos saldos). Cada página lê-se pelo OCR uma só vez.
+ * páginas. Uma página dessas sem movimentos no OCR conta como branca, sem erro, e o extrato lido
+ * leva o aviso dela (R21, decisão do dono, 2026-12-18), pela ordem das páginas, depois dos outros
+ * avisos: o número da página, para a confirmar no PDF original. A verificação do extrato mostra também uma
+ * página perdida (o saldo final que não bate, ou a linha em `rever` onde a reconciliação pôs a
+ * diferença dos saldos). Cada página lê-se pelo OCR uma só vez.
  *
  * Dá `ErroExtratoSemMovimentos` se nem o texto nem o OCR tiverem movimentos, e os erros da leitura
  * (por exemplo, o das datas sem ano) e do pdf.js.
@@ -150,11 +189,14 @@ export async function lerExtratoDoPdf(
     const ocrDa = lerPeloOcr(documento, ocr);
     const semTexto = paginasSemTexto(doTexto);
     const lidas: PaginaLida[] = [];
-    for (const texto of doTexto) lidas.push(semTexto.has(texto) ? await ocrDa(texto) : texto);
-    const leitura = await lerTextoOuOcr(doTexto, lidas, ocrDa, opcoes);
+    for (const texto of doTexto) lidas.push(semTexto.includes(texto) ? await ocrDa(texto) : texto);
+    const { leitura, origem } = await lerTextoOuOcr(doTexto, lidas, semTexto, ocrDa, opcoes);
+    if (semTexto.length === 0) return leitura;
+    const avisos = avisosDasPaginasSemMovimentos(semTexto, origem);
     // Num PDF misto, o «texto» já traz as páginas lidas pelo OCR.
-    return semTexto.size > 0 && leitura.modo === 'texto'
-      ? { ...leitura, modo: 'texto-e-ocr' }
-      : leitura;
+    return {
+      extrato: { ...leitura.extrato, avisos: [...leitura.extrato.avisos, ...avisos] },
+      modo: leitura.modo === 'texto' ? 'texto-e-ocr' : leitura.modo,
+    };
   });
 }
