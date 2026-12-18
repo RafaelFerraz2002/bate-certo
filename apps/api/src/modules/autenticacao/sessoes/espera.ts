@@ -9,9 +9,6 @@ const FALHAS_ATE_ESPERAR = 5;
 /** O teto da espera: 15 minutos ⚠️. */
 export const ESPERA_MAXIMA_MS = 15 * 60 * 1000;
 
-// 2^10 s já passa do teto: um expoente maior não muda nada e assim o 2^n nunca rebenta.
-const EXPOENTE_MAXIMO = 10;
-
 /**
  * A espera, em milissegundos, depois de `falhas` falhas seguidas. Uma contagem que não é um número
  * espera o teto (na dúvida, fecha-se); uma contagem negativa não espera.
@@ -19,8 +16,8 @@ const EXPOENTE_MAXIMO = 10;
 export function esperaDepoisDeFalhas(falhas: number): number {
   if (Number.isNaN(falhas)) return ESPERA_MAXIMA_MS;
   if (falhas < FALHAS_ATE_ESPERAR) return 0;
-  const expoente = Math.min(falhas - FALHAS_ATE_ESPERAR, EXPOENTE_MAXIMO);
-  return Math.min(2 ** expoente * 1000, ESPERA_MAXIMA_MS);
+  // Com uma contagem enorme, o 2^n dá Infinity (não rebenta) e fica o teto.
+  return Math.min(2 ** (falhas - FALHAS_ATE_ESPERAR) * 1000, ESPERA_MAXIMA_MS);
 }
 
 /**

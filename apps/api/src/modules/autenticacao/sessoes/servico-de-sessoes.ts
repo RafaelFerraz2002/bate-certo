@@ -8,13 +8,13 @@
 //    resposta não denuncia a conta);
 // 3. noutra transação, uma password certa põe as falhas a zero; uma errada fica no registo.
 
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import type { RecusaDaSessao } from '@bate-certo/contratos';
 import {
   BASE_DE_DADOS,
   type BaseDeDados,
   type ConsultasDoGabinete,
-  type Papel,
+  type SessaoGuardada,
   type UtilizadorParaEntrar,
 } from '../../../database/index.ts';
 import { calcularHash, confirmarPassword } from '../passwords/hash.ts';
@@ -28,13 +28,7 @@ import { DURACAO_MAXIMA_MS, INATIVIDADE_MAXIMA_MS, sessaoValida } from './valida
 /** A sessão de um pedido, depois de o guard a confirmar. */
 export interface SessaoDoPedido {
   readonly id: number;
-  readonly utilizador: {
-    readonly id: number;
-    readonly gabineteId: number;
-    readonly nome: string;
-    readonly nomeUtilizador: string;
-    readonly papel: Papel;
-  };
+  readonly utilizador: Omit<SessaoGuardada['utilizador'], 'ativo' | 'passwordTemporaria'>;
   /** Com a password temporária, só se pode mudar a password ou sair. */
   readonly passwordTemporaria: boolean;
 }
@@ -52,7 +46,17 @@ interface Tentativa {
   readonly motivo: MotivoDaFalha | undefined;
 }
 
-function sessaoDe(id: number, u: SessaoDoPedido['utilizador'] & { passwordTemporaria: boolean }) {
+/** Uma tentativa que falhou: a conta, se havia, e porquê. */
+interface Falha {
+  readonly utilizador: UtilizadorParaEntrar | undefined;
+  readonly motivo: MotivoDaFalha;
+}
+
+type Conferida =
+  | { readonly certa: true; readonly utilizador: UtilizadorParaEntrar }
+  | { readonly certa: false; readonly falha: Falha };
+
+function sessaoDe(id: number, u: SessaoGuardada['utilizador']) {
   return {
     id,
     utilizador: {
@@ -67,15 +71,11 @@ function sessaoDe(id: number, u: SessaoDoPedido['utilizador'] & { passwordTempor
 }
 
 @Injectable()
-export class ServicoDeSessoes implements OnModuleInit {
+export class ServicoDeSessoes {
   /** O hash de uma password ao acaso, para fazer o mesmo trabalho quando não há conta. */
-  private hashFicticio: string | undefined;
+  private readonly hashFicticio = calcularHash(gerarToken());
 
   constructor(@Inject(BASE_DE_DADOS) private readonly base: BaseDeDados) {}
-
-  async onModuleInit(): Promise<void> {
-    this.hashFicticio = await calcularHash(gerarToken());
-  }
 
   /**
    * Entra com o nome de utilizador e a password. Devolve o token (só para o cookie) e a sessão, ou
@@ -90,13 +90,13 @@ export class ServicoDeSessoes implements OnModuleInit {
     const tentativa = await this.base.doGabinete(async (c) =>
       this.comecarTentativa(c, await c.utilizadorPorNome(nomeUtilizador), agora),
     );
-    const motivo = await this.conferir(password, tentativa);
-    const u = tentativa.utilizador;
+    const conferida = await this.conferir(password, tentativa);
     return this.base.doGabinete(async (c) => {
-      if (motivo !== undefined || u === undefined) {
-        await this.registarFalha(c, 'entrada_falhada', null, tentativa, motivo);
+      if (!conferida.certa) {
+        await this.registarFalha(c, 'entrada_falhada', null, conferida.falha);
         return undefined;
       }
+      const u = conferida.utilizador;
       await c.guardarFalhas(u.id, 0, null);
       // As sessões da pessoa que já acabaram e ninguém fechou (o browser fechou-se sem sair).
       await c.fecharSessoesAcabadas(
@@ -174,14 +174,16 @@ export class ServicoDeSessoes implements OnModuleInit {
     const tentativa = await this.base.doGabinete(async (c) =>
       this.comecarTentativa(c, await c.utilizadorPorId(quem), agora),
     );
-    const motivo = await this.conferir(atual, tentativa);
-    const u = tentativa.utilizador;
-    const hashNovo = motivo === undefined ? await calcularHash(nova) : undefined;
+    const conferida = await this.conferir(atual, tentativa);
+    if (!conferida.certa) {
+      await this.base.doGabinete((c) =>
+        this.registarFalha(c, 'mudanca_de_password_falhada', quem, conferida.falha),
+      );
+      return recusa('password_atual_errada');
+    }
+    const u = conferida.utilizador;
+    const hashNovo = await calcularHash(nova);
     return this.base.doGabinete(async (c) => {
-      if (u === undefined || hashNovo === undefined) {
-        await this.registarFalha(c, 'mudanca_de_password_falhada', quem, tentativa, motivo);
-        return recusa('password_atual_errada');
-      }
       await c.guardarPassword(u.id, hashNovo);
       const sessoesTerminadas = await c.fecharOutrasSessoes(u.id, sessao.id);
       await c.registar({
@@ -216,18 +218,14 @@ export class ServicoDeSessoes implements OnModuleInit {
   }
 
   /** Passo 2: confere a password, sempre com um hash, mesmo quando já se sabe que falha. */
-  private async conferir(
-    password: string,
-    tentativa: Tentativa,
-  ): Promise<MotivoDaFalha | undefined> {
-    const { utilizador, motivo } = tentativa;
-    const guardado =
-      motivo === undefined && utilizador !== undefined
-        ? utilizador.hashPassword
-        : this.hashFicticio;
-    if (guardado === undefined) throw new Error('O ServicoDeSessoes ainda não arrancou.');
-    const certa = await confirmarPassword(password, guardado);
-    return motivo ?? (certa ? undefined : 'password_errada');
+  private async conferir(password: string, { utilizador, motivo }: Tentativa): Promise<Conferida> {
+    if (motivo !== undefined || utilizador === undefined) {
+      await confirmarPassword(password, await this.hashFicticio);
+      return { certa: false, falha: { utilizador, motivo: motivo ?? 'utilizador_desconhecido' } };
+    }
+    return (await confirmarPassword(password, utilizador.hashPassword))
+      ? { certa: true, utilizador }
+      : { certa: false, falha: { utilizador, motivo: 'password_errada' } };
   }
 
   /** Deixa a falha no registo do gabinete, sem a password nem o nome escrito. */
@@ -235,8 +233,7 @@ export class ServicoDeSessoes implements OnModuleInit {
     c: ConsultasDoGabinete,
     acao: 'entrada_falhada' | 'mudanca_de_password_falhada',
     quem: number | null,
-    { utilizador }: Tentativa,
-    motivo: MotivoDaFalha | undefined,
+    { utilizador, motivo }: Falha,
   ): Promise<void> {
     // Sem conta, o gabinete é o da instalação (se houver só um). O nome escrito não se guarda: às
     // vezes é a password, escrita no campo errado.
@@ -247,7 +244,7 @@ export class ServicoDeSessoes implements OnModuleInit {
       utilizadorId: quem,
       acao,
       ...(utilizador === undefined ? {} : { objetoTipo: 'utilizador', objetoId: utilizador.id }),
-      depois: { motivo: motivo ?? 'password_errada' },
+      depois: { motivo },
     });
   }
 }

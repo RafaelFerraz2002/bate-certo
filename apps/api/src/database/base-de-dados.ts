@@ -71,7 +71,7 @@ const MENSAGEM_SEM_RLS =
 const logger = new Logger('BaseDeDados');
 
 const MENSAGEM_FIM =
-  'A transação já acabou: o tx só se usa dentro do trabalho do comEmpresas (falta um await?).';
+  'A transação já acabou: o tx só se usa dentro do trabalho (comEmpresas ou doGabinete; falta um await?).';
 
 /**
  * A ligação vista pelo Drizzle: a mesma, mas que recusa consultas depois de a transação acabar. Um

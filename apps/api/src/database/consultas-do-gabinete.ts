@@ -77,15 +77,20 @@ export interface ConsultasDoGabinete {
   registar(entrada: NovoRegistoGabinete): Promise<void>;
 }
 
-const COLUNAS_DO_UTILIZADOR = {
+/** As colunas da pessoa de uma sessão (sem o hash da password nem as falhas). */
+const COLUNAS_DA_PESSOA = {
   id: utilizador.id,
   gabineteId: utilizador.gabineteId,
   nome: utilizador.nome,
   nomeUtilizador: utilizador.nomeUtilizador,
   papel: utilizador.papel,
-  hashPassword: utilizador.hashPassword,
   passwordTemporaria: utilizador.passwordTemporaria,
   ativo: utilizador.ativo,
+};
+
+const COLUNAS_DO_UTILIZADOR = {
+  ...COLUNAS_DA_PESSOA,
+  hashPassword: utilizador.hashPassword,
   falhasSeguidas: utilizador.falhasSeguidas,
   ultimaFalha: utilizador.ultimaFalha,
 };
@@ -101,8 +106,6 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
       .for('update');
     return linhas.length === 1 ? linhas[0] : undefined;
   };
-
-  const contar = (linhas: readonly { id: number }[]): number => linhas.length;
 
   return {
     async gabineteDaInstalacao() {
@@ -141,15 +144,7 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
           id: sessao.id,
           criadaEm: sessao.criadaEm,
           ultimaAtividade: sessao.ultimaAtividade,
-          utilizador: {
-            id: utilizador.id,
-            gabineteId: utilizador.gabineteId,
-            nome: utilizador.nome,
-            nomeUtilizador: utilizador.nomeUtilizador,
-            papel: utilizador.papel,
-            passwordTemporaria: utilizador.passwordTemporaria,
-            ativo: utilizador.ativo,
-          },
+          utilizador: COLUNAS_DA_PESSOA,
         })
         .from(sessao)
         .innerJoin(utilizador, eq(sessao.utilizadorId, utilizador.id))
@@ -165,22 +160,24 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
     },
 
     async fecharSessao(id) {
-      return (
-        contar(await tx.delete(sessao).where(eq(sessao.id, id)).returning({ id: sessao.id })) > 0
-      );
+      const apagadas = await tx
+        .delete(sessao)
+        .where(eq(sessao.id, id))
+        .returning({ id: sessao.id });
+      return apagadas.length > 0;
     },
 
     async fecharOutrasSessoes(utilizadorId, exceto) {
-      return contar(
+      return (
         await tx
           .delete(sessao)
           .where(and(eq(sessao.utilizadorId, utilizadorId), ne(sessao.id, exceto)))
-          .returning({ id: sessao.id }),
-      );
+          .returning({ id: sessao.id })
+      ).length;
     },
 
     async fecharSessoesAcabadas(utilizadorId, criadasAte, paradasDesde) {
-      return contar(
+      return (
         await tx
           .delete(sessao)
           .where(
@@ -189,8 +186,8 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
               or(lte(sessao.criadaEm, criadasAte), lte(sessao.ultimaAtividade, paradasDesde)),
             ),
           )
-          .returning({ id: sessao.id }),
-      );
+          .returning({ id: sessao.id })
+      ).length;
     },
 
     async registar(entrada) {

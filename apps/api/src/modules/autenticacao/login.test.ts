@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { COMPRIMENTO_MAXIMO_DA_PASSWORD } from '@bate-certo/contratos';
 import { criarGerador, SEMENTE_DOS_TESTES } from '@bate-certo/dados-ficticios';
 import { Controller, Get, Module, type INestApplication } from '@nestjs/common';
 import {
@@ -144,12 +145,12 @@ interface Resposta {
 async function pedir(
   metodo: string,
   caminho: string,
-  opcoes: { token?: string; corpo?: unknown } = {},
+  opcoes: { token?: string; corpo?: unknown; base?: string } = {},
 ): Promise<Resposta> {
   const cabecalhos: Record<string, string> = {};
   if (opcoes.token !== undefined) cabecalhos['cookie'] = `bate_certo_sessao=${opcoes.token}`;
   if (opcoes.corpo !== undefined) cabecalhos['content-type'] = 'application/json';
-  const resposta = await fetch(`${endereco}/api/${caminho}`, {
+  const resposta = await fetch(`${opcoes.base ?? endereco}/api/${caminho}`, {
     method: metodo,
     headers: cabecalhos,
     ...(opcoes.corpo === undefined ? {} : { body: JSON.stringify(opcoes.corpo) }),
@@ -302,7 +303,10 @@ describe('entrar (POST /api/sessao)', () => {
       { nomeUtilizador: pessoa.nomeUtilizador },
       { nomeUtilizador: '', password: PASSWORD },
       { nomeUtilizador: pessoa.nomeUtilizador, password: '' },
-      { nomeUtilizador: pessoa.nomeUtilizador, password: 'a'.repeat(1025) },
+      {
+        nomeUtilizador: pessoa.nomeUtilizador,
+        password: 'a'.repeat(COMPRIMENTO_MAXIMO_DA_PASSWORD + 1),
+      },
       { nomeUtilizador: pessoa.nomeUtilizador, password: 12_345 },
     ]) {
       expect((await pedir('POST', 'sessao', { corpo })).status).toBe(400);
@@ -609,21 +613,21 @@ describe('logs técnicos (ADR-004, secção 4)', () => {
     const pasta = await mkdtemp(join(tmpdir(), 'bate-certo-login-'));
     const ficheiro = join(pasta, 'api.log');
     const comLogs = await abrirApp(configuracao({ nivel: 'trace', ficheiro }));
-    const anterior = endereco;
-    endereco = comLogs.url;
+    const base = comLogs.url;
     const pessoa = await criarPessoa({ temporaria: true });
+    const corpo = (password: string) => ({ nomeUtilizador: pessoa.nomeUtilizador, password });
     let token: string | undefined;
     try {
-      await entrar(pessoa.nomeUtilizador, 'nao-e-esta-a-password-certa');
-      token = await entrarComToken(pessoa);
-      await pedir('GET', 'sessao', { token });
+      await pedir('POST', 'sessao', { base, corpo: corpo('nao-e-esta-a-password-certa') });
+      token = tokenDe(await pedir('POST', 'sessao', { base, corpo: corpo(PASSWORD) }));
+      await pedir('GET', 'sessao', { base, token });
       await pedir('POST', 'sessao/password', {
+        base,
         token,
         corpo: { passwordAtual: PASSWORD, passwordNova: NOVA },
       });
-      await pedir('DELETE', 'sessao', { token });
+      await pedir('DELETE', 'sessao', { base, token });
     } finally {
-      endereco = anterior;
       await comLogs.app.close();
     }
     const logs = existsSync(ficheiro) ? await readFile(ficheiro, 'utf8') : '';
