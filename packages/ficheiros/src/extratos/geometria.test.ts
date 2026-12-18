@@ -893,11 +893,10 @@ describe('geometriasDoExtrato', () => {
       { x: 1150, numeros: 3 },
       { x: 1580, numeros: 5 },
     ]);
-    // ⚠️ O título «Crédito» não tem margem perto e não tem números debaixo dele: a coluna dele vem
-    // do fim do título (#196).
+    // ⚠️ O título «Crédito» não tem margem perto, mas também não tem números duvidosos debaixo dele:
+    // não há nada a recuperar, e fica como hoje (#196).
     expect(geometria?.colunas).toEqual([
       { x: 1150, numeros: 3, tipo: 'D' },
-      { x: 1350, numeros: 0, tipo: 'C' },
       { x: 1580, numeros: 5, tipo: 'S' },
     ]);
   });
@@ -963,6 +962,21 @@ describe('geometriasDoExtrato', () => {
     expect(geometria?.colunas).toEqual([
       { x: 1150, numeros: 0, tipo: 'D' },
       { x: 1280, numeros: 3, tipo: 'C' },
+      { x: 1580, numeros: 6, tipo: 'S' },
+    ]);
+  });
+
+  it('⚠️ a coluna de um título a até 2 % de W de outra coluna é a mesma: não se junta (#196)', () => {
+    // Os débitos duvidosos acabam em 1200 (o título mais próximo é «Débito»), e a margem do crédito,
+    // da 2.ª página, em 1230 (o mais próximo é «Crédito»): a 30 px, menos da tolerância das colunas
+    // (2 % de W, 33,12 px). Uma coluna D em 1200 partia os créditos ao meio.
+    const debitos = paginaCom([
+      ...cabecalhoSimples(100),
+      ...movimentos(140, 3, ['10/00', 1200], ['900,00', 1580]),
+    ]);
+    const [geometria] = geometriasDoExtrato([debitos, creditosEm(1230)]);
+    expect(geometria?.colunas).toEqual([
+      { x: 1230, numeros: 3, tipo: 'C' },
       { x: 1580, numeros: 6, tipo: 'S' },
     ]);
   });

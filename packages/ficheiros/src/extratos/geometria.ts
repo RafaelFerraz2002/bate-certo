@@ -12,8 +12,9 @@
 // E outra (⚠️ decisão do dono, 2026-12-18, #196; a app perdia o débito duvidoso de uma página que não
 // tinha a margem dele, mas passava às margens do extrato todo): quando uma página passa às margens do
 // extrato todo, juntam-se as colunas dos títulos de montante dela sem uma coluna perto (que não são o
-// título mais próximo de nenhuma coluna, até 8 % de W), pela mesma regra; sem esses títulos, fica
-// como na app.
+// título mais próximo de nenhuma coluna, até 8 % de W) e com números duvidosos debaixo, na margem
+// deles; sem esses títulos, fica como na app. Nas duas regras, a coluna de um título a até 2 % de W de
+// outra coluna é a mesma, e não se junta.
 //
 // O segundo passo do leitor de extratos em PDF (#78): em cada página, onde está a tabela dos
 // movimentos. O cabeçalho (Data, Descritivo, Débito, Crédito, Saldo…) diz onde começa o descritivo,
@@ -343,19 +344,19 @@ export function tipoDaColuna(
 }
 
 /**
- * O x da coluna de um título: a mediana superior do fim dos números duvidosos debaixo dele (com um
- * número par, a de cima, como nas margens), ou o fim dele.
+ * A mediana superior do fim dos números duvidosos debaixo de um título (com um número par, a de cima,
+ * como nas margens); `undefined` sem nenhum.
  */
-function xDoTitulo(
+function xDosDuvidosos(
   titulo: PalavraDoCabecalho,
   duvidosos: readonly number[],
   montantes: readonly PalavraDoCabecalho[],
   largura: number,
-): number {
+): number | undefined {
   const debaixo = duvidosos
     .filter((x) => tituloMaisProximo(x, montantes, largura) === titulo)
     .toSorted((a, b) => a - b);
-  return debaixo[Math.floor(debaixo.length / 2)] ?? titulo.caixa.x1;
+  return debaixo[Math.floor(debaixo.length / 2)];
 }
 
 /**
@@ -363,22 +364,28 @@ function xDoTitulo(
  * que não têm uma coluna perto, ou seja, que não são o título mais próximo de nenhuma (até 8 % de W,
  * como no tipo das colunas; #196). Ficam sem números contados, na mediana superior do fim dos
  * números duvidosos debaixo de cada título (o título mais próximo, até 8 % de W; os traços das
- * células vazias não contam) ou, sem eles, no fim do título (#180).
+ * células vazias não contam) ou, sem eles e com `noFimDoTitulo` (#180), no fim do título; sem eles e
+ * sem `noFimDoTitulo` (#196), o título não dá coluna. Uma coluna de título a até 2 % de W de outra
+ * coluna é a mesma (a tolerância das margens), e não se junta.
  */
 function comColunasDosTitulos(
   colunas: readonly Coluna[],
   montantes: readonly PalavraDoCabecalho[],
   largura: number,
-  duvidosos: readonly number[],
+  { duvidosos, noFimDoTitulo }: { duvidosos: readonly number[]; noFimDoTitulo: boolean },
 ): readonly Coluna[] {
   const saldo = colunas.at(-1);
   if (!saldo) return colunas;
   const comColuna = new Set(colunas.map((c) => tituloMaisProximo(c.x, montantes, largura)));
+  const tolerancia = largura * GEOMETRIA_EXTRATO.toleranciaDasColunas;
   const dosTitulos = montantes.flatMap((p): Coluna[] => {
     const tipo = tipoDoTitulo(p.nome);
     if (tipo === 'S' || comColuna.has(p)) return [];
-    const x = xDoTitulo(p, duvidosos, montantes, largura);
-    return x < saldo.x ? [{ x, numeros: 0, tipo }] : [];
+    const x =
+      xDosDuvidosos(p, duvidosos, montantes, largura) ?? (noFimDoTitulo ? p.caixa.x1 : undefined);
+    const junta =
+      x !== undefined && x < saldo.x && colunas.every((c) => Math.abs(c.x - x) > tolerancia);
+    return junta ? [{ x, numeros: 0, tipo }] : [];
   });
   return [...colunas, ...dosTitulos].sort((a, b) => a.x - b.x);
 }
@@ -411,7 +418,9 @@ function colunasDe(
   const [saldo] = tipadas;
   const soOSaldo =
     margens.length === 1 && saldo && tipoDaColuna(saldo.x, montantes, largura) === 'S';
-  return soOSaldo ? comColunasDosTitulos(tipadas, montantes, largura, duvidosos) : tipadas;
+  return soOSaldo
+    ? comColunasDosTitulos(tipadas, montantes, largura, { duvidosos, noFimDoTitulo: true })
+    : tipadas;
 }
 
 /** A geometria com estas margens; `duvidosos`, o fim dos números que não contam para elas (#180). */
@@ -468,7 +477,8 @@ export function geometriaDaPagina(
  * ⚠️ A geometria de cada página do extrato (`null` nas páginas sem tabela): cada página usa a última
  * geometria encontrada antes dela; no fim, as páginas com menos de 2 margens passam a usar as margens
  * do extrato todo, se este tiver pelo menos 2 com 3 números ou mais, mais as colunas dos títulos de
- * montante da página sem uma coluna perto (`comColunasDosTitulos`, #196).
+ * montante da página sem uma coluna perto e com números duvidosos debaixo (`comColunasDosTitulos`,
+ * #196).
  */
 export function geometriasDoExtrato(paginas: readonly PaginaLida[]): (GeometriaDaPagina | null)[] {
   const [primeira] = paginas;
@@ -499,7 +509,10 @@ export function geometriasDoExtrato(paginas: readonly PaginaLida[]): (GeometriaD
     const { montantesDoCabecalho } = geometria;
     return {
       ...comExtrato,
-      colunas: comColunasDosTitulos(comExtrato.colunas, montantesDoCabecalho, largura, duvidosos),
+      colunas: comColunasDosTitulos(comExtrato.colunas, montantesDoCabecalho, largura, {
+        duvidosos,
+        noFimDoTitulo: false,
+      }),
     };
   });
 }
