@@ -332,6 +332,82 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     expect(extrato.saldoInicial?.valor).toBe(10_000);
   });
 
+  /**
+   * O exemplo do #196, com o extrato do gerador: os débitos primeiro (a 1.ª página, só com eles e
+   * com os montantes lidos com «/» em vez da vírgula) e os créditos depois (as páginas seguintes,
+   * legíveis). Os movimentos ficam com as datas pela ordem de antes e os saldos voltam a fazer-se.
+   * Com `debitosLegiveis`, a 2.ª página leva também 3 débitos legíveis (dos créditos, trocados).
+   */
+  function debitosDuvidososNaPrimeiraPagina(debitosLegiveis = false): {
+    ficticio: ExtratoFicticio;
+    paginas: PaginaFicticia[];
+  } {
+    const gerador = criarGerador(SEMENTE_COM_CREDITOS);
+    const [conta] = gerador.gabinetes()[0]?.empresas[0]?.contas ?? [];
+    if (!conta) throw new Error('O gerador devia dar uma conta.');
+    const original = gerador.extrato(conta, { movimentos: 12 });
+    const debitos = original.movimentos.filter((m) => m.valor < 0);
+    const creditos = original.movimentos
+      .filter((m) => m.valor > 0)
+      .map((m, i) => (debitosLegiveis && i < 3 ? { ...m, valor: cents(-Math.abs(m.valor)) } : m));
+    if (debitos.length < 2 || creditos.length < 3) {
+      throw new Error('O extrato do gerador devia ter 2 débitos e 3 créditos ou mais.');
+    }
+    let saldo: number = original.saldoInicial;
+    const movimentos = [...debitos, ...creditos].map((m, i) => {
+      const { dataLancamento, dataValor } = original.movimentos[i] ?? m;
+      saldo += m.valor;
+      return { ...m, dataLancamento, dataValor, saldo: cents(saldo) };
+    });
+    const ficticio = { ...original, movimentos, saldoFinal: cents(saldo) };
+    const paginas = gerador.paginas(ficticio, {
+      layout: 'debito-credito',
+      movimentosPorPagina: debitos.length,
+    });
+    const [primeira, ...outras] = paginas;
+    if (!primeira) throw new Error('O gerador devia dar a 1.ª página.');
+    // Na 1.ª página, os montantes fora da coluna mais à direita (a do saldo) são os débitos.
+    const direita = Math.max(...primeira.palavras.map((w) => w.caixa.x1));
+    const duvidosa = {
+      ...primeira,
+      palavras: primeira.palavras.map((w) =>
+        w.caixa.x1 !== direita && /^[\d.]+,\d\d$/.test(w.texto)
+          ? { ...w, texto: w.texto.replace(',', '/') }
+          : w,
+      ),
+    };
+    return { ficticio, paginas: [duvidosa, ...outras] };
+  }
+
+  it('⚠️ com as margens do extrato todo, o débito duvidoso da 1.ª página lê-se pelo título «Débito» (#196)', () => {
+    // A 1.ª página só tem a margem do saldo; as seguintes, as do crédito e do saldo. A 1.ª passa às
+    // margens do extrato todo (como na app), e a coluna do débito vem do título dela.
+    const { ficticio, paginas } = debitosDuvidososNaPrimeiraPagina();
+    const extrato = lerExtratoDePaginas(paginasLidas(paginas));
+    expect(extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido])).toEqual(
+      ficticio.movimentos.map((m) => [m.valor, m.saldo]),
+    );
+    expect(extrato.saldoInicial?.valor).toBe(ficticio.saldoInicial);
+    // Antes, o 1.º movimento largava-se, com o aviso «Linha sem montante ignorada».
+    expect(extrato.avisos).toEqual([
+      'O extrato não indica o saldo inicial; foi deduzido do primeiro movimento. Confirme-o.',
+    ]);
+  });
+
+  it('com a margem do débito noutra página, fica como hoje (#196)', () => {
+    // A 2.ª página tem débitos legíveis: a margem do débito está no extrato todo, perto do título.
+    const { ficticio, paginas } = debitosDuvidososNaPrimeiraPagina(true);
+    const extrato = lerExtratoDePaginas(paginasLidas(paginas));
+    expect(extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido])).toEqual(
+      ficticio.movimentos.map((m) => [m.valor, m.saldo]),
+    );
+    expect(extrato.saldoInicial?.valor).toBe(ficticio.saldoInicial);
+    // Os avisos de hoje: o saldo anterior do gerador não se lê como saldo inicial.
+    expect(extrato.avisos).toEqual([
+      'O extrato não indica o saldo inicial; foi deduzido do primeiro movimento. Confirme-o.',
+    ]);
+  });
+
   it('com Débito e Crédito, mas sem Saldo, dá erro (decisão do dono, #173)', () => {
     // O layout com Débito e Crédito, sem a coluna mais à direita (o «Saldo» e os saldos): a coluna
     // mais à direita fica debaixo de «Crédito». A app lia-a como a do saldo, e os movimentos saíam
