@@ -981,6 +981,23 @@ describe('geometriasDoExtrato', () => {
     ]);
   });
 
+  it('⚠️ duas colunas de títulos a até 2 % de W uma da outra: só se junta a primeira (#196)', () => {
+    // Os débitos duvidosos acabam em 1200 (mais perto de «Débito») e os créditos duvidosos em 1230
+    // (mais perto de «Crédito»): 30 px, menos da tolerância das colunas. A 2.ª página dá ao extrato
+    // a margem em 900 (sem título perto, V) e a do saldo.
+    const duvidosos = paginaCom([
+      ...cabecalhoSimples(100),
+      ...movimentos(140, 2, ['10/00', 1200], ['900,00', 1580]),
+      ...movimentos(220, 2, ['20/00', 1230], ['920,00', 1580]),
+    ]);
+    const [geometria] = geometriasDoExtrato([duvidosos, creditosEm(900)]);
+    expect(geometria?.colunas).toEqual([
+      { x: 900, numeros: 3, tipo: 'V' },
+      { x: 1200, numeros: 0, tipo: 'D' },
+      { x: 1580, numeros: 7, tipo: 'S' },
+    ]);
+  });
+
   it('com todas as páginas só com a margem do saldo, ficam as colunas dos títulos de cada página (#180)', () => {
     // O extrato todo também só tem uma margem: nenhuma página passa às margens dele.
     const geometrias = geometriasDoExtrato([debitosDuvidosos(1), debitosDuvidosos(2)]);

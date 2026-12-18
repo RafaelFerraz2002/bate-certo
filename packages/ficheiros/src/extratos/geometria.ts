@@ -14,7 +14,8 @@
 // extrato todo, juntam-se as colunas dos títulos de montante dela sem uma coluna perto (que não são o
 // título mais próximo de nenhuma coluna, até 8 % de W) e com números duvidosos debaixo, na margem
 // deles; sem esses títulos, fica como na app. Nas duas regras, a coluna de um título a até 2 % de W de
-// outra coluna é a mesma, e não se junta.
+// outra coluna (também de outro título: fica a primeira) é a mesma, e não se junta (as condições dos
+// números duvidosos e dos 2 % vêm da revisão do PR do #196, para não mudar o que hoje se lê).
 //
 // O segundo passo do leitor de extratos em PDF (#78): em cada página, onde está a tabela dos
 // movimentos. O cabeçalho (Data, Descritivo, Débito, Crédito, Saldo…) diz onde começa o descritivo,
@@ -366,7 +367,8 @@ function xDosDuvidosos(
  * números duvidosos debaixo de cada título (o título mais próximo, até 8 % de W; os traços das
  * células vazias não contam) ou, sem eles e com `noFimDoTitulo` (#180), no fim do título; sem eles e
  * sem `noFimDoTitulo` (#196), o título não dá coluna. Uma coluna de título a até 2 % de W de outra
- * coluna é a mesma (a tolerância das margens), e não se junta.
+ * coluna (também de outro título, já junta: fica a primeira, pela ordem do cabeçalho) é a mesma (a
+ * tolerância das margens), e não se junta.
  */
 function comColunasDosTitulos(
   colunas: readonly Coluna[],
@@ -378,16 +380,18 @@ function comColunasDosTitulos(
   if (!saldo) return colunas;
   const comColuna = new Set(colunas.map((c) => tituloMaisProximo(c.x, montantes, largura)));
   const tolerancia = largura * GEOMETRIA_EXTRATO.toleranciaDasColunas;
-  const dosTitulos = montantes.flatMap((p): Coluna[] => {
+  const juntas = [...colunas];
+  for (const p of montantes) {
     const tipo = tipoDoTitulo(p.nome);
-    if (tipo === 'S' || comColuna.has(p)) return [];
+    if (tipo === 'S' || comColuna.has(p)) continue;
     const x =
       xDosDuvidosos(p, duvidosos, montantes, largura) ?? (noFimDoTitulo ? p.caixa.x1 : undefined);
-    const junta =
-      x !== undefined && x < saldo.x && colunas.every((c) => Math.abs(c.x - x) > tolerancia);
-    return junta ? [{ x, numeros: 0, tipo }] : [];
-  });
-  return [...colunas, ...dosTitulos].sort((a, b) => a.x - b.x);
+    // Também contra as dos títulos já juntas: a até 2 % de W, fica a primeira.
+    if (x !== undefined && x < saldo.x && juntas.every((c) => Math.abs(c.x - x) > tolerancia)) {
+      juntas.push({ x, numeros: 0, tipo });
+    }
+  }
+  return juntas.sort((a, b) => a.x - b.x);
 }
 
 /**
