@@ -336,6 +336,18 @@ describe('paginasDoExtrato: os títulos e a ordem das colunas dos bancos (#184)'
     });
   });
 
+  it.each(LAYOUTS)('%s: com os maiores montantes, há um espaço entre cada palavra', (layout) => {
+    const maior = -MAXIMO_MONTANTE_NA_PAGINA;
+    const [pagina] = paginasDoExtrato(criarAleatorio(1), extratoDe(0, [maior]), { layout });
+    for (const linha of linhasDe(pagina!)) {
+      for (const [i, palavra] of linha.entries()) {
+        if (i === 0) continue;
+        // Um carácter de largura: com menos, um leitor (ou o OCR) junta as duas palavras.
+        expect(palavra.caixa.x0 - linha[i - 1]!.caixa.x1).toBeGreaterThanOrEqual(14);
+      }
+    }
+  });
+
   it.each(LAYOUTS)('%s: os saldos do cabeçalho e do rodapé ficam na coluna do saldo', (layout) => {
     const [pagina] = paginasDoExtrato(criarAleatorio(1), extrato, { layout });
     const saldo = linhasDeMovimento([pagina!])[0]!.findLast((p) => /\d,\d{2}$/.test(p.texto))!;
