@@ -119,6 +119,35 @@ describe('consultas do gabinete', () => {
     });
   });
 
+  it('o utilizador fica trancado até ao fim da transação: outra que o procure espera', async () => {
+    const nome = nomeNovo('trinco');
+    const id = await inserirUtilizador(nome);
+    const ordem: string[] = [];
+    let soltar: () => void = () => undefined;
+    const solta = new Promise<void>((resolver) => {
+      soltar = resolver;
+    });
+    let leu: () => void = () => undefined;
+    const lida = new Promise<void>((resolver) => {
+      leu = resolver;
+    });
+    const primeira = base.doGabinete(async (c) => {
+      await c.utilizadorPorNome(nome);
+      leu();
+      await solta;
+      ordem.push('a primeira acabou');
+    });
+    await lida;
+    const segunda = base
+      .doGabinete((c) => c.utilizadorPorId(id))
+      .then(() => ordem.push('a segunda leu'));
+    await new Promise((resolver) => setTimeout(resolver, 200));
+    expect(ordem).toEqual([]);
+    soltar();
+    await Promise.all([primeira, segunda]);
+    expect(ordem).toEqual(['a primeira acabou', 'a segunda leu']);
+  });
+
   it('o mesmo nome de utilizador em dois gabinetes não dá nenhum: não se sabe qual é', async () => {
     const nome = nomeNovo('repetido');
     await inserirUtilizador(nome, gabineteA);
