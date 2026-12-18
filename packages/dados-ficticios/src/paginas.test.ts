@@ -6,6 +6,7 @@ import { criarAleatorio } from './aleatorio.ts';
 import { data } from './datas.ts';
 import type { ExtratoFicticio, MovimentoFicticio } from './extratos.ts';
 import { gerarGabinetes } from './gabinetes.ts';
+import { BANCOS } from './identificadores.ts';
 import {
   LARGURA_PAGINA,
   MAXIMO_MONTANTE_NA_PAGINA,
@@ -15,12 +16,26 @@ import {
   type PalavraFicticia,
 } from './paginas.ts';
 
+/** Os layouts com os títulos e a ordem das colunas dos extratos dos bancos (#184). */
+const DOS_BANCOS: readonly LayoutExtrato[] = [
+  'moeda-valor-saldo',
+  'valor-saldo-contabilistico',
+  'montante-saldo-moeda',
+  'montante-saldo-texto',
+  'debito-credito-valor',
+];
+
 const LAYOUTS: readonly LayoutExtrato[] = [
   'debito-credito',
   'coluna-com-sinal',
   'sufixo-dc',
   'datas-curtas',
+  ...DOS_BANCOS,
 ];
+
+/** A primeira linha de cada página: o banco, nos layouts do #63; nos do #184, sem o nome dele. */
+const primeiraLinha = (layout: LayoutExtrato): string =>
+  DOS_BANCOS.includes(layout) ? 'Extrato de conta' : conta.banco.nome;
 
 const conta = gerarGabinetes(criarAleatorio(7))[0]!.empresas[0]!.contas[0]!;
 
@@ -84,6 +99,15 @@ function linhaCom(pagina: PaginaFicticia, primeira: string): PalavraFicticia[] {
   return linha;
 }
 
+/** A linha dos títulos das colunas: a primeira que começa por «Data». */
+function titulosDe(pagina: PaginaFicticia): string {
+  const linha = linhasDe(pagina)
+    .map(texto)
+    .find((l) => l.startsWith('Data'));
+  if (!linha) throw new Error('Sem a linha dos títulos');
+  return linha;
+}
+
 /** O x1 direito de uma coluna, lido do título (como um leitor o faria). */
 function direitaDoTitulo(pagina: PaginaFicticia, titulo: string): number {
   const palavra = pagina.palavras.find((p) => p.texto === titulo);
@@ -99,7 +123,7 @@ describe('paginasDoExtrato: cabeçalho e rodapé', () => {
     const paginas = paginasDoExtrato(criarAleatorio(1), extrato, { layout });
     expect(paginas).toHaveLength(1);
     const linhas = linhasDe(paginas[0]!).map(texto);
-    expect(linhas[0]).toBe(conta.banco.nome);
+    expect(linhas[0]).toBe(primeiraLinha(layout));
     expect(linhas).toContain(`IBAN ${conta.iban}`);
     expect(linhas.some((l) => l.startsWith('Período 01-03-2026 a 31-03-2026'))).toBe(true);
     expect(linhas.some((l) => l.startsWith('SALDO ANTERIOR 1.000,50'))).toBe(true);
@@ -209,6 +233,127 @@ describe('paginasDoExtrato: montantes por layout', () => {
   });
 });
 
+/** A última palavra `titulo` da linha dos títulos («Valor» pode estar também em «Data Valor»). */
+function ultimoTitulo(pagina: PaginaFicticia, titulo: string): PalavraFicticia {
+  const linha = linhasDe(pagina).find((l) => l[0]?.texto === 'Data');
+  const palavra = linha?.findLast((p) => p.texto === titulo);
+  if (!palavra) throw new Error(`Sem título ${titulo}`);
+  return palavra;
+}
+
+describe('paginasDoExtrato: os títulos e a ordem das colunas dos bancos (#184)', () => {
+  it.each<[LayoutExtrato, string]>([
+    ['debito-credito', 'Data Mov. Data Valor Descritivo Débito Crédito Saldo'],
+    ['moeda-valor-saldo', 'Data Data Descrição do movimento Moeda Valor Saldo'],
+    ['valor-saldo-contabilistico', 'Data Mov. Data Valor Descrição Valor Saldo Contabilístico'],
+    ['montante-saldo-moeda', 'Data Data Valor Descrição Montante Saldo Moeda'],
+    ['montante-saldo-texto', 'Data Data Valor Descrição Montante Saldo Observações'],
+    ['debito-credito-valor', 'Data Mov. Descritivo Débito Crédito Valor'],
+  ])('%s: «%s»', (layout, titulos) => {
+    const paginas = paginasDoExtrato(criarAleatorio(1), extrato, {
+      layout,
+      movimentosPorPagina: 3,
+    });
+    expect(paginas.length).toBeGreaterThan(1);
+    for (const pagina of paginas) expect(titulosDe(pagina)).toBe(titulos);
+  });
+
+  it.each(DOS_BANCOS)('%s: sem o nome de nenhum banco na página', (layout) => {
+    const paginas = paginasDoExtrato(criarAleatorio(1), extrato, {
+      layout,
+      movimentosPorPagina: 3,
+    });
+    const tudo = paginas.flatMap((p) => p.palavras.map((w) => w.texto)).join(' ');
+    for (const banco of BANCOS) expect(tudo).not.toContain(banco.nome);
+  });
+
+  it('moeda-valor-saldo: «EUR» na Moeda, o valor com sinal no Valor e o saldo no Saldo', () => {
+    const [pagina] = paginasDoExtrato(criarAleatorio(1), extrato, { layout: 'moeda-valor-saldo' });
+    const linhas = linhasDeMovimento([pagina!]);
+    expect(linhas).toHaveLength(VALORES.length);
+    linhas.forEach((linha, i) => {
+      const [moeda, valor, saldo] = linha.slice(-3);
+      expect(moeda!.texto).toBe('EUR');
+      expect(moeda!.caixa.x0).toBe(ultimoTitulo(pagina!, 'Moeda').caixa.x0);
+      expect(valor!.caixa.x1).toBe(ultimoTitulo(pagina!, 'Valor').caixa.x1);
+      expect(lerMontante(valor!.texto)).toBe(VALORES[i]);
+      expect(saldo!.caixa.x1).toBe(ultimoTitulo(pagina!, 'Saldo').caixa.x1);
+      expect(lerMontante(saldo!.texto)).toBe(extrato.movimentos[i]!.saldo);
+    });
+  });
+
+  it('valor-saldo-contabilistico: o valor com sinal e o saldo debaixo de «Saldo Contabilístico»', () => {
+    const [pagina] = paginasDoExtrato(criarAleatorio(1), extrato, {
+      layout: 'valor-saldo-contabilistico',
+    });
+    linhasDeMovimento([pagina!]).forEach((linha, i) => {
+      const [valor, saldo] = linha.slice(-2);
+      expect(valor!.caixa.x1).toBe(ultimoTitulo(pagina!, 'Valor').caixa.x1);
+      expect(lerMontante(valor!.texto)).toBe(VALORES[i]);
+      expect(saldo!.caixa.x1).toBe(ultimoTitulo(pagina!, 'Contabilístico').caixa.x1);
+      expect(lerMontante(saldo!.texto)).toBe(extrato.movimentos[i]!.saldo);
+    });
+  });
+
+  it('montante-saldo-moeda: o montante com sinal, o saldo e, à direita, «EUR»', () => {
+    const [pagina] = paginasDoExtrato(criarAleatorio(1), extrato, {
+      layout: 'montante-saldo-moeda',
+    });
+    linhasDeMovimento([pagina!]).forEach((linha, i) => {
+      const [montante, saldo, moeda] = linha.slice(-3);
+      expect(montante!.caixa.x1).toBe(ultimoTitulo(pagina!, 'Montante').caixa.x1);
+      expect(lerMontante(montante!.texto)).toBe(VALORES[i]);
+      expect(saldo!.caixa.x1).toBe(ultimoTitulo(pagina!, 'Saldo').caixa.x1);
+      expect(lerMontante(saldo!.texto)).toBe(extrato.movimentos[i]!.saldo);
+      expect(moeda!.texto).toBe('EUR');
+      expect(moeda!.caixa.x0).toBe(ultimoTitulo(pagina!, 'Moeda').caixa.x0);
+    });
+  });
+
+  it('montante-saldo-texto: o montante, o saldo e um texto sem algarismos nas Observações', () => {
+    const [pagina] = paginasDoExtrato(criarAleatorio(1), extrato, {
+      layout: 'montante-saldo-texto',
+    });
+    const observacoes = ultimoTitulo(pagina!, 'Observações').caixa.x0;
+    linhasDeMovimento([pagina!]).forEach((linha, i) => {
+      const inicio = linha.findIndex((p) => p.caixa.x0 >= observacoes);
+      expect(inicio).toBeGreaterThan(0);
+      expect(linha[inicio]!.caixa.x0).toBe(observacoes);
+      expect(texto(linha.slice(inicio))).toMatch(/^\D+$/);
+      const [montante, saldo] = linha.slice(inicio - 2, inicio);
+      expect(montante!.caixa.x1).toBe(ultimoTitulo(pagina!, 'Montante').caixa.x1);
+      expect(lerMontante(montante!.texto)).toBe(VALORES[i]);
+      expect(saldo!.caixa.x1).toBe(ultimoTitulo(pagina!, 'Saldo').caixa.x1);
+      expect(lerMontante(saldo!.texto)).toBe(extrato.movimentos[i]!.saldo);
+    });
+  });
+
+  it('debito-credito-valor: uma só data, o montante no Débito ou no Crédito e o saldo no Valor', () => {
+    const [pagina] = paginasDoExtrato(criarAleatorio(1), extrato, {
+      layout: 'debito-credito-valor',
+    });
+    linhasDeMovimento([pagina!]).forEach((linha, i) => {
+      const valor = VALORES[i]!;
+      expect(linha[0]!.texto).toBe(`${String(1 + i).padStart(2, '0')}-03-2026`);
+      expect(ehData(linha[1]!.texto)).toBe(false);
+      expect(linha[1]!.caixa.x0).toBe(ultimoTitulo(pagina!, 'Descritivo').caixa.x0);
+      const [montante, saldo] = linha.slice(-2);
+      const coluna = ultimoTitulo(pagina!, valor < 0 ? 'Débito' : 'Crédito');
+      expect(montante!.caixa.x1).toBe(coluna.caixa.x1);
+      expect(lerMontante(montante!.texto)).toBe(Math.abs(valor));
+      expect(saldo!.caixa.x1).toBe(ultimoTitulo(pagina!, 'Valor').caixa.x1);
+      expect(lerMontante(saldo!.texto)).toBe(extrato.movimentos[i]!.saldo);
+    });
+  });
+
+  it.each(LAYOUTS)('%s: os saldos do cabeçalho e do rodapé ficam na coluna do saldo', (layout) => {
+    const [pagina] = paginasDoExtrato(criarAleatorio(1), extrato, { layout });
+    const saldo = linhasDeMovimento([pagina!])[0]!.findLast((p) => /\d,\d{2}$/.test(p.texto))!;
+    expect(linhaCom(pagina!, 'SALDO ANTERIOR').at(-1)!.caixa.x1).toBe(saldo.caixa.x1);
+    expect(linhaCom(pagina!, 'SALDO FINAL').at(-1)!.caixa.x1).toBe(saldo.caixa.x1);
+  });
+});
+
 describe('paginasDoExtrato: várias páginas e transporte de saldo', () => {
   const longo = extratoDe(
     0,
@@ -240,11 +385,8 @@ describe('paginasDoExtrato: várias páginas e transporte de saldo', () => {
           expect(valorDaPalavra(linhaCom(pagina, 'SALDO FINAL').at(-1))).toBe(longo.saldoFinal);
         }
         if (p > 0) {
-          expect(texto(linhasDe(pagina)[0]!)).toBe(longo.conta.banco.nome);
-          const titulos = linhasDe(pagina)
-            .map(texto)
-            .find((l) => l.startsWith('Data Mov.'));
-          expect(titulos).toBeDefined();
+          expect(texto(linhasDe(pagina)[0]!)).toBe(primeiraLinha(layout));
+          expect(linhasDe(pagina).map(texto)).toContain(titulosDe(paginas[0]!));
         }
       });
       expect(() => linhaCom(paginas[0]!, 'TRANSPORTE')).toThrow();

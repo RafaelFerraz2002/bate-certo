@@ -5,19 +5,16 @@ import type { Aleatorio } from './aleatorio.ts';
 import type { ExtratoFicticio, MovimentoFicticio } from './extratos.ts';
 import {
   ALTURA_PAGINA,
-  COLUNAS,
   MARGEM,
-  MAXIMO_DESCRITIVO,
   PASSO_LINHA,
   direita,
-  disposicaoDe,
   esquerda,
   formatarData,
   formatarMontante,
   palavrasDoBloco,
   type Bloco,
-  type Disposicao,
 } from './paginas-formatar.ts';
+import { desenhoDe, TITULO_SEM_BANCO, type DesenhoDoLayout } from './paginas-layouts.ts';
 
 /** A largura das páginas, em píxeis (a do leitor da app Gabinete). */
 export const LARGURA_PAGINA = 1656;
@@ -47,12 +44,32 @@ export interface PaginaFicticia {
 }
 
 /**
- * - `debito-credito`: débito e crédito em colunas separadas, mais o saldo;
+ * Os do #63, com o nome do banco no topo de cada página:
+ * - `debito-credito`: Data Mov., Data Valor, Descritivo, Débito, Crédito, Saldo;
  * - `coluna-com-sinal`: uma só coluna de montante, com o sinal (−) nas saídas;
  * - `sufixo-dc`: uma só coluna, com o montante seguido de D ou C;
  * - `datas-curtas`: débito e crédito separados, com as datas dos movimentos sem ano (DD-MM).
+ *
+ * Os do #184, com os títulos e a ordem das colunas dos extratos de cinco bancos, sem o nome do
+ * banco (⚠️ provisórios; os montantes de uma só coluna levam o sinal − nas saídas):
+ * - `moeda-valor-saldo`: Data, Data, Descrição do movimento, Moeda, Valor, Saldo;
+ * - `valor-saldo-contabilistico`: Data Mov., Data Valor, Descrição, Valor, Saldo Contabilístico;
+ * - `montante-saldo-moeda`: Data, Data Valor, Descrição, Montante, Saldo, Moeda;
+ * - `montante-saldo-texto`: Data, Data Valor, Descrição, Montante, Saldo, Observações (⚠️ o título
+ *   e o texto da última coluna são provisórios);
+ * - `debito-credito-valor`: Data Mov., Descritivo, Débito, Crédito, Valor (que é o saldo; ⚠️ o
+ *   título pode estar incompleto).
  */
-export type LayoutExtrato = 'debito-credito' | 'coluna-com-sinal' | 'sufixo-dc' | 'datas-curtas';
+export type LayoutExtrato =
+  | 'debito-credito'
+  | 'coluna-com-sinal'
+  | 'sufixo-dc'
+  | 'datas-curtas'
+  | 'moeda-valor-saldo'
+  | 'valor-saldo-contabilistico'
+  | 'montante-saldo-moeda'
+  | 'montante-saldo-texto'
+  | 'debito-credito-valor';
 
 /**
  * O maior montante, em valor absoluto, que cabe nas colunas da página: 99.999.999,99 €. Com mais
@@ -71,68 +88,43 @@ export interface OpcoesPaginas {
 
 const PRIMEIRA_LINHA = 100;
 
-/** Os blocos de montante de um movimento, conforme o layout. */
-function blocosDoMontante(
-  layout: LayoutExtrato,
-  disposicao: Disposicao,
-  valor: number,
-): readonly Bloco[] {
-  const absoluto = formatarMontante(Math.abs(valor));
-  if (disposicao.duasColunas) {
-    return [direita(absoluto, valor < 0 ? COLUNAS.debito : COLUNAS.credito)];
-  }
-  if (layout === 'sufixo-dc')
-    return [direita(`${absoluto} ${valor < 0 ? 'D' : 'C'}`, COLUNAS.montante)];
-  return [direita(formatarMontante(valor), COLUNAS.montante)];
-}
+/** Os blocos de um movimento: o texto de cada coluna, sem as células vazias. */
+const blocosDoMovimento = (desenho: DesenhoDoLayout, movimento: MovimentoFicticio): Bloco[] =>
+  desenho.colunas.flatMap((coluna) => {
+    const texto = coluna.celula(movimento);
+    if (texto === '') return [];
+    return [coluna.alinhar === 'esquerda' ? esquerda(texto, coluna.x) : direita(texto, coluna.x)];
+  });
 
-function blocosDoMovimento(
-  layout: LayoutExtrato,
-  disposicao: Disposicao,
-  movimento: MovimentoFicticio,
-): readonly Bloco[] {
-  return [
-    esquerda(formatarData(movimento.dataLancamento, disposicao.datasCurtas), COLUNAS.dataMovimento),
-    esquerda(formatarData(movimento.dataValor, disposicao.datasCurtas), COLUNAS.dataValor),
-    esquerda(movimento.descritivo.slice(0, MAXIMO_DESCRITIVO).trimEnd(), COLUNAS.descritivo),
-    ...blocosDoMontante(layout, disposicao, movimento.valor),
-    direita(formatarMontante(movimento.saldo), COLUNAS.saldo),
-  ];
-}
+const blocosDosTitulos = (desenho: DesenhoDoLayout): Bloco[] =>
+  desenho.colunas.map((c) =>
+    c.alinhar === 'esquerda' ? esquerda(c.titulo, c.x) : direita(c.titulo, c.x),
+  );
 
-function blocosDosTitulos(disposicao: Disposicao): readonly Bloco[] {
-  return [
-    esquerda('Data Mov.', COLUNAS.dataMovimento),
-    esquerda('Data Valor', COLUNAS.dataValor),
-    esquerda('Descritivo', COLUNAS.descritivo),
-    ...(disposicao.duasColunas
-      ? [direita('Débito', COLUNAS.debito), direita('Crédito', COLUNAS.credito)]
-      : [direita('Montante', COLUNAS.montante)]),
-    direita('Saldo', COLUNAS.saldo),
-  ];
-}
-
-const comSaldo = (rotulo: string, saldo: number): readonly Bloco[] => [
+const comSaldo = (desenho: DesenhoDoLayout, rotulo: string, saldo: number): readonly Bloco[] => [
   esquerda(rotulo, MARGEM),
-  direita(formatarMontante(saldo), COLUNAS.saldo),
+  direita(formatarMontante(saldo), desenho.saldoX),
 ];
 
-/** As linhas de cima da página: o banco e, na primeira, o IBAN, o período e o saldo anterior. */
+/**
+ * As linhas de cima da página: o banco (ou, nos layouts do #184, um título sem ele) e, na primeira, o
+ * IBAN, o período e o saldo anterior.
+ */
 function linhasDoCabecalho(
   extrato: ExtratoFicticio,
   primeira: boolean,
   saldoEntrada: number,
-  disposicao: Disposicao,
+  desenho: DesenhoDoLayout,
 ): readonly (readonly Bloco[])[] {
-  const banco = [esquerda(extrato.conta.banco.nome, MARGEM)];
-  const titulos = blocosDosTitulos(disposicao);
-  if (!primeira) return [banco, comSaldo('TRANSPORTE', saldoEntrada), titulos];
+  const banco = [esquerda(desenho.comBanco ? extrato.conta.banco.nome : TITULO_SEM_BANCO, MARGEM)];
+  const titulos = blocosDosTitulos(desenho);
+  if (!primeira) return [banco, comSaldo(desenho, 'TRANSPORTE', saldoEntrada), titulos];
   const periodo = `Período ${formatarData(extrato.inicio, false)} a ${formatarData(extrato.fim, false)}`;
   return [
     banco,
     [esquerda(`IBAN ${extrato.conta.iban}`, MARGEM)],
     [esquerda(periodo, MARGEM)],
-    comSaldo('SALDO ANTERIOR', saldoEntrada),
+    comSaldo(desenho, 'SALDO ANTERIOR', saldoEntrada),
     titulos,
   ];
 }
@@ -163,12 +155,14 @@ function paginaDoTroco(
   indice: number,
   ultima: boolean,
 ): PaginaFicticia {
-  const disposicao = disposicaoDe(opcoes.layout);
+  const desenho = desenhoDe(opcoes.layout);
   const saldoSaida: number = troco.movimentos.at(-1)?.saldo ?? troco.saldoEntrada;
   const linhas = [
-    ...linhasDoCabecalho(extrato, indice === 0, troco.saldoEntrada, disposicao),
-    ...troco.movimentos.map((m) => blocosDoMovimento(opcoes.layout, disposicao, m)),
-    ultima ? comSaldo('SALDO FINAL', extrato.saldoFinal) : comSaldo('A TRANSPORTAR', saldoSaida),
+    ...linhasDoCabecalho(extrato, indice === 0, troco.saldoEntrada, desenho),
+    ...troco.movimentos.map((m) => blocosDoMovimento(desenho, m)),
+    ultima
+      ? comSaldo(desenho, 'SALDO FINAL', extrato.saldoFinal)
+      : comSaldo(desenho, 'A TRANSPORTAR', saldoSaida),
   ];
   const confianca = (): number => aleatorio.inteiro(900, 1000) / 1000;
   const palavras = linhas.flatMap((blocos, i) => {

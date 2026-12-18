@@ -17,6 +17,11 @@ const LAYOUTS: readonly LayoutExtrato[] = [
   'coluna-com-sinal',
   'sufixo-dc',
   'datas-curtas',
+  'moeda-valor-saldo',
+  'valor-saldo-contabilistico',
+  'montante-saldo-moeda',
+  'montante-saldo-texto',
+  'debito-credito-valor',
 ];
 
 /** Tudo o que o gerador sabe fazer, a partir de uma semente: o texto que o check vai ler. */
