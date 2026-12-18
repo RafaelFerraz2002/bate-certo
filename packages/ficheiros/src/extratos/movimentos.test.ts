@@ -936,9 +936,14 @@ describe('lerLinhasDoExtrato, com as páginas do gerador', () => {
     'datas-curtas': (valor) => (valor < 0 ? 'D' : 'C'),
     'coluna-com-sinal': (valor) => (valor < 0 ? 'D' : null),
     'sufixo-dc': () => null,
+    'moeda-valor-saldo': (valor) => (valor < 0 ? 'D' : null),
+    'valor-saldo-contabilistico': (valor) => (valor < 0 ? 'D' : null),
+    'montante-saldo-moeda': (valor) => (valor < 0 ? 'D' : null),
+    'montante-saldo-texto': (valor) => (valor < 0 ? 'D' : null),
+    'debito-credito-valor': (valor) => (valor < 0 ? 'D' : 'C'),
   };
 
-  it.each<LayoutExtrato>(['debito-credito', 'coluna-com-sinal', 'sufixo-dc', 'datas-curtas'])(
+  it.each(Object.keys(ladoNoLayout) as LayoutExtrato[])(
     '%s: todos os movimentos, com o montante, o lado, o saldo e o descritivo',
     (layout) => {
       const { extrato, paginas } = doGerador(layout);
