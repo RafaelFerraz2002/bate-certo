@@ -1,8 +1,9 @@
 // Formatação e geometria das páginas de extrato sintéticas (#63): montantes à portuguesa feitos só
-// com inteiros e texto (sem toFixed), datas e as colunas de cada layout.
+// com inteiros e texto (sem toFixed), datas e as caixas das palavras (as colunas de cada layout estão
+// no paginas-layouts.ts).
 
 import type { DataFicticia } from './datas.ts';
-import type { Caixa, LayoutExtrato, PalavraFicticia } from './paginas.ts';
+import type { Caixa, PalavraFicticia } from './paginas.ts';
 
 /** A altura das páginas, em píxeis (uma A4 a 200 ppp). */
 export const ALTURA_PAGINA = 2339;
@@ -12,32 +13,11 @@ export const LARGURA_CARACTER = 14;
 export const ALTURA_LINHA = 30;
 export const PASSO_LINHA = 40;
 
-/** A margem esquerda e as colunas (x fixos): as de texto à esquerda, as de montantes pela direita. */
+/** A margem esquerda: os textos do cabeçalho e do rodapé começam aqui. */
 export const MARGEM = 80;
-export const COLUNAS = Object.freeze({
-  dataMovimento: 80,
-  dataValor: 260,
-  descritivo: 440,
-  debito: 1150,
-  credito: 1350,
-  montante: 1250,
-  saldo: 1580,
-});
 
 /** Quantos carácteres cabem no descritivo sem tocar nos montantes. */
 export const MAXIMO_DESCRITIVO = 36;
-
-export interface Disposicao {
-  readonly duasColunas: boolean;
-  readonly datasCurtas: boolean;
-}
-
-export function disposicaoDe(layout: LayoutExtrato): Disposicao {
-  return {
-    duasColunas: layout === 'debito-credito' || layout === 'datas-curtas',
-    datasCurtas: layout === 'datas-curtas',
-  };
-}
 
 /** 123456 → «1.234,56»; o sinal só aparece se `valor` for negativo. */
 export function formatarMontante(valor: number): string {

@@ -1,7 +1,8 @@
 // Um escritor mínimo de PDF, só para os testes (#82): páginas com palavras em posições fixas, na
 // fonte padrão Courier (sem fontes embutidas), e páginas só com uma imagem (uma digitalização).
 // Rejeitada uma biblioteca de escrita de PDF em `devDependencies`: só serviria para os testes, e o
-// PDF de que precisam é simples. As posições vêm em píxeis da página do leitor (1656 de largura,
+// PDF de que precisam é simples. Os PDFs das páginas do gerador nos formatos dos bancos vêm do
+// `@bate-certo/dados-ficticios` (`pdfComTexto` e `pdfDigitalizado`, com o pdf-lib; #184). As posições vêm em píxeis da página do leitor (1656 de largura,
 // como as páginas do gerador de dados fictícios) e passam a pontos do PDF com uma escala exata.
 
 /** Os píxeis do leitor por ponto do PDF: 2 dá uma página de 828 pt, perto de uma A4, sem arredondar. */
