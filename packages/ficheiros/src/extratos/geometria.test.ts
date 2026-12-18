@@ -870,6 +870,14 @@ describe('geometriasDoExtrato', () => {
     }
   });
 
+  /** Uma página com 3 débitos duvidosos («10/00», sem margem) e os saldos. */
+  const debitosDuvidosos = (numero: number, titulos = cabecalhoSimples): PaginaLida =>
+    paginaCom([...titulos(100), ...movimentos(140, 3, ['10/00', 1150], ['900,00', 1580])], numero);
+
+  /** Uma página com 3 créditos legíveis, que acabam em `x`, e os saldos. */
+  const creditosEm = (x: number, titulos = cabecalhoSimples): PaginaLida =>
+    paginaCom([...titulos(100), ...movimentos(140, 3, ['12,34', x], ['910,00', 1580])], 2);
+
   it('uma página com menos de 2 colunas usa as margens do extrato (com 3 números ou mais)', () => {
     const cheia = paginaCom([
       ...cabecalhoSimples(100),
@@ -885,23 +893,20 @@ describe('geometriasDoExtrato', () => {
       { x: 1150, numeros: 3 },
       { x: 1580, numeros: 5 },
     ]);
-    // ⚠️ O título «Crédito» não tem margem perto: a coluna dele vem do título (#196).
-    expect(tipos(geometria)).toEqual(['D', 'C', 'S']);
+    // ⚠️ O título «Crédito» não tem margem perto e não tem números debaixo dele: a coluna dele vem
+    // do fim do título (#196).
+    expect(geometria?.colunas).toEqual([
+      { x: 1150, numeros: 3, tipo: 'D' },
+      { x: 1350, numeros: 0, tipo: 'C' },
+      { x: 1580, numeros: 5, tipo: 'S' },
+    ]);
   });
 
   it('⚠️ com as margens do extrato todo, juntam-se as colunas dos títulos sem margem perto (#196)', () => {
     // A 1.ª página só tem a margem do saldo (os débitos duvidosos, «10/00», não fazem margem); a 2.ª
     // tem as do crédito e do saldo. A 1.ª passa às margens do extrato todo, sem a do débito: a coluna
     // dele vem do título «Débito», na margem dos números duvidosos debaixo dele.
-    const debitos = paginaCom([
-      ...cabecalhoSimples(100),
-      ...movimentos(140, 3, ['10/00', 1150], ['900,00', 1580]),
-    ]);
-    const creditos = paginaCom(
-      [...cabecalhoSimples(100), ...movimentos(140, 3, ['12,34', 1350], ['910,00', 1580])],
-      2,
-    );
-    const [geometria, seguinte] = geometriasDoExtrato([debitos, creditos]);
+    const [geometria, seguinte] = geometriasDoExtrato([debitosDuvidosos(1), creditosEm(1350)]);
     expect(geometria?.margens).toEqual([
       { x: 1350, numeros: 3 },
       { x: 1580, numeros: 6 },
@@ -951,15 +956,10 @@ describe('geometriasDoExtrato', () => {
       ate('Crédito', 1280, y),
       ate('Saldo', 1580, y),
     ];
-    const debitos = paginaCom([
-      ...titulos(100),
-      ...movimentos(140, 3, ['10/00', 1150], ['900,00', 1580]),
+    const [geometria] = geometriasDoExtrato([
+      debitosDuvidosos(1, titulos),
+      creditosEm(1280, titulos),
     ]);
-    const creditos = paginaCom(
-      [...titulos(100), ...movimentos(140, 3, ['12,34', 1280], ['910,00', 1580])],
-      2,
-    );
-    const [geometria] = geometriasDoExtrato([debitos, creditos]);
     expect(geometria?.colunas).toEqual([
       { x: 1150, numeros: 0, tipo: 'D' },
       { x: 1280, numeros: 3, tipo: 'C' },
@@ -967,25 +967,9 @@ describe('geometriasDoExtrato', () => {
     ]);
   });
 
-  it('⚠️ um título sem números debaixo dele: a coluna fica no fim do título (#196)', () => {
-    const soSaldos = paginaCom([...cabecalhoSimples(100), ...movimentos(140, 2, ['900,00', 1580])]);
-    const creditos = paginaCom(
-      [...cabecalhoSimples(100), ...movimentos(140, 3, ['12,34', 1350], ['910,00', 1580])],
-      2,
-    );
-    const [geometria] = geometriasDoExtrato([soSaldos, creditos]);
-    expect(tipos(geometria)).toEqual(['D', 'C', 'S']);
-    expect(geometria?.colunas[0]).toEqual({ x: 1150, numeros: 0, tipo: 'D' });
-  });
-
   it('com todas as páginas só com a margem do saldo, ficam as colunas dos títulos de cada página (#180)', () => {
     // O extrato todo também só tem uma margem: nenhuma página passa às margens dele.
-    const pagina = (numero: number): PaginaLida =>
-      paginaCom(
-        [...cabecalhoSimples(100), ...movimentos(140, 3, ['10/00', 1150], ['900,00', 1580])],
-        numero,
-      );
-    const geometrias = geometriasDoExtrato([pagina(1), pagina(2)]);
+    const geometrias = geometriasDoExtrato([debitosDuvidosos(1), debitosDuvidosos(2)]);
     for (const geometria of geometrias) {
       expect(geometria?.margens).toEqual([{ x: 1580, numeros: 3 }]);
       expect(tipos(geometria)).toEqual(['D', 'C', 'S']);

@@ -258,24 +258,26 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
   );
 
+  /** Os montantes da página fora da coluna mais à direita (a do saldo), lidos com «/» (0,6). */
+  function comMontantesDuvidososNaPagina(pagina: PaginaFicticia): PaginaFicticia {
+    const direita = Math.max(...pagina.palavras.map((w) => w.caixa.x1));
+    return {
+      ...pagina,
+      palavras: pagina.palavras.map((w) =>
+        w.caixa.x1 !== direita && /^-?[\d.]+,\d\d$/.test(w.texto)
+          ? { ...w, texto: w.texto.replace(',', '/') }
+          : w,
+      ),
+    };
+  }
+
   /** O layout com o montante com sinal, com os montantes lidos com «/» em vez da vírgula (0,6). */
   function comMontantesDuvidosos(): { ficticio: ExtratoFicticio; paginas: PaginaFicticia[] } {
     const { extrato: ficticio, paginas } = gerar({
       layout: 'coluna-com-sinal',
       extrato: { movimentos: 8 },
     });
-    const duvidosas = paginas.map((p) => {
-      const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
-      return {
-        ...p,
-        palavras: p.palavras.map((w) =>
-          w.caixa.x1 !== direita && /^-?[\d.]+,\d\d$/.test(w.texto)
-            ? { ...w, texto: w.texto.replace(',', '/') }
-            : w,
-        ),
-      };
-    });
-    return { ficticio, paginas: duvidosas };
+    return { ficticio, paginas: paginas.map(comMontantesDuvidososNaPagina) };
   }
 
   it('⚠️ com os saldos legíveis e os montantes duvidosos, lê todos os movimentos (#180)', () => {
@@ -366,43 +368,28 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     });
     const [primeira, ...outras] = paginas;
     if (!primeira) throw new Error('O gerador devia dar a 1.ª página.');
-    // Na 1.ª página, os montantes fora da coluna mais à direita (a do saldo) são os débitos.
-    const direita = Math.max(...primeira.palavras.map((w) => w.caixa.x1));
-    const duvidosa = {
-      ...primeira,
-      palavras: primeira.palavras.map((w) =>
-        w.caixa.x1 !== direita && /^[\d.]+,\d\d$/.test(w.texto)
-          ? { ...w, texto: w.texto.replace(',', '/') }
-          : w,
-      ),
-    };
-    return { ficticio, paginas: [duvidosa, ...outras] };
+    // Na 1.ª página, os montantes fora da coluna do saldo são os débitos.
+    return { ficticio, paginas: [comMontantesDuvidososNaPagina(primeira), ...outras] };
   }
 
-  it('⚠️ com as margens do extrato todo, o débito duvidoso da 1.ª página lê-se pelo título «Débito» (#196)', () => {
+  it.each([
     // A 1.ª página só tem a margem do saldo; as seguintes, as do crédito e do saldo. A 1.ª passa às
-    // margens do extrato todo (como na app), e a coluna do débito vem do título dela.
-    const { ficticio, paginas } = debitosDuvidososNaPrimeiraPagina();
-    const extrato = lerExtratoDePaginas(paginasLidas(paginas));
-    expect(extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido])).toEqual(
-      ficticio.movimentos.map((m) => [m.valor, m.saldo]),
-    );
-    expect(extrato.saldoInicial?.valor).toBe(ficticio.saldoInicial);
-    // Antes, o 1.º movimento largava-se, com o aviso «Linha sem montante ignorada».
-    expect(extrato.avisos).toEqual([
-      'O extrato não indica o saldo inicial; foi deduzido do primeiro movimento. Confirme-o.',
-    ]);
-  });
-
-  it('com a margem do débito noutra página, fica como hoje (#196)', () => {
+    // margens do extrato todo (como na app), e a coluna do débito vem do título dela. Antes, o 1.º
+    // movimento largava-se, com o aviso «Linha sem montante ignorada».
+    {
+      debitosLegiveis: false,
+      caso: '⚠️ o débito duvidoso da 1.ª página lê-se pelo título «Débito»',
+    },
     // A 2.ª página tem débitos legíveis: a margem do débito está no extrato todo, perto do título.
-    const { ficticio, paginas } = debitosDuvidososNaPrimeiraPagina(true);
+    { debitosLegiveis: true, caso: 'com a margem do débito noutra página, fica como hoje' },
+  ])('com as margens do extrato todo: $caso (#196)', ({ debitosLegiveis }) => {
+    const { ficticio, paginas } = debitosDuvidososNaPrimeiraPagina(debitosLegiveis);
     const extrato = lerExtratoDePaginas(paginasLidas(paginas));
     expect(extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido])).toEqual(
       ficticio.movimentos.map((m) => [m.valor, m.saldo]),
     );
     expect(extrato.saldoInicial?.valor).toBe(ficticio.saldoInicial);
-    // Os avisos de hoje: o saldo anterior do gerador não se lê como saldo inicial.
+    // O saldo anterior do gerador não se lê como saldo inicial: é o aviso de hoje.
     expect(extrato.avisos).toEqual([
       'O extrato não indica o saldo inicial; foi deduzido do primeiro movimento. Confirme-o.',
     ]);

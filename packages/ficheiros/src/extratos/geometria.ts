@@ -358,33 +358,21 @@ function xDoTitulo(
   return debaixo[Math.floor(debaixo.length / 2)] ?? titulo.caixa.x1;
 }
 
-/** O fim dos números duvidosos da página e se as margens são as do extrato todo (#180, #196). */
-interface Duvidas {
-  readonly duvidosos: readonly number[];
-  readonly doExtrato: boolean;
-}
-
 /**
- * ⚠️ As colunas dos montantes que vêm dos títulos de montante do cabeçalho à esquerda do saldo, sem
- * números contados, na mediana superior do fim dos números duvidosos debaixo de cada título (o
- * título mais próximo, até 8 % de W; os traços das células vazias não contam) ou, sem eles, no fim
- * do título. Juntam-se em dois casos: com uma só margem, a do saldo (debaixo do título «Saldo»; os
- * montantes lidos com dúvidas não fizeram margem, #180); e quando a página passa às margens do
- * extrato todo, só os títulos sem uma coluna perto, ou seja, que não são o título mais próximo de
- * nenhuma coluna (até 8 % de W, como no tipo das colunas; #196). Senão (também quando há margens
- * dos montantes, mas com poucos números para serem colunas), as colunas ficam como estão.
+ * ⚠️ Junta às colunas as dos títulos de montante do cabeçalho à esquerda do saldo (a última coluna)
+ * que não têm uma coluna perto, ou seja, que não são o título mais próximo de nenhuma (até 8 % de W,
+ * como no tipo das colunas; #196). Ficam sem números contados, na mediana superior do fim dos
+ * números duvidosos debaixo de cada título (o título mais próximo, até 8 % de W; os traços das
+ * células vazias não contam) ou, sem eles, no fim do título (#180).
  */
 function comColunasDosTitulos(
-  margens: readonly Margem[],
   colunas: readonly Coluna[],
   montantes: readonly PalavraDoCabecalho[],
   largura: number,
-  { duvidosos, doExtrato }: Duvidas,
+  duvidosos: readonly number[],
 ): readonly Coluna[] {
   const saldo = colunas.at(-1);
   if (!saldo) return colunas;
-  const soOSaldo = margens.length === 1 && tipoDaColuna(saldo.x, montantes, largura) === 'S';
-  if (!soOSaldo && !doExtrato) return colunas;
   const comColuna = new Set(colunas.map((c) => tituloMaisProximo(c.x, montantes, largura)));
   const dosTitulos = montantes.flatMap((p): Coluna[] => {
     const tipo = tipoDoTitulo(p.nome);
@@ -397,13 +385,16 @@ function comColunasDosTitulos(
 
 /**
  * ⚠️ As colunas: as margens com números suficientes, com o tipo pelo cabeçalho. A mais à direita é
- * sempre o saldo, e outra marcada S passa a V (por isso só se leem extratos com coluna de saldo).
+ * sempre o saldo, e outra marcada S passa a V (por isso só se leem extratos com coluna de saldo). Com
+ * uma só margem, a do saldo (debaixo do título «Saldo»), os montantes não fizeram margem (lidos com
+ * dúvidas, #180): juntam-se as colunas dos títulos (`comColunasDosTitulos`). Senão (também quando
+ * há margens dos montantes, mas com poucos números para serem colunas), ficam como estão.
  */
 function colunasDe(
   margens: readonly Margem[],
   montantes: readonly PalavraDoCabecalho[],
   largura: number,
-  duvidas: Duvidas,
+  duvidosos: readonly number[],
 ): readonly Coluna[] {
   const maior = Math.max(...margens.map((m) => m.numeros));
   const { poucos, muitos } = GEOMETRIA_EXTRATO.numerosPorColuna;
@@ -417,31 +408,34 @@ function colunasDe(
     const tipo = tipoDaColuna(m.x, montantes, largura);
     return { ...m, tipo: tipo === 'S' ? 'V' : tipo };
   });
-  return comColunasDosTitulos(margens, tipadas, montantes, largura, duvidas);
+  const [saldo] = tipadas;
+  const soOSaldo =
+    margens.length === 1 && saldo && tipoDaColuna(saldo.x, montantes, largura) === 'S';
+  return soOSaldo ? comColunasDosTitulos(tipadas, montantes, largura, duvidosos) : tipadas;
 }
 
-/** A geometria com estas margens (as da página ou, com `doExtrato`, as do extrato todo). */
+/** A geometria com estas margens; `duvidosos`, o fim dos números que não contam para elas (#180). */
 const comMargens = (
   base: Base,
   margens: readonly Margem[],
   largura: number,
-  duvidas: Duvidas,
+  duvidosos: readonly number[],
 ): GeometriaDaPagina => ({
   ...base,
   margens,
-  colunas: colunasDe(margens, base.montantesDoCabecalho, largura, duvidas),
+  colunas: colunasDe(margens, base.montantesDoCabecalho, largura, duvidosos),
 });
 
-/**
- * ⚠️ A geometria da tabela numa página: pelo primeiro cabeçalho (os repetidos saltam-se); sem
- * cabeçalho, a da página anterior (a começar na primeira linha, e com as margens dela se esta página
- * não tiver números); na 1.ª página sem cabeçalho, deduzida das linhas «data … valor». Devolve
- * `null` se não houver tabela. Não usa as margens do extrato todo: isso é o `geometriasDoExtrato`.
- */
-export function geometriaDaPagina(
+/** A geometria de uma página e o fim dos números duvidosos dela (#196: o extrato todo usa-os). */
+interface PaginaComDuvidosos {
+  readonly geometria: GeometriaDaPagina;
+  readonly duvidosos: readonly number[];
+}
+
+function geometriaComDuvidosos(
   pagina: PaginaLida,
   anterior?: GeometriaDaPagina | null,
-): GeometriaDaPagina | null {
+): PaginaComDuvidosos | null {
   const cabecalhos = encontrarCabecalhos(pagina.linhas);
   const [primeiro] = cabecalhos;
   // Da anterior vêm também as margens e as colunas, que o `comMargens` substitui.
@@ -454,25 +448,39 @@ export function geometriaDaPagina(
   const { margens, duvidosos } = margensDaPagina(pagina, base);
   const margensDaAnterior = primeiro ? [] : (anterior?.margens ?? []);
   const usadas = margens.length > 0 ? margens : margensDaAnterior;
-  return comMargens(base, usadas, pagina.largura, { duvidosos, doExtrato: false });
+  return { geometria: comMargens(base, usadas, pagina.largura, duvidosos), duvidosos };
+}
+
+/**
+ * ⚠️ A geometria da tabela numa página: pelo primeiro cabeçalho (os repetidos saltam-se); sem
+ * cabeçalho, a da página anterior (a começar na primeira linha, e com as margens dela se esta página
+ * não tiver números); na 1.ª página sem cabeçalho, deduzida das linhas «data … valor». Devolve
+ * `null` se não houver tabela. Não usa as margens do extrato todo: isso é o `geometriasDoExtrato`.
+ */
+export function geometriaDaPagina(
+  pagina: PaginaLida,
+  anterior?: GeometriaDaPagina | null,
+): GeometriaDaPagina | null {
+  return geometriaComDuvidosos(pagina, anterior)?.geometria ?? null;
 }
 
 /**
  * ⚠️ A geometria de cada página do extrato (`null` nas páginas sem tabela): cada página usa a última
  * geometria encontrada antes dela; no fim, as páginas com menos de 2 margens passam a usar as margens
  * do extrato todo, se este tiver pelo menos 2 com 3 números ou mais, mais as colunas dos títulos de
- * montante da página sem uma coluna perto (#196).
+ * montante da página sem uma coluna perto (`comColunasDosTitulos`, #196).
  */
 export function geometriasDoExtrato(paginas: readonly PaginaLida[]): (GeometriaDaPagina | null)[] {
   const [primeira] = paginas;
   if (!primeira) return [];
-  const geometrias: (GeometriaDaPagina | null)[] = [];
+  const lidas: (PaginaComDuvidosos | null)[] = [];
   let anterior: GeometriaDaPagina | null = null;
   for (const pagina of paginas) {
-    const geometria = geometriaDaPagina(pagina, anterior);
-    geometrias.push(geometria);
-    anterior = geometria ?? anterior;
+    const lida = geometriaComDuvidosos(pagina, anterior);
+    lidas.push(lida);
+    anterior = lida?.geometria ?? anterior;
   }
+  const geometrias = lidas.map((l) => l?.geometria ?? null);
   const doExtrato = agruparMargens(
     geometrias.flatMap(
       (g) => g?.margens.flatMap((m) => Array.from({ length: m.numeros }, () => m.x)) ?? [],
@@ -481,10 +489,17 @@ export function geometriasDoExtrato(paginas: readonly PaginaLida[]): (GeometriaD
     GEOMETRIA_EXTRATO.numerosPorColunaNoExtrato,
   );
   if (doExtrato.length < GEOMETRIA_EXTRATO.colunasMinimasNaPagina) return geometrias;
-  return geometrias.map((g, i) => {
-    const pagina = paginas[i] ?? primeira;
-    if (!g || g.margens.length >= GEOMETRIA_EXTRATO.colunasMinimasNaPagina) return g;
-    const { duvidosos } = margensDaPagina(pagina, g);
-    return comMargens(g, doExtrato, pagina.largura, { duvidosos, doExtrato: true });
+  return lidas.map((lida, i) => {
+    if (!lida || lida.geometria.margens.length >= GEOMETRIA_EXTRATO.colunasMinimasNaPagina) {
+      return lida?.geometria ?? null;
+    }
+    const { geometria, duvidosos } = lida;
+    const largura = paginas[i]?.largura ?? primeira.largura;
+    const comExtrato = comMargens(geometria, doExtrato, largura, duvidosos);
+    const { montantesDoCabecalho } = geometria;
+    return {
+      ...comExtrato,
+      colunas: comColunasDosTitulos(comExtrato.colunas, montantesDoCabecalho, largura, duvidosos),
+    };
   });
 }
