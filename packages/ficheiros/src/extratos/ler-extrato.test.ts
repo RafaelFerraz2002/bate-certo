@@ -258,9 +258,8 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
   );
 
-  it('com os saldos legíveis e os montantes duvidosos, lê-se pelos saldos, como a app', () => {
-    // Os montantes com «/» em vez da vírgula (confiança 0,6) não fazem margem: só a coluna do saldo
-    // fica, debaixo do título «Saldo», e a reconciliação tira os movimentos dos saldos.
+  /** O layout com o montante com sinal, com os montantes lidos com «/» em vez da vírgula (0,6). */
+  function comMontantesDuvidosos(): { ficticio: ExtratoFicticio; paginas: PaginaFicticia[] } {
     const { extrato: ficticio, paginas } = gerar({
       layout: 'coluna-com-sinal',
       extrato: { movimentos: 8 },
@@ -276,28 +275,130 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
         ),
       };
     });
-    const extrato = lerExtratoDePaginas(paginasLidas(duvidosas));
-    // Lê pelo menos 7 dos 8 movimentos, pela ordem e com o valor e o saldo do extrato fictício.
-    const lidos = extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido]);
-    const doFicticio = ficticio.movimentos.map((m) => [m.valor, m.saldo]);
-    expect(lidos.length).toBeGreaterThanOrEqual(doFicticio.length - 1);
-    expect(lidos).toEqual(doFicticio.slice(-lidos.length));
-    // O 1.º sem montante lido fica a 0 e larga-se (1A), mas nunca em silêncio: cada movimento que
-    // falta tem o seu aviso. Recuperá-lo é uma pergunta ao dono (2.ª ronda do review, PR #162).
-    const ignoradas = extrato.avisos.filter((a) => a.startsWith('Linha sem montante ignorada'));
-    expect(lidos.length + ignoradas.length).toBe(doFicticio.length);
+    return { ficticio, paginas: duvidosas };
+  }
+
+  it('⚠️ com os saldos legíveis e os montantes duvidosos, lê todos os movimentos (#180)', () => {
+    // Os montantes duvidosos não fazem margem: só a coluna do saldo fica, debaixo do título «Saldo».
+    // A coluna dos montantes vem do título «Montante», e o 1.º movimento já não se perde.
+    const { ficticio, paginas } = comMontantesDuvidosos();
+    const extrato = lerExtratoDePaginas(paginasLidas(paginas));
+    expect(extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido])).toEqual(
+      ficticio.movimentos.map((m) => [m.valor, m.saldo]),
+    );
+    expect(extrato.avisos.filter((a) => a.startsWith('Linha sem montante ignorada'))).toEqual([]);
   });
 
-  it('com Débito e Crédito, mas sem Saldo, lê-se como a app (decisão do dono, #81)', () => {
+  it('sem o título da coluna dos montantes, fica como hoje: o 1.º movimento larga-se, com os avisos (#180)', () => {
+    const { ficticio, paginas } = comMontantesDuvidosos();
+    const semTitulo = paginas.map((p) => ({
+      ...p,
+      palavras: p.palavras.filter((w) => w.texto !== 'Montante'),
+    }));
+    const extrato = lerExtratoDePaginas(paginasLidas(semTitulo));
+    // Pela ordem e com o valor e o saldo do extrato fictício, menos o 1.º, que fica a 0 e se larga.
+    const lidos = extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido]);
+    expect(lidos).toEqual(ficticio.movimentos.slice(1).map((m) => [m.valor, m.saldo]));
+    expect(extrato.avisos.filter((a) => a.startsWith('Linha sem montante ignorada'))).toHaveLength(
+      1,
+    );
+    expect(extrato.avisos).toContain(
+      'O extrato não indica o saldo inicial; foi deduzido do primeiro movimento. Confirme-o.',
+    );
+  });
+
+  it('⚠️ o 1.º movimento com o montante duvidoso recupera-se pela coluna do título «Débito» (#180)', () => {
+    // O exemplo do #180: débitos «-10/00» e «-20/00», saldos 90,00 e 70,00, sem saldo inicial
+    // escrito. Antes, só saía o 2.º movimento e o saldo inicial 90,00.
+    const linhas = agruparEmLinhas([
+      palavra('Data', 80, 130),
+      palavra('Descritivo', 300, 130),
+      palavra('Débito', 1100, 130),
+      palavra('Saldo', 1480, 130),
+      palavra('02-03-2026', 80, 170),
+      palavra('Compra', 300, 170),
+      palavra('-10/00', 1100, 170),
+      palavra('90,00', 1480, 170),
+      palavra('05-03-2026', 80, 210),
+      palavra('Renda', 300, 210),
+      palavra('-20/00', 1100, 210),
+      palavra('70,00', 1480, 210),
+    ]);
+    const extrato = lerExtratoDePaginas([{ largura: 1656, numero: 1, linhas }]);
+    expect(extrato.movimentos.map((m) => [m.valor, m.lado, m.saldoLido])).toEqual([
+      [1000, 'D', 9000],
+      [2000, 'D', 7000],
+    ]);
+    expect(extrato.saldoInicial?.valor).toBe(10_000);
+  });
+
+  it('com Débito e Crédito, mas sem Saldo, dá erro (decisão do dono, #173)', () => {
     // O layout com Débito e Crédito, sem a coluna mais à direita (o «Saldo» e os saldos): a coluna
-    // do crédito passa por saldo e não há erro (a validar num ticket à parte).
+    // mais à direita fica debaixo de «Crédito». A app lia-a como a do saldo, e os movimentos saíam
+    // errados sem erro nenhum.
     const { paginas } = gerar({ layout: 'debito-credito', extrato: { movimentos: 12 } });
     const semSaldo = paginas.map((p) => {
       const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
       return { ...p, palavras: p.palavras.filter((w) => w.caixa.x1 !== direita) };
     });
-    expect(lerExtratoDePaginas(paginasLidas(semSaldo)).movimentos.length).toBeGreaterThan(0);
+    expect(() => lerExtratoDePaginas(paginasLidas(semSaldo))).toThrow(ERRO);
+    // Com «Débito» à direita (as colunas trocadas, sem acentos e em maiúsculas), também.
+    const TROCADOS: Readonly<Record<string, string>> = { Crédito: 'DEBITO', Débito: 'CREDITO' };
+    const trocadas = semSaldo.map((p) => ({
+      ...p,
+      palavras: p.palavras.map((w) => ({ ...w, texto: TROCADOS[w.texto] ?? w.texto })),
+    }));
+    expect(() => lerExtratoDePaginas(paginasLidas(trocadas))).toThrow(ERRO);
   });
+
+  it('com a 1.ª página sem cabeçalho e «Crédito» à direita numa página seguinte, dá erro (#173)', () => {
+    // A 1.ª página, sem cabeçalho, tem a tabela deduzida, sem títulos: a coluna mais à direita não
+    // diz o que é. O cabeçalho da 2.ª diz que é a do crédito, e isso prevalece.
+    const linhasSemTitulos = (y: number): ItemDeTexto[] => [
+      palavra('02-03-2026', 80, y),
+      palavra('Compra', 300, y),
+      palavra('10,00', 1100, y),
+      palavra('03-03-2026', 80, y + 40),
+      palavra('Venda', 300, y + 40),
+      palavra('20,00', 1300, y + 40),
+      palavra('04-03-2026', 80, y + 80),
+      palavra('Renda', 300, y + 80),
+      palavra('30,00', 1100, y + 80),
+    ];
+    const primeira = { largura: 1656, numero: 1, linhas: agruparEmLinhas(linhasSemTitulos(130)) };
+    const cabecalho = [
+      palavra('Data', 80, 130),
+      palavra('Descritivo', 300, 130),
+      palavra('Débito', 1086, 130),
+      palavra('Crédito', 1272, 130),
+    ];
+    const segunda = {
+      largura: 1656,
+      numero: 2,
+      linhas: agruparEmLinhas([...cabecalho, ...linhasSemTitulos(170)]),
+    };
+    expect(() => lerExtratoDePaginas([primeira, segunda])).toThrow(ERRO);
+    // Sem nenhuma página a dizer que é Débito ou Crédito, a tabela deduzida lê-se, como antes.
+    expect(lerExtratoDePaginas([primeira]).movimentos.length).toBeGreaterThan(0);
+  });
+
+  it.each(['Saldo', 'Valor', 'SALDOS'])(
+    'com Débito e Crédito e uma coluna mais à direita debaixo de «%s» (como os do Millennium e da CCA), lê-se (#173)',
+    (titulo) => {
+      const { extrato: ficticio, paginas } = gerar({
+        layout: 'debito-credito',
+        extrato: { movimentos: 12 },
+      });
+      const comTitulo = paginas.map((p) => ({
+        ...p,
+        palavras: p.palavras.map((w) => (w.texto === 'Saldo' ? { ...w, texto: titulo } : w)),
+      }));
+      const extrato = lerExtratoDePaginas(paginasLidas(comTitulo));
+      expect(extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido])).toEqual(
+        ficticio.movimentos.map((m) => [m.valor, m.saldo]),
+      );
+    },
+  );
 
   it('todas as linhas largadas por não terem montante (o saldo não muda): dá erro', () => {
     const linhas = agruparEmLinhas([

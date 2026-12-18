@@ -1,7 +1,12 @@
 // Portado da app Gabinete 1.10.30: app/template.html (textLines, sem a chamada a
 // pdfjsLib.Util.transform) e app/parser.js (prepLines). Mudanças: funções puras que recebem os itens
 // de texto já transformados (a extração do PDF e o OCR são outros tickets); tolerâncias com nome,
-// num só objeto; tipos readonly; sem estado global e sem alterar a página recebida.
+// num só objeto; tipos readonly; sem estado global e sem alterar a página recebida. Desvio (erro da
+// app; #128): o negrito desenhado duas vezes compara-se também com os pedaços já colados que a
+// palavra sobrepõe (começa antes do meio deles), e não só com as palavras já juntas (com «Transfer»
+// e duas cópias de «ência», a app dava «Transferência ência»). Desvio (erro da app; #128): a caixa
+// de dois pedaços colados fica com o fundo mais baixo dos dois, e não com o do 1.º (com um acento à
+// parte antes da letra, como o OCR o dá muitas vezes, a app usava o fundo do acento como linha de base).
 //
 // O primeiro passo do leitor de extratos em PDF (#74): o texto da página (do PDF ou do OCR) passa a
 // palavras com a sua caixa, agrupadas em linhas, e depois a linhas limpas (sem o negrito desenhado
@@ -156,27 +161,35 @@ function estaColada(anterior: Palavra, palavra: Palavra): boolean {
   );
 }
 
-/** Junta dois pedaços: o texto seguido, a confiança menor e a caixa dos dois (a base da primeira). */
+/**
+ * Junta dois pedaços: o texto seguido, a confiança menor e a caixa dos dois, com o fundo mais baixo
+ * (um acento à parte, por cima da letra, não sobe a linha de base da palavra).
+ */
 const juntar = (anterior: Palavra, palavra: Palavra): Palavra => ({
   texto: anterior.texto + palavra.texto,
   caixa: {
     x0: anterior.caixa.x0,
     y0: Math.min(anterior.caixa.y0, palavra.caixa.y0),
     x1: Math.max(anterior.caixa.x1, palavra.caixa.x1),
-    y1: anterior.caixa.y1,
+    y1: Math.max(anterior.caixa.y1, palavra.caixa.y1),
   },
   confianca: Math.min(anterior.confianca, palavra.confianca),
 });
 
 function limparPalavras(palavras: readonly Palavra[]): Palavra[] {
   const limpas: Palavra[] = [];
+  /** Os pedaços que ficaram, antes de se juntarem: o negrito repetido compara-se também com eles. */
+  const pedacos: Palavra[] = [];
   const ordenadas = palavras
     .filter((p) => p.texto.trim() !== '')
     .map((p) => ({ ...p, texto: p.texto.trim() }))
     .sort(porX);
   for (const palavra of ordenadas) {
     const anterior = limpas.at(-1);
-    if (eNegritoRepetido(limpas, palavra)) continue;
+    // Entre os pedaços, só os que a palavra sobrepõe: duas letras iguais seguidas («rr») não são negrito.
+    const sobrepostos = pedacos.filter((p) => palavra.caixa.x0 < (p.caixa.x0 + p.caixa.x1) / 2);
+    if (eNegritoRepetido(limpas, palavra) || eNegritoRepetido(sobrepostos, palavra)) continue;
+    pedacos.push(palavra);
     if (anterior && estaColada(anterior, palavra))
       limpas[limpas.length - 1] = juntar(anterior, palavra);
     else limpas.push(palavra);

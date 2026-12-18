@@ -510,6 +510,123 @@ describe('geometriaDaPagina: as colunas', () => {
     expect(geometria?.colunas).toEqual([{ x: 1150, numeros: 3, tipo: 'S' }]);
   });
 
+  it('⚠️ com uma só coluna, debaixo de «Saldo», as dos montantes vêm dos títulos do cabeçalho (#180)', () => {
+    // Os montantes lidos com dúvidas («12/34», confiança 0,6) não fazem margem: as colunas do débito
+    // e do crédito ficam no fim dos títulos, sem números contados.
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        ...cabecalhoSimples(100),
+        ...movimentos(140, 3, ['12/34', 1150], ['900,00', 1580]),
+      ]),
+    );
+    expect(geometria?.margens).toEqual([{ x: 1580, numeros: 3 }]);
+    expect(geometria?.colunas).toEqual([
+      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1350, numeros: 0, tipo: 'C' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+    // Com «Montante», uma coluna V.
+    const comMontante = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Montante', 1150, 100),
+        ate('Saldo', 1580, 100),
+        ...movimentos(140, 3, ['-12/34', 1150], ['900,00', 1580]),
+      ]),
+    );
+    expect(tipos(comMontante)).toEqual(['V', 'S']);
+  });
+
+  it('⚠️ a coluna de um título que não acaba onde acabam os montantes fica na margem deles (#180)', () => {
+    // «Débito» acaba em 1100 (por exemplo, centrado na coluna), e os montantes duvidosos acabam em
+    // 1150, a mais do que a tolerância das colunas (2,5 % de W) do fim do título.
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Débito', 1100, 100),
+        ate('Saldo', 1580, 100),
+        ...movimentos(140, 3, ['12/34', 1150], ['900,00', 1580]),
+      ]),
+    );
+    expect(geometria?.colunas).toEqual([
+      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+  });
+
+  it('⚠️ os traços das células vazias não contam para a coluna de um título (#180)', () => {
+    // Os traços acabam no fim do título (1100), e o único montante duvidoso em 1150: com os traços,
+    // a mediana ficava em 1100, a mais da tolerância da leitura do montante.
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Débito', 1100, 100),
+        ate('Saldo', 1580, 100),
+        ...movimento(140, ['10/00', 1150], ['900,00', 1580]),
+        ...movimentos(180, 2, ['-', 1100], ['910,00', 1580]),
+      ]),
+    );
+    expect(geometria?.colunas).toEqual([
+      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+  });
+
+  it('⚠️ com um número par de montantes duvidosos debaixo de um título, a coluna fica na mediana superior (#180)', () => {
+    // Fins em 1100 e 1108: o do meio de cima, 1108 (nem a média, 1104, nem o de baixo, 1100).
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Débito', 1100, 100),
+        ate('Saldo', 1580, 100),
+        ...movimento(140, ['10/00', 1108], ['900,00', 1580]),
+        ...movimento(180, ['20/00', 1100], ['880,00', 1580]),
+        ...movimento(220, ['870,00', 1580]),
+      ]),
+    );
+    expect(geometria?.colunas).toEqual([
+      { x: 1108, numeros: 0, tipo: 'D' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+  });
+
+  it('⚠️ numa página sem margens, com as da anterior, as colunas dos títulos ficam nos números duvidosos dela (#180)', () => {
+    const cabecalho = [
+      em('Data', 80, 100),
+      em('Descritivo', 440, 100),
+      ate('Débito', 1100, 100),
+      ate('Saldo', 1580, 100),
+    ];
+    const anterior = geometriaDaPagina(
+      paginaCom([...cabecalho, ...movimentos(140, 3, ['12/34', 1150], ['900,00', 1580])]),
+    );
+    // A página seguinte, sem cabeçalho, só com números duvidosos (também os saldos).
+    const geometria = geometriaDaPagina(
+      paginaCom(movimentos(100, 3, ['12/34', 1150], ['900/00', 1580])),
+      anterior,
+    );
+    expect(geometria?.colunas).toEqual([
+      { x: 1150, numeros: 0, tipo: 'D' },
+      { x: 1580, numeros: 3, tipo: 'S' },
+    ]);
+  });
+
+  it('sem títulos de montante à esquerda do saldo, a coluna do saldo fica sozinha, como hoje (#180)', () => {
+    const geometria = geometriaDaPagina(
+      paginaCom([
+        em('Data', 80, 100),
+        em('Descritivo', 440, 100),
+        ate('Saldo', 1580, 100),
+        ...movimentos(140, 3, ['12/34', 1150], ['900,00', 1580]),
+      ]),
+    );
+    expect(geometria?.colunas).toEqual([{ x: 1580, numeros: 3, tipo: 'S' }]);
+  });
+
   it('tolerância margemDepoisDoDescritivo: só contam os números que acabam depois de descritivo + 12 % de W', () => {
     // 440 + 198,72 = 638,72.
     const margens = (x1: number): number[] =>

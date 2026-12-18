@@ -206,11 +206,43 @@ describe('numerosDaLinha', () => {
     expect(comLixo).toMatchObject({ valor: 1234, confianca: 0.8, x1: 550 });
   });
 
-  it('⚠️ o fim de um número com separador de milhares fica um carácter antes (como na app)', () => {
-    // Em «1.234,56» (8 caracteres, 10 px cada), a app conta o algarismo depois de «1.23» como lixo dos
-    // decimais no cálculo do fim (o valor lê-se bem). A geometria das colunas (#78) usa este fim.
+  it('o fim de um número com separador de milhares é o do último algarismo (erro da app; #128)', () => {
+    // Em «1.234,56» (8 caracteres, 10 px cada), a app contava o algarismo depois de «1.23» como lixo
+    // dos decimais no cálculo do fim, e o fim ficava em 570. A geometria das colunas (#78) usa este fim.
     const [numero] = numerosDaLinha([p('1.234,56', 500, 580)], 0);
-    expect(numero).toMatchObject({ valor: 123456, confianca: 1, x1: 570 });
+    expect(numero).toMatchObject({ valor: 123456, confianca: 1, x1: 580 });
+    // O fim conta com o lixo pela mesma leitura que dá os cêntimos: «1.234» é 1,23 € e o 4 é lixo.
+    const [comLixo] = numerosDaLinha([p('1.234', 500, 550)], 0);
+    expect(comLixo).toMatchObject({ valor: 123, confianca: 0.8, x1: 540 });
+    const [zerosNoFim] = numerosDaLinha([p('12,3400', 500, 570)], 0);
+    expect(zerosNoFim).toMatchObject({ valor: 1234, confianca: 1, x1: 550 });
+  });
+
+  it('«300» «00D» guarda o D ao juntar os decimais (erro da app; #128)', () => {
+    expect(numerosDaLinha([p('300', 500, 530), p('00D', 535, 565)], 0)).toMatchObject([
+      { valor: 30000, sinal: -1, texto: '300.00D', x0: 500, x1: 555 },
+    ]);
+  });
+
+  it('junta os decimais à parte a uma parte inteira de mais de 3 algarismos (erro da app; #128)', () => {
+    // A app só os juntava a 1 a 3 algarismos: «1234» lia-se sozinho, 12,34 €, e «,56» perdia-se.
+    expect(numerosDaLinha([p('1234', 500, 540), p(',56', 540, 570)], 0)).toMatchObject([
+      { valor: 123456, confianca: 1, texto: '1234,56', x0: 500, x1: 570 },
+    ]);
+  });
+
+  it('quando a junção com os pedaços da esquerda não se lê, o montante da direita lê-se sozinho (erro da app; #128)', () => {
+    // A app juntava «1234» a «567,89» («1234 567,89» não é um número) e perdia os dois. Agora o
+    // montante lê-se, e o «1234» lê-se como se estivesse sozinho (sem separador decimal, 0,4).
+    expect(numerosDaLinha([p('1234', 500, 540), p('567,89', 550, 610)], 0)).toMatchObject([
+      { valor: 1234, confianca: 0.4, texto: '1234', x0: 500, x1: 540 },
+      { valor: 56789, confianca: 1, texto: '567,89', x0: 550, x1: 610 },
+    ]);
+    // Se nem os decimais à parte se juntam num número («1234» «,56789»), cada pedaço tenta ler-se
+    // sozinho: «1234» lê-se, e «,56789», que não é um número, não.
+    expect(numerosDaLinha([p('1234', 500, 540), p(',56789', 540, 600)], 0)).toMatchObject([
+      { valor: 1234, confianca: 0.4, texto: '1234', x0: 500, x1: 540 },
+    ]);
   });
 
   it('o modo conta corrente chega à leitura de cada número', () => {

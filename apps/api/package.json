@@ -10,6 +10,7 @@
     "build": "vite build",
     "start": "vite build && node --enable-source-maps dist/main.js",
     "typecheck": "tsc --noEmit",
+    "criar-admin": "vite build && node dist/criar-admin.js",
     "test": "vitest run --passWithNoTests --exclude \"**/*.lento.test.*\"",
     "gerar-migracao": "drizzle-kit generate",
     "migrar": "drizzle-kit migrate",

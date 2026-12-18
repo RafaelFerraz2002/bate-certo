@@ -50,6 +50,19 @@ jobs:
         with:
           postgres-version: '15'
           password: ${{ env.BATE_CERTO_PG_SENHA_SUPERUTILIZADOR }}
+      # O modelo do OCR (#83, #192), fora do repositório: o por 4.0.0 best_int do pacote npm
+      # @tesseract.js-data/por 1.0.0, conferido pelo SHA-256 do pacote antes de se abrir (o código
+      # confere também o do modelo). Os caminhos são relativos ao RUNNER_TEMP, por causa do Windows.
+      - name: Modelo do OCR
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          npm pack @tesseract.js-data/por@1.0.0 --silent
+          echo "e9d54a379afab14fbd18530fc6a6e6cc8f7c0be2799c74be854eda920aabddac  tesseract.js-data-por-1.0.0.tgz" | sha256sum -c -
+          tar -xzf tesseract.js-data-por-1.0.0.tgz package/4.0.0_best_int/por.traineddata.gz
+          mkdir -p modelo-ocr
+          mv package/4.0.0_best_int/por.traineddata.gz modelo-ocr/
+          echo "BATE_CERTO_PASTA_MODELO_OCR=$RUNNER_TEMP/modelo-ocr" >> "$GITHUB_ENV"
       - run: pnpm test:lento
         env:
           BATE_CERTO_PG_SUPERUTILIZADOR: ${{ steps.postgres.outputs.connection-uri }}

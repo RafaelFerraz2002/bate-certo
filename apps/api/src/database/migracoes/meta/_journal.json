@@ -15,6 +15,20 @@
       "when": 1796934180566,
       "tag": "0001_rls-e-permissoes",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797342218669,
+      "tag": "0002_utilizadores-sessoes-registo",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797342224970,
+      "tag": "0003_permissoes-utilizadores-sessoes-registo",
+      "breakpoints": true
     }
   ]
 }

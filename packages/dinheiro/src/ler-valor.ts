@@ -1,5 +1,5 @@
 // Portado da app Gabinete 1.10.30: app/parser.js (parseNum). Mudanças: regras de separadores do
-// GL-10 (1.234 = 1 234,00 €, a app lia 12,34 €); só valores escritos por pessoas — os formatos dos
+// GL-10 (1.234 = 1 234,00 €, a app lia 1,23 €); só valores escritos por pessoas — os formatos dos
 // bancos e o lixo do OCR (D/C, 12,34-, confiança) ficam no leitor de extratos (#75); resultado sem
 // exceções, com o erro em português.
 //

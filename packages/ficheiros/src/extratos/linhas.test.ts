@@ -129,6 +129,72 @@ describe('limparLinhas', () => {
     expect(resultado.linhas[0]?.texto).toBe('Transferência');
   });
 
+  it('um pedaço colado desenhado duas vezes (negrito) entra uma só vez (erro da app; #128)', () => {
+    // A app comparava o 2.º «ência» com a palavra já junta («Transferência») e deixava-o ficar:
+    // «Transferência ência».
+    const resultado = limparLinhas(
+      pagina(
+        linhaCom([
+          palavra('Transfer', 100, 180),
+          palavra('ência', 181, 231),
+          palavra('ência', 182, 232),
+        ]),
+      ),
+    );
+    expect(textos(resultado)).toEqual([['Transferência']]);
+    // Letras iguais seguidas, uma por pedaço («rr»), não são negrito: só se sobrepõem as cópias.
+    const letraALetra = limparLinhas(
+      pagina(linhaCom([...'Correio'].map((letra, i) => palavra(letra, 100 + i * 7, 107 + i * 7)))),
+    );
+    expect(textos(letraALetra)).toEqual([['Correio']]);
+  });
+
+  describe('a caixa dos pedaços colados fica com o fundo mais baixo dos dois (erro da app; #128)', () => {
+    // O OCR dá muitas vezes o acento como um pedaço à parte, por cima da letra (fundo mais alto).
+    // A app ficava com o fundo do 1.º pedaço: com o acento primeiro, o fundo da palavra era o do acento.
+    const acento = (x0: number, x1: number): Palavra => palavra('´', x0, x1, { y0: 170, y1: 192 });
+    const juntos = (...palavras: Palavra[]): Palavra | undefined =>
+      limparLinhas(pagina(linhaCom(palavras))).linhas[0]?.palavras[0];
+
+    it('o acento primeiro e a letra depois: o fundo é o da letra', () => {
+      expect(juntos(acento(100, 110), palavra('E', 110, 124))?.caixa).toEqual({
+        x0: 100,
+        y0: 170,
+        x1: 124,
+        y1: 200,
+      });
+    });
+
+    it('a letra primeiro e o acento depois: o fundo continua a ser o da letra', () => {
+      expect(juntos(palavra('E', 100, 114), acento(114, 124))?.caixa).toEqual({
+        x0: 100,
+        y0: 170,
+        x1: 124,
+        y1: 200,
+      });
+    });
+
+    it('com os fundos iguais, fica esse fundo', () => {
+      expect(juntos(palavra('AB', 100, 140, { y0: 178 }), palavra('CD', 140, 180))?.caixa).toEqual({
+        x0: 100,
+        y0: 178,
+        x1: 180,
+        y1: 200,
+      });
+    });
+
+    it('com o acento primeiro, a linha fica com o fundo da letra e cola o pedaço seguinte', () => {
+      // O fundo da linha é o fim de um movimento (movimentos.ts); com o do acento, ficava 8 px acima.
+      const so = limparLinhas(pagina(linhaCom([acento(100, 110), palavra('E', 110, 124)])));
+      expect(so.linhas[0]).toMatchObject({ texto: '´E', y0: 170, y1: 200 });
+      // «ra» tem 12 px de altura: cola-se a menos de 6 px do fundo da palavra. Com o fundo do acento
+      // (8 px acima), a app deixava-o à parte: «´E ra».
+      const ra = palavra('ra', 124, 140, { y0: 188, y1: 200 });
+      const comRa = limparLinhas(pagina(linhaCom([acento(100, 110), palavra('E', 110, 124), ra])));
+      expect(textos(comRa)).toEqual([['´Era']]);
+    });
+  });
+
   it('tolerâncias coladaMinimo e coladaMaximo: junta só entre −0,5 e 0,1 × altura de distância', () => {
     // Altura 20: junta de −10 a 2 px (exclusive).
     const comDistancia = (distancia: number): string[] =>

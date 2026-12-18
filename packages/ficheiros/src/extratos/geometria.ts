@@ -4,7 +4,11 @@
 // limites e palavras do cabeçalho com nome, num só objeto congelado; tipos readonly; as colunas das
 // datas só existem as duas juntas (é só assim que a app as usa, no resolveDates); a expressão das
 // palavras da data de lançamento junta as três da app numa só (o corte do ponto no fim não fazia
-// nada). A regra fica igual.
+// nada). A regra fica igual, mais uma regra nova (⚠️ decisão do dono, 2026-12-14, #180; a app
+// perdia o 1.º movimento): com uma só margem, a do saldo (debaixo do título «Saldo»), os montantes
+// (lidos com dúvidas) não fizeram margem, e as colunas deles vêm dos títulos de montante do cabeçalho
+// à esquerda do saldo («Débito», «Crédito», «Valor»…), na margem dos números duvidosos debaixo de
+// cada um, sem os traços das células vazias (ou no fim do título); sem esses títulos, fica como na app.
 //
 // O segundo passo do leitor de extratos em PDF (#78): em cada página, onde está a tabela dos
 // movimentos. O cabeçalho (Data, Descritivo, Débito, Crédito, Saldo…) diz onde começa o descritivo,
@@ -132,7 +136,10 @@ export interface GeometriaDaPagina {
   readonly inferida: boolean;
   /** As margens direitas dos números, da esquerda para a direita. */
   readonly margens: readonly Margem[];
-  /** As colunas de montantes, da esquerda para a direita; a última é sempre o saldo (S). */
+  /**
+   * As colunas de montantes, da esquerda para a direita; a última é sempre o saldo (S). As que vêm
+   * dos títulos do cabeçalho (#180) não contam números (`numeros` 0).
+   */
   readonly colunas: readonly Coluna[];
 }
 
@@ -143,8 +150,15 @@ const nomeDe = (texto: string): string => normalizarTexto(texto).replace(/[:|]/g
 /** O x do meio de uma caixa. */
 export const centro = (caixa: Caixa): number => (caixa.x0 + caixa.x1) / 2;
 
-const temLado = (nome: string): boolean =>
-  PALAVRAS.debito.test(nome) || PALAVRAS.credito.test(nome) || PALAVRAS.saldo.test(nome);
+/** O tipo de uma palavra de montante do cabeçalho. */
+function tipoDoTitulo(nome: string): TipoDeColuna {
+  if (PALAVRAS.debito.test(nome)) return 'D';
+  if (PALAVRAS.credito.test(nome)) return 'C';
+  return PALAVRAS.saldo.test(nome) ? 'S' : 'V';
+}
+
+/** Débito, crédito ou saldo (o valor não tem lado). */
+const temLado = (nome: string): boolean => tipoDoTitulo(nome) !== 'V';
 
 const abreCabecalho = (nome: string): boolean =>
   PALAVRAS.descritivo.test(nome) || temLado(nome) || PALAVRAS.comecaPorData.test(nome);
@@ -271,26 +285,36 @@ function agruparMargens(xs: readonly number[], tolerancia: number, minimo: numbe
     .map((g) => ({ x: g[Math.floor(g.length / 2)] ?? 0, numeros: g.length }));
 }
 
-/** ⚠️ As margens direitas dos números da tabela, à direita do descritivo. */
-function margensDaPagina(pagina: PaginaLida, base: Base): Margem[] {
+/**
+ * ⚠️ As margens direitas dos números da tabela, à direita do descritivo, e o fim dos números que não
+ * contam para elas (lidos com dúvidas: as colunas pelos títulos do cabeçalho, #180, ficam lá).
+ */
+function margensDaPagina(
+  pagina: PaginaLida,
+  base: Base,
+): { margens: Margem[]; duvidosos: number[] } {
   const { largura } = pagina;
   const xMinimo = base.descritivoX + largura * GEOMETRIA_EXTRATO.margemDepoisDoDescritivo;
-  const xs = pagina.linhas
+  const numeros = pagina.linhas
     .slice(base.primeiraLinha)
-    .flatMap((l) => numerosDaLinha(l.palavras, xMinimo))
-    .filter((n) => n.confianca === GEOMETRIA_EXTRATO.confiancaDasMargens)
-    .map((n) => n.x1);
+    .flatMap((l) => numerosDaLinha(l.palavras, xMinimo));
+  const conta = (n: { confianca: number }): boolean =>
+    n.confianca === GEOMETRIA_EXTRATO.confiancaDasMargens;
+  const xs = numeros.filter(conta).map((n) => n.x1);
+  // Os traços (o zero de uma célula vazia) não são montantes: não dizem onde acaba a coluna.
+  const duvidosos = numeros.filter((n) => !conta(n) && !n.traco).map((n) => n.x1);
   const { poucos, muitos } = GEOMETRIA_EXTRATO.numerosPorColuna;
   const minimo = xs.length < GEOMETRIA_EXTRATO.muitosNumerosNaPagina ? poucos : muitos;
-  return agruparMargens(xs, largura * GEOMETRIA_EXTRATO.toleranciaDasColunas, minimo);
+  const margens = agruparMargens(xs, largura * GEOMETRIA_EXTRATO.toleranciaDasColunas, minimo);
+  return { margens, duvidosos };
 }
 
-/** ⚠️ O tipo pela palavra de montante do cabeçalho mais próxima (do fim ou do meio), até 8 % de W. */
-export function tipoDaColuna(
+/** A palavra de montante do cabeçalho mais próxima de `x` (do fim ou do meio), até 8 % de W. */
+function tituloMaisProximo(
   x: number,
   montantes: readonly PalavraDoCabecalho[],
   largura: number,
-): TipoDeColuna {
+): PalavraDoCabecalho | undefined {
   let maisProxima: PalavraDoCabecalho | undefined;
   let distancia = Number.POSITIVE_INFINITY;
   for (const palavra of montantes) {
@@ -300,11 +324,60 @@ export function tipoDaColuna(
       maisProxima = palavra;
     }
   }
-  if (!maisProxima || distancia >= largura * GEOMETRIA_EXTRATO.distanciaAoCabecalho) return 'V';
-  const { nome } = maisProxima;
-  if (PALAVRAS.debito.test(nome)) return 'D';
-  if (PALAVRAS.credito.test(nome)) return 'C';
-  return PALAVRAS.saldo.test(nome) ? 'S' : 'V';
+  return distancia < largura * GEOMETRIA_EXTRATO.distanciaAoCabecalho ? maisProxima : undefined;
+}
+
+/** ⚠️ O tipo pela palavra de montante do cabeçalho mais próxima (do fim ou do meio), até 8 % de W. */
+export function tipoDaColuna(
+  x: number,
+  montantes: readonly PalavraDoCabecalho[],
+  largura: number,
+): TipoDeColuna {
+  const titulo = tituloMaisProximo(x, montantes, largura);
+  return titulo ? tipoDoTitulo(titulo.nome) : 'V';
+}
+
+/**
+ * O x da coluna de um título: a mediana superior do fim dos números duvidosos debaixo dele (com um
+ * número par, a de cima, como nas margens), ou o fim dele.
+ */
+function xDoTitulo(
+  titulo: PalavraDoCabecalho,
+  duvidosos: readonly number[],
+  montantes: readonly PalavraDoCabecalho[],
+  largura: number,
+): number {
+  const debaixo = duvidosos
+    .filter((x) => tituloMaisProximo(x, montantes, largura) === titulo)
+    .toSorted((a, b) => a - b);
+  return debaixo[Math.floor(debaixo.length / 2)] ?? titulo.caixa.x1;
+}
+
+/**
+ * ⚠️ Com uma só margem, a do saldo (debaixo do título «Saldo»), os montantes não fizeram margem (lidos
+ * com dúvidas, #180): as colunas deles vêm dos títulos de montante à esquerda do saldo, sem números
+ * contados, na mediana superior do fim dos números duvidosos debaixo de cada título (o título mais
+ * próximo, até 8 % de W; os traços das células vazias não contam) ou, sem eles, no fim do título.
+ * Senão (também quando há margens dos montantes, mas com poucos números para serem colunas), as
+ * colunas ficam como estão.
+ */
+function comColunasDosTitulos(
+  margens: readonly Margem[],
+  colunas: readonly Coluna[],
+  cabecalho: { montantes: readonly PalavraDoCabecalho[]; duvidosos: readonly number[] },
+  largura: number,
+): readonly Coluna[] {
+  const { montantes, duvidosos } = cabecalho;
+  const [saldo] = colunas;
+  if (!saldo || margens.length > 1 || tipoDaColuna(saldo.x, montantes, largura) !== 'S') {
+    return colunas;
+  }
+  const dosTitulos = montantes.flatMap((p): Coluna[] => {
+    const tipo = tipoDoTitulo(p.nome);
+    const x = xDoTitulo(p, duvidosos, montantes, largura);
+    return tipo !== 'S' && x < saldo.x ? [{ x, numeros: 0, tipo }] : [];
+  });
+  return [...dosTitulos.sort((a, b) => a.x - b.x), saldo];
 }
 
 /**
@@ -315,7 +388,8 @@ function colunasDe(
   margens: readonly Margem[],
   montantes: readonly PalavraDoCabecalho[],
   largura: number,
-): Coluna[] {
+  duvidosos: readonly number[],
+): readonly Coluna[] {
   const maior = Math.max(...margens.map((m) => m.numeros));
   const { poucos, muitos } = GEOMETRIA_EXTRATO.numerosPorColuna;
   const minimo = Math.max(
@@ -323,21 +397,24 @@ function colunasDe(
     maior * GEOMETRIA_EXTRATO.fracaoDaColunaMaior,
   );
   const colunas = margens.filter((m) => m.numeros >= minimo);
-  return colunas.map((m, i) => {
+  const tipadas = colunas.map((m, i): Coluna => {
     if (i === colunas.length - 1) return { ...m, tipo: 'S' };
     const tipo = tipoDaColuna(m.x, montantes, largura);
     return { ...m, tipo: tipo === 'S' ? 'V' : tipo };
   });
+  return comColunasDosTitulos(margens, tipadas, { montantes, duvidosos }, largura);
 }
 
+/** A geometria com estas margens; `duvidosos`, o fim dos números que não contam para elas (#180). */
 const comMargens = (
   base: Base,
   margens: readonly Margem[],
   largura: number,
+  duvidosos: readonly number[] = [],
 ): GeometriaDaPagina => ({
   ...base,
   margens,
-  colunas: colunasDe(margens, base.montantesDoCabecalho, largura),
+  colunas: colunasDe(margens, base.montantesDoCabecalho, largura, duvidosos),
 });
 
 /**
@@ -359,9 +436,10 @@ export function geometriaDaPagina(
       ? { ...anterior, primeiraLinha: 0, linhasASaltar: [] }
       : baseInferida(pagina);
   if (!base) return null;
-  const margens = margensDaPagina(pagina, base);
+  const { margens, duvidosos } = margensDaPagina(pagina, base);
   const margensDaAnterior = primeiro ? [] : (anterior?.margens ?? []);
-  return comMargens(base, margens.length > 0 ? margens : margensDaAnterior, pagina.largura);
+  const usadas = margens.length > 0 ? margens : margensDaAnterior;
+  return comMargens(base, usadas, pagina.largura, duvidosos);
 }
 
 /**

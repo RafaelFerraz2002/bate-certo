@@ -4,7 +4,14 @@
 // alterar as linhas (devolve um resultado novo, em vez de apagar `r.dates` e escrever nas linhas);
 // datas em `DataCivil` (#64), por isso uma data que não existe no calendário (30/02) descarta-se como
 // as outras datas inválidas, em vez de passar; constantes com nome; a condição da DDMM «fraca» que
-// comparava os algarismos da palavra com os da data sai, porque era sempre verdadeira.
+// comparava os algarismos da palavra com os da data sai, porque era sempre verdadeira. Desvios
+// (erros da app; #128): o AAAA-MMDD com um dia e um mês possíveis vem antes do DDMM-AAAA (na app, o
+// DDMM-AAAA apanhava o AAAA-MMDD, que nunca se lia); o DDMM-AAAA impossível lê-se como na app; as
+// datas que não existem não contam para a ordem dia/mês, para a posição do ano curto nem para o ano
+// de referência; com uma só data lida, na coluna da data-valor (ou depois de outra que se
+// descartou), o lançamento preenche-se com ela e fica `dataPreenchida`; as janelas somam os meses com
+// o ano certo (na app, na passagem do ano ficavam mais curtas); o período deduzido não acaba antes do
+// início do cabeçalho, nem começa depois do fim.
 //
 // As datas de um extrato em PDF (#76): cada palavra lê-se sozinha (`lerDataExtrato`), e depois as
 // datas das linhas resolvem-se em conjunto (`resolverDatas`): a ordem dia/mês e o ano das datas
@@ -29,8 +36,8 @@ export const DATAS_EXTRATO = Object.freeze({
   /** O ano de 2 algarismos soma-se a este: 26 → 2026. */
   seculoDoAnoCurto: 2000,
   /**
-   * A data de lançamento descarta-se fora de [início − 1 mês, fim + 1 mês]. Como na app, o mês conta
-   * no número AAAAMMDD (menos 100), por isso na passagem do ano a janela fica mais curta.
+   * A data de lançamento descarta-se fora de [início − 1 mês, fim + 1 mês]. Como na app, o dia fica
+   * igual (31/03 menos 1 mês dá «31/02», e a janela começa a 1/03), mas o ano muda com o mês.
    */
   folgaDoLancamentoMeses: 1,
   /** A data-valor tem mais 2 meses de folga para cada lado da janela do lançamento. */
@@ -84,7 +91,6 @@ const completa = (ano: number, mes: number, dia: number): DataLida => ({
 
 type Formato = (texto: string, contexto: ContextoData) => DataLida | null;
 
-/** Os formatos, pela ordem da app: o primeiro que servir ganha. */
 /** Um formato de data completa: a expressão e o grupo do ano, do mês e do dia. */
 const completaPor =
   (formato: RegExp, ano: number, mes: number, dia: number): Formato =>
@@ -93,6 +99,23 @@ const completaPor =
     return m ? completa(inteiro(m[ano]), inteiro(m[mes]), inteiro(m[dia])) : null;
   };
 
+/** O formato, só quando dá uma data completa com um dia e um mês possíveis. */
+const comDiaEMesPossiveis =
+  (formato: Formato): Formato =>
+  (t, contexto) => {
+    const data = formato(t, contexto);
+    return data?.tipo === 'completa' && !mesEDiaPossiveis(data.mes, data.dia) ? null : data;
+  };
+
+/** AAAAMMDD ou AAAA-MMDD, com o ano entre 1990 e 2100 (exclusive). */
+const anoSemSeparadores: Formato = (t) => {
+  const m = /^(\d{4})[-/.:]?(\d{2})(\d{2})$/.exec(t);
+  const ano = inteiro(m?.[1]);
+  const { acimaDe, abaixoDe } = DATAS_EXTRATO.anoSemSeparadores;
+  return m && ano > acimaDe && ano < abaixoDe ? completa(ano, inteiro(m[2]), inteiro(m[3])) : null;
+};
+
+/** Os formatos, pela ordem da app (menos o AAAA-MMDD possível, #128): o primeiro que servir ganha. */
 const FORMATOS: readonly Formato[] = [
   completaPor(/^(\d{4})[-/.:](\d{1,2})[-/.:](\d{1,2})$/, 1, 2, 3),
   completaPor(/^(\d{1,2})[-/.:](\d{1,2})[-/.:](\d{4})$/, 3, 2, 1),
@@ -102,15 +125,12 @@ const FORMATOS: readonly Formato[] = [
     const [a, b, c] = [inteiro(m[1]), inteiro(m[2]), inteiro(m[3])];
     return mesEDiaPossiveis(b, a) || mesEDiaPossiveis(b, c) ? { tipo: 'anoCurto', a, b, c } : null;
   },
+  // Com um dia e um mês possíveis, o AAAA-MMDD vem antes do DDMM-AAAA: «2012-1203» é 3/12/2012.
+  comDiaEMesPossiveis(anoSemSeparadores),
+  // «0503-2026» é 5/03/2026. Com o dia ou o mês impossível, lê-se como na app e descarta-se depois,
+  // no seu lugar entre as datas da linha («3113-2026» antes de uma data-valor, #128).
   completaPor(/^(\d{2})(\d{2})[-/.:](\d{4})$/, 3, 2, 1),
-  (t) => {
-    const m = /^(\d{4})[-/.:]?(\d{2})(\d{2})$/.exec(t);
-    const ano = inteiro(m?.[1]);
-    const { acimaDe, abaixoDe } = DATAS_EXTRATO.anoSemSeparadores;
-    return m && ano > acimaDe && ano < abaixoDe
-      ? completa(ano, inteiro(m[2]), inteiro(m[3]))
-      : null;
-  },
+  anoSemSeparadores,
   (t) => {
     const m = /^(\d{1,2})[-/.:,](\d{2})$/.exec(t);
     return m ? { tipo: 'curta', a: inteiro(m[1]), b: inteiro(m[2]), fraca: false } : null;
@@ -130,7 +150,7 @@ const FORMATOS: readonly Formato[] = [
  * ⚠️ Lê uma data de uma palavra (ou de «5 DE MARCO DE 2026»), sem a pontuação à volta: AAAA-MM-DD,
  * DD-MM-AAAA, DD-MM-AA ou AA-MM-DD, DDMM-AAAA, AAAAMMDD ou AAAA-MMDD (ano entre 1990 e 2100), curtas
  * D-MM, DD.MM ou DD,MM, DDMM (só na zona das datas) e D DE MÊS DE AAAA. Devolve `null` se não for.
- * Como na app, o DDMM-AAAA vem antes e apanha o AAAA-MMDD («2026-0305» dá o mês 26, que se descarta).
+ * Possível nos dois, o AAAA-MMDD ganha ao DDMM-AAAA («2012-1203» é 3/12/2012; «0503-2026», 5/03/2026).
  */
 export function lerDataExtrato(texto: string, contexto: ContextoData = {}): DataLida | null {
   const semPontuacao = texto.replace(/^\D+/, '').replace(/\D+$/, '');
@@ -187,6 +207,19 @@ export class ErroDatasExtrato extends Error {
 /** O número AAAAMMDD de uma data, como na app (para as janelas). */
 const chave = (data: DataCivil): number => data.ano * 10_000 + data.mes * 100 + data.dia;
 
+/**
+ * O número AAAAMMDD da data com `meses` a mais (ou a menos), com o mesmo dia, como na app, mas com o
+ * ano certo na passagem do ano (na app, 1/01/2026 menos 1 mês dava 2026-00-01).
+ */
+function chaveMaisMeses(data: DataCivil, meses: number): number {
+  const total = data.ano * 12 + data.mes - 1 + meses;
+  const ano = Math.floor(total / 12);
+  return chave({ ano, mes: total - ano * 12 + 1, dia: data.dia });
+}
+
+/** Um ano bissexto, para saber se o dia existe no mês em algum ano (29/02 existe). */
+const ANO_BISSEXTO = 2000;
+
 /** A data, se existir no calendário (as regras são as da `DataCivil`). */
 export function dataCivilSeExistir(ano: number, mes: number, dia: number): DataCivil | null {
   try {
@@ -198,12 +231,14 @@ export function dataCivilSeExistir(ano: number, mes: number, dia: number): DataC
 
 /**
  * ⚠️ Mês primeiro (MM-DD) nas datas curtas se mais datas ficam dentro do período assim do que como
- * DD-MM. Num período de mais de 2 meses, qualquer mês conta; no empate, dia primeiro.
+ * DD-MM. Só contam as datas que existem (em algum ano); num período de mais de 2 meses, qualquer mês
+ * conta; no empate, dia primeiro.
  */
 function mesPrimeiro(linhas: readonly LinhaComDatas[], periodo: PeriodoDoCabecalho): boolean {
   const { inicio, fim } = periodo;
   const noPeriodo = (mes: number, dia: number): boolean =>
     mesEDiaPossiveis(mes, dia) &&
+    dataCivilSeExistir(ANO_BISSEXTO, mes, dia) !== null &&
     (!inicio ||
       !fim ||
       mes === inicio.mes ||
@@ -219,20 +254,34 @@ function mesPrimeiro(linhas: readonly LinhaComDatas[], periodo: PeriodoDoCabecal
   return mesDia > diaMes;
 }
 
-/** ⚠️ Ano de 2 algarismos: AA-MM-DD se a 1.ª parte varia menos do que a 3.ª; senão, DD-MM-AA. */
+/** A data de ano curto existe lida como AA-MM-DD ou como DD-MM-AA. */
+const anoCurtoExiste = ({ a, b, c }: { a: number; b: number; c: number }): boolean =>
+  dataCivilSeExistir(DATAS_EXTRATO.seculoDoAnoCurto + a, b, c) !== null ||
+  dataCivilSeExistir(DATAS_EXTRATO.seculoDoAnoCurto + c, b, a) !== null;
+
+/**
+ * ⚠️ Ano de 2 algarismos: AA-MM-DD se a 1.ª parte varia menos do que a 3.ª; senão, DD-MM-AA. Só contam
+ * as datas que existem lidas de uma das duas maneiras.
+ */
 function anoCurtoPrimeiro(linhas: readonly LinhaComDatas[]): boolean {
   const curtas = linhas
     .flatMap((l) => l.datas.map((d) => d.data))
-    .filter((d) => d.tipo === 'anoCurto');
+    .filter((d) => d.tipo === 'anoCurto')
+    .filter(anoCurtoExiste);
   return new Set(curtas.map((d) => d.a)).size < new Set(curtas.map((d) => d.c)).size;
 }
 
 type DiaMesAno = Omit<Extract<DataLida, { tipo: 'completa' }>, 'tipo'>;
 
-/** O ano mais frequente nas datas completas (no empate, o menor), como o ano de referência da app. */
+/**
+ * O ano mais frequente nas datas completas que existem (no empate, o menor), como o ano de referência
+ * da app.
+ */
 function anoMaisFrequente(completas: readonly DiaMesAno[]): number | undefined {
   const contagem = new Map<number, number>();
-  for (const { ano } of completas) contagem.set(ano, (contagem.get(ano) ?? 0) + 1);
+  for (const { ano, mes, dia } of completas) {
+    if (dataCivilSeExistir(ano, mes, dia)) contagem.set(ano, (contagem.get(ano) ?? 0) + 1);
+  }
   const [primeiro] = [...contagem].sort(([anoA, a], [anoB, b]) => b - a || anoA - anoB);
   return primeiro?.[0] || undefined;
 }
@@ -289,30 +338,62 @@ const naJanela = (data: DataCivil, janela: Janela): boolean =>
 
 /** ⚠️ As janelas do lançamento e da data-valor, em números AAAAMMDD, como na app. */
 function janelas(periodo: PeriodoDoCabecalho): { lancamento: Janela; valor: Janela } {
-  const lancamento = {
-    de: periodo.inicio ? chave(periodo.inicio) - 100 * DATAS_EXTRATO.folgaDoLancamentoMeses : 0,
-    ate: periodo.fim
-      ? chave(periodo.fim) + 100 * DATAS_EXTRATO.folgaDoLancamentoMeses
-      : Number.POSITIVE_INFINITY,
+  const janela = (meses: number): Janela => ({
+    de: periodo.inicio ? chaveMaisMeses(periodo.inicio, -meses) : Number.NEGATIVE_INFINITY,
+    ate: periodo.fim ? chaveMaisMeses(periodo.fim, meses) : Number.POSITIVE_INFINITY,
+  });
+  const { folgaDoLancamentoMeses, folgaDaDataValorMeses } = DATAS_EXTRATO;
+  return {
+    lancamento: janela(folgaDoLancamentoMeses),
+    valor: janela(folgaDoLancamentoMeses + folgaDaDataValorMeses),
   };
-  const folga = 100 * DATAS_EXTRATO.folgaDaDataValorMeses;
-  return { lancamento, valor: { de: lancamento.de - folga, ate: lancamento.ate + folga } };
 }
 
-/** O lançamento e a data-valor: pelas colunas do cabeçalho, ou a 1.ª e a 2.ª data. */
-function escolherDatas(
-  datas: readonly { data: DataCivil; x: number }[],
+/** Uma data resolvida da linha, com o x e a posição entre as datas lidas da linha. */
+interface DataResolvida {
+  readonly data: DataCivil;
+  readonly x: number;
+  readonly posicao: number;
+}
+
+/**
+ * Uma data sozinha é a data-valor se estiver mais perto da coluna dela ou, sem colunas, se não for
+ * a 1.ª data lida da linha (a de antes descartou-se).
+ */
+const eDataValor = (
+  { x, posicao }: DataResolvida,
   colunas: LinhaComDatas['colunasDasDatas'],
-): [DataCivil | undefined, DataCivil | undefined] {
+): boolean =>
+  colunas ? Math.abs(x - colunas.valor) < Math.abs(x - colunas.lancamento) : posicao > 0;
+
+type DuasDatas = [DataCivil | undefined, DataCivil | undefined];
+
+/** Com duas ou mais datas, o lançamento e a data-valor pelas colunas, se forem datas diferentes. */
+function pelasColunas(
+  datas: readonly DataResolvida[],
+  colunas: LinhaComDatas['colunasDasDatas'],
+): DuasDatas | null {
+  if (datas.length < 2 || !colunas) return null;
+  // No empate, fica a mais à esquerda.
+  const maisPerto = (x: number): DataResolvida =>
+    datas.reduce((melhor, d) => (Math.abs(d.x - x) < Math.abs(melhor.x - x) ? d : melhor));
+  const lancamento = maisPerto(colunas.lancamento);
+  const valor = maisPerto(colunas.valor);
+  return lancamento !== valor ? [lancamento.data, valor.data] : null;
+}
+
+/**
+ * O lançamento e a data-valor: pelas colunas do cabeçalho, ou a 1.ª e a 2.ª data. Uma data sozinha
+ * serve as duas, menos se for a data-valor: aí o lançamento fica por preencher.
+ */
+function escolherDatas(
+  datas: readonly DataResolvida[],
+  colunas: LinhaComDatas['colunasDasDatas'],
+): DuasDatas {
   const [primeira, segunda] = datas;
-  if (primeira && segunda && colunas) {
-    // No empate, fica a mais à esquerda.
-    const maisPerto = (x: number): { data: DataCivil; x: number } =>
-      datas.reduce((melhor, d) => (Math.abs(d.x - x) < Math.abs(melhor.x - x) ? d : melhor));
-    const lancamento = maisPerto(colunas.lancamento);
-    const valor = maisPerto(colunas.valor);
-    if (lancamento !== valor) return [lancamento.data, valor.data];
-  }
+  const porColunas = pelasColunas(datas, colunas);
+  if (porColunas) return porColunas;
+  if (primeira && !segunda && eDataValor(primeira, colunas)) return [undefined, primeira.data];
   return [primeira?.data, (segunda ?? primeira)?.data];
 }
 
@@ -324,9 +405,9 @@ function datasDasLinhas(linhas: readonly LinhaComDatas[], contexto: Contexto): D
   const { lancamento: janelaLancamento, valor: janelaValor } = janelas(contexto.periodo);
   let anterior = contexto.periodo.inicio;
   return linhas.map((linha) => {
-    const datas = linha.datas.flatMap(({ data, x }) => {
+    const datas = linha.datas.flatMap(({ data, x }, posicao) => {
       const resolvida = resolverData(data, contexto);
-      return resolvida ? [{ data: resolvida, x }] : [];
+      return resolvida ? [{ data: resolvida, x, posicao }] : [];
     });
     let [lancamento, valor] = escolherDatas(datas, linha.colunasDasDatas);
     if (lancamento && !naJanela(lancamento, janelaLancamento)) lancamento = undefined;
@@ -357,13 +438,24 @@ function corrigirForaDeOrdem(linhas: readonly DatasDaLinha[]): DatasDaLinha[] {
   return corrigidas;
 }
 
+const maisCedo = (a: DataCivil, b: DataCivil | undefined): DataCivil =>
+  b && compararDatas(b, a) < 0 ? b : a;
+const maisTarde = (a: DataCivil, b: DataCivil | undefined): DataCivil =>
+  b && compararDatas(b, a) > 0 ? b : a;
+
+/**
+ * O período do cabeçalho; o que faltar deduz-se das datas de lançamento, sem acabar antes do início
+ * do cabeçalho nem começar depois do fim.
+ */
 function periodoResolvido(
   periodo: PeriodoDoCabecalho,
   linhas: readonly DatasDaLinha[],
 ): PeriodoResolvido {
   const ordenadas = linhas.map((l) => l.dataLancamento).sort(compararDatas);
-  const inicio = periodo.inicio ?? ordenadas[0];
-  const fim = periodo.fim ?? ordenadas.at(-1);
+  const [primeira] = ordenadas;
+  const ultima = ordenadas.at(-1);
+  const inicio = periodo.inicio ?? (primeira && maisCedo(primeira, periodo.fim));
+  const fim = periodo.fim ?? (ultima && maisTarde(ultima, periodo.inicio));
   return {
     ...(inicio && { inicio }),
     ...(fim && { fim }),
