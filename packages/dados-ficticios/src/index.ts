@@ -31,6 +31,7 @@ export type {
 } from './lancamentos.ts';
 export {
   LARGURA_PAGINA,
+  LAYOUTS_EXTRATO,
   MAXIMO_MONTANTE_NA_PAGINA,
   MAXIMO_MOVIMENTOS_POR_PAGINA,
   type Caixa,
@@ -39,4 +40,5 @@ export {
   type PaginaFicticia,
   type PalavraFicticia,
 } from './paginas.ts';
+export { DIGITALIZACAO, pdfComTexto, pdfDigitalizado, type OpcoesDigitalizacao } from './pdfs.ts';
 export type { AlteracaoRuido, OpcoesRuido, PaginasComRuido, TipoRuido } from './ruido.ts';
