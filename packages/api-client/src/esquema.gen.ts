@@ -76,7 +76,7 @@ export interface components {
         };
         RecusaDaSessao: {
             /** @enum {string} */
-            codigo: "credenciais_invalidas" | "password_atual_errada" | "password_conhecida" | "password_curta" | "password_igual" | "password_longa" | "password_temporaria" | "sem_sessao";
+            codigo: "credenciais_invalidas" | "password_atual_errada" | "password_conhecida" | "password_curta" | "password_igual" | "password_longa" | "password_so_espacos" | "password_temporaria" | "sem_sessao";
             mensagem: string;
         };
         PedidoMudarPassword: {
@@ -147,7 +147,7 @@ export interface operations {
                     "application/json": components["schemas"]["RespostaSessao"];
                 };
             };
-            /** @description O pedido não cumpre o contrato (campos em falta, vazios ou longos demais). */
+            /** @description O pedido não cumpre o contrato (campos em falta, vazios ou longos demais) ou o JSON está mal formado. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -214,7 +214,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Uma recusa da sessão: a password nova não cumpre as regras ou é igual à atual. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais). */
+            /** @description Uma recusa da sessão: a password nova não cumpre as regras ou é igual à atual. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais) ou o JSON está mal formado. */
             400: {
                 headers: {
                     [name: string]: unknown;

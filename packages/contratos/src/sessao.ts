@@ -35,7 +35,7 @@ export const respostaSessao = z
       nomeUtilizador: z.string(),
       papel: z.enum(['administrador', 'colaborador']),
     }),
-    /** Com a password temporária, só se pode mudar a password ou sair. */
+    /** Com a password temporária, só se pode mudar a password, sair ou ver quem sou. */
     passwordTemporaria: z.boolean(),
   })
   .meta({ id: 'RespostaSessao' });
@@ -59,6 +59,7 @@ export const CODIGOS_DE_RECUSA_DA_SESSAO = [
   'password_curta',
   'password_igual',
   'password_longa',
+  'password_so_espacos',
   'password_temporaria',
   'sem_sessao',
 ] as const;

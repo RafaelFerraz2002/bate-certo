@@ -10,6 +10,7 @@ const CONHECIDA = 'password123456789';
 
 const MENSAGEM_CURTA = 'A password tem de ter pelo menos 15 caracteres.';
 const MENSAGEM_LONGA = `A password pode ter até ${COMPRIMENTO_MAXIMO_DA_PASSWORD} caracteres.`;
+const MENSAGEM_SO_ESPACOS = 'A password não pode ter só espaços.';
 const MENSAGEM_CONHECIDA =
   'Esta password está numa lista de passwords conhecidas e fáceis de adivinhar. Escolha outra.';
 
@@ -83,6 +84,24 @@ describe('validarPasswordNova', () => {
 
   it('não corta os espaços: contam como caracteres', () => {
     expect(validarPasswordNova(`  ${'a'.repeat(13)}`)).toEqual({ valida: true });
+  });
+
+  it('recusa uma password só com espaços, de qualquer tipo (decisão do dono, 2026-12-23)', () => {
+    for (const espacos of [
+      ' '.repeat(15),
+      '\t'.repeat(15),
+      '\u00a0'.repeat(20), // espaço inseparável
+      `${' '.repeat(10)}\u3000\n\t\u2003 `, // espaços de vários tipos
+      '\u200b'.repeat(15), // de largura zero: não se vê
+    ]) {
+      expect(validarPasswordNova(espacos), JSON.stringify(espacos)).toEqual({
+        valida: false,
+        motivo: 'so_espacos',
+        mensagem: MENSAGEM_SO_ESPACOS,
+      });
+    }
+    // Basta um carácter que não seja um espaço.
+    expect(validarPasswordNova(`${' '.repeat(14)}a`)).toEqual({ valida: true });
   });
 
   it('recusa as passwords da lista de conhecidas (ADR-004, secção 9)', () => {

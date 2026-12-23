@@ -27,7 +27,7 @@
             }
           },
           "400": {
-            "description": "O pedido não cumpre o contrato (campos em falta, vazios ou longos demais).",
+            "description": "O pedido não cumpre o contrato (campos em falta, vazios ou longos demais) ou o JSON está mal formado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -122,7 +122,7 @@
             "description": "Mudou a password; as outras sessões da pessoa terminaram."
           },
           "400": {
-            "description": "Uma recusa da sessão: a password nova não cumpre as regras ou é igual à atual. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais).",
+            "description": "Uma recusa da sessão: a password nova não cumpre as regras ou é igual à atual. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais) ou o JSON está mal formado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -297,6 +297,7 @@
               "password_curta",
               "password_igual",
               "password_longa",
+              "password_so_espacos",
               "password_temporaria",
               "sem_sessao"
             ]

@@ -40,6 +40,7 @@ const admin = inject('pgAdmin');
 const [gabineteFicticio] = criarGerador(SEMENTE_DOS_TESTES).gabinetes();
 
 // Passwords inventadas para os testes.
+const JSON_MAL_FORMADO = 'O JSON do pedido está mal formado.';
 const PASSWORD = 'oliveira-torta-no-quintal';
 const NOVA = 'amendoeira-em-flor-no-algarve';
 const CONHECIDA = '1q2w3e4r5t6y7u8i9o0p';
@@ -350,6 +351,18 @@ describe('entrar (POST /api/sessao)', () => {
     expect(vi.mocked(confirmarPassword)).not.toHaveBeenCalled();
     expect(await falhas(pessoa)).toBe(0);
   });
+
+  it('um JSON mal formado também dá o 400 do contrato, sem repetir o que veio (a password)', async () => {
+    for (const body of ['{', `{"password":${PASSWORD}}`]) {
+      const resposta = await fetch(`${endereco}/api/sessao`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body,
+      });
+      expect(resposta.status).toBe(400);
+      expect(pedidoInvalido.parse(await resposta.json()).message).toEqual([JSON_MAL_FORMADO]);
+    }
+  });
 });
 
 describe('mudanças na conta durante o hash (entre a confirmação e a sessão)', () => {
@@ -644,11 +657,12 @@ describe('password temporária', () => {
 });
 
 describe('mudar a password (POST /api/sessao/password)', () => {
-  it('recusa a password nova curta, conhecida ou igual à atual, sem mudar nada', async () => {
+  it('recusa a password nova curta, só com espaços, conhecida ou igual à atual, sem mudar nada', async () => {
     const pessoa = await criarPessoa();
     const token = await entrarComToken(pessoa);
     const casos = [
       ['curta-demais', 'password_curta'],
+      [' '.repeat(15), 'password_so_espacos'],
       [CONHECIDA, 'password_conhecida'],
       [PASSWORD, 'password_igual'],
       // A mesma password noutra forma Unicode (NFKC) também é a mesma.

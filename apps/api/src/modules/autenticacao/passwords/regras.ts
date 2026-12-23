@@ -1,6 +1,7 @@
 // Regras de uma password nova (ADR-004, secção 1; #165): pelo menos 15 caracteres, no máximo os do
-// contrato do login (#51), e fora da lista de passwords conhecidas. Sem regras de composição ("uma maiúscula e um símbolo") nem mudanças
-// periódicas obrigatórias, que levam a passwords piores (NIST SP 800-63B-4, secção 3.1.1.2).
+// contrato do login (#51), sem ser só espaços e fora da lista de passwords conhecidas. Sem regras de
+// composição ("uma maiúscula e um símbolo") nem mudanças periódicas obrigatórias, que levam a
+// passwords piores (NIST SP 800-63B-4, secção 3.1.1.2).
 
 import { COMPRIMENTO_MAXIMO_DA_PASSWORD } from '@bate-certo/contratos';
 import { normalizarPassword } from './normalizar.ts';
@@ -13,7 +14,8 @@ export const COMPRIMENTO_MINIMO = 15;
 const CONHECIDAS: ReadonlySet<string> = new Set(PASSWORDS_CONHECIDAS);
 
 export type ValidacaoPassword =
-  { valida: true } | { valida: false; motivo: 'curta' | 'longa' | 'conhecida'; mensagem: string };
+  | { valida: true }
+  | { valida: false; motivo: 'curta' | 'longa' | 'so_espacos' | 'conhecida'; mensagem: string };
 
 /**
  * Diz se uma password nova cumpre as regras. A password conta-se na forma NFKC, a mesma do hash
@@ -37,6 +39,14 @@ export function validarPasswordNova(password: string): ValidacaoPassword {
       valida: false,
       motivo: 'curta',
       mensagem: `A password tem de ter pelo menos ${COMPRIMENTO_MINIMO} caracteres.`,
+    };
+  }
+  // Só espaços, também os de largura zero, adivinha-se depressa (decisão do dono, 2026-12-23).
+  if (/^[\s\p{Default_Ignorable_Code_Point}]+$/u.test(normalizada)) {
+    return {
+      valida: false,
+      motivo: 'so_espacos',
+      mensagem: 'A password não pode ter só espaços.',
     };
   }
   if (CONHECIDAS.has(normalizada.toLowerCase())) {

@@ -16,10 +16,11 @@ const ESPERA =
 const MENSAGENS: Readonly<Record<CodigoDeRecusaDaSessao, string>> = {
   credenciais_invalidas: `Não foi possível entrar: o nome de utilizador ou a password não estão certos. ${ESPERA}`,
   password_atual_errada: `A password atual não está certa. ${ESPERA}`,
-  // As três seguintes levam a mensagem das regras da password (validarPasswordNova).
+  // As quatro seguintes levam a mensagem das regras da password (validarPasswordNova).
   password_conhecida: 'A password nova está numa lista de passwords conhecidas.',
   password_curta: 'A password nova é demasiado curta.',
   password_longa: 'A password nova é demasiado longa.',
+  password_so_espacos: 'A password nova não pode ter só espaços.',
   password_igual: 'A password nova tem de ser diferente da atual.',
   password_temporaria: 'A password é temporária: mude-a antes de continuar.',
   sem_sessao: 'A sessão acabou ou não existe: entre outra vez na app.',

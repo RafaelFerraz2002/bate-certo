@@ -3,7 +3,8 @@
 // Confirmar uma password faz-se em três passos, para a espera depois de falhas valer também com
 // tentativas ao mesmo tempo e sem prender uma ligação à base de dados durante o hash:
 // 1. numa transação, tranca-se a conta (`for no key update`), vê-se se está à espera e, se não estiver,
-//    conta-se já a tentativa como falha;
+//    conta-se já a tentativa como falha. Se a API cair antes do passo 3, ou se a gravação dele
+//    falhar, a falha fica contada mas sem linha no registo ⚠️ (aceite pelo dono, 2026-12-23);
 // 2. fora da transação, calcula-se o hash (sempre um, mesmo quando já se sabe que falha: o tempo de
 //    resposta é o do hash, e não denuncia a conta; fica só a diferença de uma escrita pequena na
 //    base de dados, de milissegundos, entre uma conta ativa e as outras ⚠️);
@@ -31,7 +32,7 @@ import { DURACAO_MAXIMA_MS, INATIVIDADE_MAXIMA_MS, sessaoValida } from './valida
 export interface SessaoDoPedido {
   readonly id: number;
   readonly utilizador: Omit<SessaoGuardada['utilizador'], 'ativo' | 'passwordTemporaria'>;
-  /** Com a password temporária, só se pode mudar a password ou sair. */
+  /** Com a password temporária, só se pode mudar a password, sair ou ver quem sou. */
   readonly passwordTemporaria: boolean;
 }
 
@@ -48,6 +49,7 @@ const RECUSA_DA_REGRA = {
   curta: 'password_curta',
   // O contrato já recusa uma password longa com 400; esta é a de quem chama o serviço sem ele.
   longa: 'password_longa',
+  so_espacos: 'password_so_espacos',
   conhecida: 'password_conhecida',
 } as const satisfies Record<
   Extract<ValidacaoPassword, { valida: false }>['motivo'],

@@ -36,7 +36,7 @@ const SEM_SESSAO = { description: 'Sem uma sessão válida.', standardSchema: re
 
 /** Um corpo que não cumpre o contrato: recusado pela validação, antes da rota (o corpo do Nest). */
 const PEDIDO_INVALIDO =
-  'O pedido não cumpre o contrato (campos em falta, vazios ou longos demais).';
+  'O pedido não cumpre o contrato (campos em falta, vazios ou longos demais) ou o JSON está mal formado.';
 
 @Controller('sessao')
 export class SessaoController {
