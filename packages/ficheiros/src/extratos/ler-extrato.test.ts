@@ -258,24 +258,26 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
     'Não encontrei movimentos neste PDF (é preciso um extrato com coluna de saldo).',
   );
 
+  /** Os montantes da página fora da coluna mais à direita (a do saldo), lidos com «/» (0,6). */
+  function comMontantesDuvidososNaPagina(pagina: PaginaFicticia): PaginaFicticia {
+    const direita = Math.max(...pagina.palavras.map((w) => w.caixa.x1));
+    return {
+      ...pagina,
+      palavras: pagina.palavras.map((w) =>
+        w.caixa.x1 !== direita && /^-?[\d.]+,\d\d$/.test(w.texto)
+          ? { ...w, texto: w.texto.replace(',', '/') }
+          : w,
+      ),
+    };
+  }
+
   /** O layout com o montante com sinal, com os montantes lidos com «/» em vez da vírgula (0,6). */
   function comMontantesDuvidosos(): { ficticio: ExtratoFicticio; paginas: PaginaFicticia[] } {
     const { extrato: ficticio, paginas } = gerar({
       layout: 'coluna-com-sinal',
       extrato: { movimentos: 8 },
     });
-    const duvidosas = paginas.map((p) => {
-      const direita = Math.max(...p.palavras.map((w) => w.caixa.x1));
-      return {
-        ...p,
-        palavras: p.palavras.map((w) =>
-          w.caixa.x1 !== direita && /^-?[\d.]+,\d\d$/.test(w.texto)
-            ? { ...w, texto: w.texto.replace(',', '/') }
-            : w,
-        ),
-      };
-    });
-    return { ficticio, paginas: duvidosas };
+    return { ficticio, paginas: paginas.map(comMontantesDuvidososNaPagina) };
   }
 
   it('⚠️ com os saldos legíveis e os montantes duvidosos, lê todos os movimentos (#180)', () => {
@@ -330,6 +332,110 @@ describe('lerExtratoDePaginas: a coluna de saldo', () => {
       [2000, 'D', 7000],
     ]);
     expect(extrato.saldoInicial?.valor).toBe(10_000);
+  });
+
+  /**
+   * O exemplo do #196, com o extrato do gerador: os débitos primeiro (a 1.ª página, só com eles e
+   * com os montantes lidos com «/» em vez da vírgula) e os créditos depois (as páginas seguintes,
+   * legíveis). Os movimentos ficam com as datas pela ordem de antes e os saldos voltam a fazer-se.
+   * Com `debitosLegiveis`, a 2.ª página leva também 3 débitos legíveis (dos créditos, trocados).
+   */
+  function debitosDuvidososNaPrimeiraPagina(debitosLegiveis = false): {
+    ficticio: ExtratoFicticio;
+    paginas: PaginaFicticia[];
+  } {
+    const gerador = criarGerador(SEMENTE_COM_CREDITOS);
+    const [conta] = gerador.gabinetes()[0]?.empresas[0]?.contas ?? [];
+    if (!conta) throw new Error('O gerador devia dar uma conta.');
+    const original = gerador.extrato(conta, { movimentos: 12 });
+    const debitos = original.movimentos.filter((m) => m.valor < 0);
+    const creditos = original.movimentos
+      .filter((m) => m.valor > 0)
+      .map((m, i) => (debitosLegiveis && i < 3 ? { ...m, valor: cents(-Math.abs(m.valor)) } : m));
+    if (debitos.length < 2 || creditos.length < 3) {
+      throw new Error('O extrato do gerador devia ter 2 débitos e 3 créditos ou mais.');
+    }
+    let saldo: number = original.saldoInicial;
+    const movimentos = [...debitos, ...creditos].map((m, i) => {
+      const { dataLancamento, dataValor } = original.movimentos[i] ?? m;
+      saldo += m.valor;
+      return { ...m, dataLancamento, dataValor, saldo: cents(saldo) };
+    });
+    const ficticio = { ...original, movimentos, saldoFinal: cents(saldo) };
+    const paginas = gerador.paginas(ficticio, {
+      layout: 'debito-credito',
+      movimentosPorPagina: debitos.length,
+    });
+    const [primeira, ...outras] = paginas;
+    if (!primeira) throw new Error('O gerador devia dar a 1.ª página.');
+    // Na 1.ª página, os montantes fora da coluna do saldo são os débitos.
+    return { ficticio, paginas: [comMontantesDuvidososNaPagina(primeira), ...outras] };
+  }
+
+  it.each([
+    // A 1.ª página só tem a margem do saldo; as seguintes, as do crédito e do saldo. A 1.ª passa às
+    // margens do extrato todo (como na app), e a coluna do débito vem do título dela. Antes, o 1.º
+    // movimento largava-se, com o aviso «Linha sem montante ignorada».
+    {
+      debitosLegiveis: false,
+      caso: '⚠️ o débito duvidoso da 1.ª página lê-se pelo título «Débito»',
+    },
+    // A 2.ª página tem débitos legíveis: a margem do débito está no extrato todo, perto do título.
+    { debitosLegiveis: true, caso: 'com a margem do débito noutra página, fica como hoje' },
+  ])('com as margens do extrato todo: $caso (#196)', ({ debitosLegiveis }) => {
+    const { ficticio, paginas } = debitosDuvidososNaPrimeiraPagina(debitosLegiveis);
+    const extrato = lerExtratoDePaginas(paginasLidas(paginas));
+    expect(extrato.movimentos.map((m) => [paraMovimento(m).valor, m.saldoLido])).toEqual(
+      ficticio.movimentos.map((m) => [m.valor, m.saldo]),
+    );
+    expect(extrato.saldoInicial?.valor).toBe(ficticio.saldoInicial);
+    // O saldo anterior do gerador não se lê como saldo inicial: é o aviso de hoje.
+    expect(extrato.avisos).toEqual([
+      'O extrato não indica o saldo inicial; foi deduzido do primeiro movimento. Confirme-o.',
+    ]);
+  });
+
+  it('⚠️ a coluna do título só recebe os números duvidosos: um crédito legível fica crédito (#196)', () => {
+    // O caso do review do CodeRabbit ao PR #199. A 1.ª página: um crédito legível que acaba em 1220
+    // (sozinho, não faz margem) e 11 débitos duvidosos em 1200; a 2.ª dá a margem dos créditos em
+    // 1250. A coluna D do título fica em 1200, mais perto do crédito do que a C: sem a regra, o
+    // crédito passava a débito, e o saldo inicial deduzido a 120,00.
+    const montante = (texto: string, x1: number, y: number): ItemDeTexto =>
+      palavra(texto, x1 - texto.length * 14, y);
+    const titulos = (y: number): ItemDeTexto[] => [
+      palavra('Data', 80, y),
+      palavra('Descritivo', 440, y),
+      montante('Débito', 1150, y),
+      montante('Crédito', 1350, y),
+      montante('Saldo', 1580, y),
+    ];
+    const linhaDe = (dia: number, y: number, valor: [string, number], saldo: string) => [
+      palavra(`${String(dia).padStart(2, '0')}-03-2026`, 80, y),
+      palavra('Movimento', 440, y),
+      montante(...valor, y),
+      montante(saldo, 1580, y),
+    ];
+    const euros = (centimos: number): string => (centimos / 100).toFixed(2).replace('.', ',');
+    const primeira = [
+      ...titulos(130),
+      ...linhaDe(1, 170, ['10,00', 1220], '110,00'),
+      ...Array.from({ length: 11 }, (_, i) =>
+        linhaDe(i + 2, 210 + i * 40, ['1/00', 1200], euros(10_900 - i * 100)),
+      ).flat(),
+    ];
+    const segunda = [
+      ...titulos(130),
+      ...Array.from({ length: 3 }, (_, i) =>
+        linhaDe(i + 13, 170 + i * 40, ['5,00', 1250], euros(10_400 + i * 500)),
+      ).flat(),
+    ];
+    const extrato = lerExtratoDePaginas([
+      { largura: 1656, numero: 1, linhas: agruparEmLinhas(primeira) },
+      { largura: 1656, numero: 2, linhas: agruparEmLinhas(segunda) },
+    ]);
+    expect(extrato.saldoInicial?.valor).toBe(10_000);
+    const valores = [1000, ...Array<number>(11).fill(-100), 500, 500, 500];
+    expect(extrato.movimentos.map((m) => paraMovimento(m).valor)).toEqual(valores);
   });
 
   it('com Débito e Crédito, mas sem Saldo, dá erro (decisão do dono, #173)', () => {
