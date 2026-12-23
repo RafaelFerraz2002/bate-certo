@@ -180,6 +180,10 @@ const fronteiras = {
             allow: { to: pacote('contratos', 'api-client', 'dinheiro') },
           },
 
+          // As ferramentas do repositório só usam os leitores de ficheiros (medir a leitura dos
+          // extratos, #185).
+          { from: { element: { type: 'scripts' } }, allow: { to: pacote('ficheiros') } },
+
           // Um pacote só se importa pelo src/index.ts (por dentro, importa os seus ficheiros à
           // vontade); um módulo da API, pelo seu index.ts.
           {
