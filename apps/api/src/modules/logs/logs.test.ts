@@ -114,9 +114,10 @@ class ControladorDoTeste {
   }
 
   @Get('depois-de-responder')
-  depoisDeResponder(@Res() resposta: ServerResponse): never {
+  async depoisDeResponder(@Res() resposta: ServerResponse): Promise<never> {
     resposta.writeHead(200, { 'content-type': 'text/plain' });
-    resposta.write('meia resposta');
+    // Espera que a primeira metade saia: o Nest corta a ligação logo a seguir ao erro.
+    await new Promise((saiu) => resposta.write('meia resposta', saiu));
     throw new Error(`Falhou a meio: ${empresa.nif}`);
   }
 
@@ -216,7 +217,8 @@ async function pedidosComDados(endereco: string): Promise<void> {
   ]);
   expect(await respostas[1]?.json()).toEqual({ statusCode: 500, message: 'Internal server error' });
   expect(await respostas[4]?.json()).toEqual({ statusCode: 503, message: 'Service Unavailable' });
-  expect(await respostas[5]?.text()).toBe('meia resposta');
+  // A resposta que falhou a meio é cortada: quem a recebe dá por ela, em vez de a tomar por inteira.
+  await expect(respostas[5]?.text()).rejects.toThrow('terminated');
 }
 
 describe('os logs técnicos', () => {
