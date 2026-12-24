@@ -106,7 +106,8 @@ describe('com a web compilada', () => {
   });
 
   it('uma rota de /api que não existe dá 404 da API, e não o index.html', async () => {
-    for (const caminho of ['/api', '/api/', '/api/nao-existe', '/api/empresas/12?mes=2026-02']) {
+    // As empresas são uma rota da API desde o #52: o caminho com algarismos e query é outro.
+    for (const caminho of ['/api', '/api/', '/api/nao-existe', '/api/nao-existe/12?mes=2026-02']) {
       const resposta = await fetch(`${url}${caminho}`);
       expect(resposta.status, caminho).toBe(404);
       expect(resposta.headers.get('content-type'), caminho).toContain('application/json');

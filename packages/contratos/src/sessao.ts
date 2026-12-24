@@ -3,6 +3,7 @@
 // vai só no cookie, que o JavaScript da web não lê (HttpOnly).
 
 import { z } from 'zod';
+import { papel } from './papeis.ts';
 
 /**
  * O máximo de caracteres de uma password ⚠️ (escolha do loop): muito acima do que alguém escreve, e
@@ -16,7 +17,8 @@ export const COMPRIMENTO_MAXIMO_DA_PASSWORD = 1024;
 /** O nome de utilizador tem até 32 caracteres; o contrato deixa folga e a API confere o resto. */
 const COMPRIMENTO_MAXIMO_DO_NOME_DE_UTILIZADOR = 64;
 
-const password = z.string().min(1).max(COMPRIMENTO_MAXIMO_DA_PASSWORD);
+/** Uma password como chega num pedido (também a temporária do #52); as regras confere-as a API. */
+export const password = z.string().min(1).max(COMPRIMENTO_MAXIMO_DA_PASSWORD);
 
 export const pedidoEntrar = z
   .object({
@@ -33,7 +35,7 @@ export const respostaSessao = z
       id: z.int().positive(),
       nome: z.string(),
       nomeUtilizador: z.string(),
-      papel: z.enum(['administrador', 'colaborador']),
+      papel,
     }),
     /** Com a password temporária, só se pode mudar a password, sair ou ver quem sou. */
     passwordTemporaria: z.boolean(),
@@ -61,6 +63,8 @@ export const CODIGOS_DE_RECUSA_DA_SESSAO = [
   'password_longa',
   'password_so_espacos',
   'password_temporaria',
+  'sem_acesso_a_empresa',
+  'sem_permissao',
   'sem_sessao',
 ] as const;
 

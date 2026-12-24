@@ -9,10 +9,11 @@
 //    resposta é o do hash, e não denuncia a conta; fica só a diferença de uma escrita pequena na
 //    base de dados, de milissegundos, entre uma conta ativa e as outras ⚠️);
 // 3. noutra transação, que volta a trancar a conta, uma password certa põe as falhas a zero, se a
-//    conta não mudou de password nem foi desativada durante o hash; uma errada fica no registo.
+//    conta não mudou de password nem foi desativada durante o hash (e, a mudar a password, se a
+//    sessão que pediu ainda existe); uma errada fica no registo.
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { CodigoDeRecusaDaSessao, RecusaDaSessao } from '@bate-certo/contratos';
+import type { RecusaDaSessao } from '@bate-certo/contratos';
 import {
   BASE_DE_DADOS,
   type BaseDeDados,
@@ -22,7 +23,7 @@ import {
 } from '../../../database/index.ts';
 import { calcularHash, confirmarPassword } from '../passwords/hash.ts';
 import { normalizarPassword } from '../passwords/normalizar.ts';
-import { validarPasswordNova, type ValidacaoPassword } from '../passwords/regras.ts';
+import { codigoDaRegra, validarPasswordNova } from '../passwords/regras.ts';
 import { esperaQueFalta } from './espera.ts';
 import { recusa } from './recusas.ts';
 import { gerarToken, hashDoToken } from './token.ts';
@@ -34,6 +35,12 @@ export interface SessaoDoPedido {
   readonly utilizador: Omit<SessaoGuardada['utilizador'], 'ativo' | 'passwordTemporaria'>;
   /** Com a password temporária, só se pode mudar a password, sair ou ver quem sou. */
   readonly passwordTemporaria: boolean;
+  /**
+   * As empresas que a pessoa pode ver neste pedido (#52; ADR-003, secção 4), lidas de novo em cada
+   * pedido: um acesso dado ou retirado vale logo no pedido seguinte. Todas as do gabinete, para um
+   * administrador; vazia, para um colaborador sem acessos.
+   */
+  readonly empresas: readonly number[];
 }
 
 /** Porque falhou uma tentativa; fica no registo do gabinete. */
@@ -43,18 +50,6 @@ type MotivoDaFalha =
   | 'em_espera'
   | 'password_errada'
   | 'utilizador_desconhecido';
-
-/** A recusa de cada regra da password nova. */
-const RECUSA_DA_REGRA = {
-  curta: 'password_curta',
-  // O contrato já recusa uma password longa com 400; esta é a de quem chama o serviço sem ele.
-  longa: 'password_longa',
-  so_espacos: 'password_so_espacos',
-  conhecida: 'password_conhecida',
-} as const satisfies Record<
-  Extract<ValidacaoPassword, { valida: false }>['motivo'],
-  CodigoDeRecusaDaSessao
->;
 
 /** O maior valor da coluna `falhas_seguidas` (integer do PostgreSQL). */
 const FALHAS_MAXIMAS = 2 ** 31 - 1;
@@ -75,7 +70,12 @@ type Conferida =
   | { readonly certa: true; readonly utilizador: UtilizadorParaEntrar }
   | { readonly certa: false; readonly falha: Falha };
 
-function sessaoDe(id: number, u: SessaoGuardada['utilizador']) {
+/** A sessão do pedido, com as empresas que a pessoa pode ver, lidas na mesma transação. */
+async function sessaoDe(
+  c: ConsultasDoGabinete,
+  id: number,
+  u: SessaoGuardada['utilizador'],
+): Promise<SessaoDoPedido> {
   return {
     id,
     utilizador: {
@@ -86,7 +86,8 @@ function sessaoDe(id: number, u: SessaoGuardada['utilizador']) {
       papel: u.papel,
     },
     passwordTemporaria: u.passwordTemporaria,
-  } satisfies SessaoDoPedido;
+    empresas: await c.empresasPermitidas(u),
+  };
 }
 
 @Injectable()
@@ -134,13 +135,13 @@ export class ServicoDeSessoes {
         objetoTipo: 'sessao',
         objetoId: id,
       });
-      return { token, sessao: sessaoDe(id, u) };
+      return { token, sessao: await sessaoDe(c, id, u) };
     });
   }
 
   /**
-   * A sessão do token do cookie, se ainda valer: renova a última atividade. Uma sessão acabada, ou
-   * de uma pessoa desativada, apaga-se.
+   * A sessão do token do cookie, se ainda valer: renova a última atividade e lê as empresas que a
+   * pessoa pode ver (com o papel de agora). Uma sessão acabada, ou de uma pessoa desativada, apaga-se.
    */
   async sessaoDoToken(token: string | undefined): Promise<SessaoDoPedido | undefined> {
     if (token === undefined) return undefined;
@@ -154,7 +155,7 @@ export class ServicoDeSessoes {
         return undefined;
       }
       await c.renovarSessao(guardada.id, agora);
-      return sessaoDe(guardada.id, guardada.utilizador);
+      return sessaoDe(c, guardada.id, guardada.utilizador);
     });
   }
 
@@ -184,7 +185,9 @@ export class ServicoDeSessoes {
   ): Promise<RecusaDaSessao | undefined> {
     const regras = validarPasswordNova(nova);
     if (!regras.valida) {
-      return recusa(RECUSA_DA_REGRA[regras.motivo], regras.mensagem);
+      // O contrato já recusa uma password longa com 400; `password_longa` é a de quem chama o
+      // serviço sem ele.
+      return recusa(codigoDaRegra(regras.motivo), regras.mensagem);
     }
     if (normalizarPassword(atual) === normalizarPassword(nova)) return recusa('password_igual');
 
@@ -200,6 +203,9 @@ export class ServicoDeSessoes {
         await this.registarFalha(c, 'mudanca_de_password_falhada', quem, final.falha);
         return recusa('password_atual_errada');
       }
+      // A sessão que fez o pedido pode ter acabado durante o hash: a pessoa foi desativada (as
+      // sessões dela apagam-se) e ativada outra vez, com a mesma password (#52).
+      if (!(await c.sessaoAberta(sessao.id))) return recusa('sem_sessao');
       const u = final.utilizador;
       // A password atual estava certa: o hash da nova já está calculado.
       await c.guardarPassword(u.id, hashNovo ?? (await calcularHash(nova)));

@@ -23,6 +23,9 @@ const MENSAGENS: Readonly<Record<CodigoDeRecusaDaSessao, string>> = {
   password_so_espacos: 'A password nova não pode ter só espaços.',
   password_igual: 'A password nova tem de ser diferente da atual.',
   password_temporaria: 'A password é temporária: mude-a antes de continuar.',
+  // Não diz se a empresa existe: uma de outro gabinete, ou que não existe, dá a mesma resposta.
+  sem_acesso_a_empresa: 'Não tem acesso a esta empresa.',
+  sem_permissao: 'Só um administrador do gabinete pode fazer isto.',
   sem_sessao: 'A sessão acabou ou não existe: entre outra vez na app.',
 };
 
@@ -38,6 +41,8 @@ export function excecaoDaRecusa(dados: RecusaDaSessao): HttpException {
       return new UnauthorizedException(dados);
     case 'password_atual_errada':
     case 'password_temporaria':
+    case 'sem_acesso_a_empresa':
+    case 'sem_permissao':
       return new ForbiddenException(dados);
     default:
       return new BadRequestException(dados);

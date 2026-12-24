@@ -29,6 +29,20 @@
       "when": 1797342224970,
       "tag": "0003_permissoes-utilizadores-sessoes-registo",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798132971253,
+      "tag": "0004_acessos",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798132971887,
+      "tag": "0005_permissoes-empresas-acessos",
+      "breakpoints": true
     }
   ]
 }

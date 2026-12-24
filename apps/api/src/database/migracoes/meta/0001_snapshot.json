@@ -49,13 +49,9 @@
         "conta_bancaria_empresa_id_empresa_id_fk": {
           "name": "conta_bancaria_empresa_id_empresa_id_fk",
           "tableFrom": "conta_bancaria",
-          "columnsFrom": [
-            "empresa_id"
-          ],
+          "columnsFrom": ["empresa_id"],
           "tableTo": "empresa",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -64,26 +60,17 @@
       "uniqueConstraints": {
         "conta_bancaria_empresa_e_id_unico": {
           "name": "conta_bancaria_empresa_e_id_unico",
-          "columns": [
-            "empresa_id",
-            "id"
-          ],
+          "columns": ["empresa_id", "id"],
           "nullsNotDistinct": false
         },
         "conta_bancaria_empresa_iban_unico": {
           "name": "conta_bancaria_empresa_iban_unico",
-          "columns": [
-            "empresa_id",
-            "iban"
-          ],
+          "columns": ["empresa_id", "iban"],
           "nullsNotDistinct": false
         },
         "conta_bancaria_empresa_conta_contabilistica_unica": {
           "name": "conta_bancaria_empresa_conta_contabilistica_unica",
-          "columns": [
-            "empresa_id",
-            "conta_contabilistica"
-          ],
+          "columns": ["empresa_id", "conta_contabilistica"],
           "nullsNotDistinct": false
         }
       },
@@ -145,13 +132,9 @@
         "empresa_gabinete_id_gabinete_id_fk": {
           "name": "empresa_gabinete_id_gabinete_id_fk",
           "tableFrom": "empresa",
-          "columnsFrom": [
-            "gabinete_id"
-          ],
+          "columnsFrom": ["gabinete_id"],
           "tableTo": "gabinete",
-          "columnsTo": [
-            "id"
-          ],
+          "columnsTo": ["id"],
           "onUpdate": "no action",
           "onDelete": "no action"
         }
@@ -160,10 +143,7 @@
       "uniqueConstraints": {
         "empresa_gabinete_nif_unico": {
           "name": "empresa_gabinete_nif_unico",
-          "columns": [
-            "gabinete_id",
-            "nif"
-          ],
+          "columns": ["gabinete_id", "nif"],
           "nullsNotDistinct": false
         }
       },

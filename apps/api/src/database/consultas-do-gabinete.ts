@@ -1,10 +1,12 @@
 // As consultas às tabelas do gabinete (#51): utilizadores, sessões e o registo do gabinete. Ficam
 // aqui, e não nos módulos, porque só o código de database/ usa o Drizzle (eslint.config.mjs; ponto
-// da revisão do #49): os módulos recebem estas funções, já presas à transação, e nunca o `tx`. O #52
-// acrescenta as da gestão de utilizadores.
+// da revisão do #49): os módulos recebem estas funções, já presas à transação, e nunca o `tx`. As da
+// gestão das empresas, das pessoas e dos acessos (#52) estão em consultas-de-gestao.ts e juntam-se
+// a estas.
 
 import { and, eq, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Transacao } from './base-de-dados.ts';
+import { criarConsultasDeGestao, type ConsultasDeGestao } from './consultas-de-gestao.ts';
 import {
   gabinete,
   registoGabinete,
@@ -39,7 +41,7 @@ export interface SessaoGuardada {
   >;
 }
 
-export interface ConsultasDoGabinete {
+export interface ConsultasDoGabinete extends ConsultasDeGestao {
   /** O gabinete da instalação, se houver só um (uma instalação serve um só gabinete). */
   gabineteDaInstalacao(): Promise<number | undefined>;
   /**
@@ -54,8 +56,11 @@ export interface ConsultasDoGabinete {
   utilizadorPorId(id: number): Promise<UtilizadorParaEntrar | undefined>;
   /** Guarda a contagem das falhas seguidas e a hora da última. */
   guardarFalhas(id: number, falhasSeguidas: number, ultimaFalha: Date | null): Promise<void>;
-  /** Guarda o hash de uma password nova: deixa de ser temporária e as falhas voltam a zero. */
-  guardarPassword(id: number, hashPassword: string): Promise<void>;
+  /**
+   * Guarda o hash de uma password nova e põe as falhas a zero. Por omissão deixa de ser temporária;
+   * com `temporaria`, a pessoa muda-a ao entrar (a que o administrador define, #52).
+   */
+  guardarPassword(id: number, hashPassword: string, temporaria?: boolean): Promise<void>;
   /** Abre uma sessão com o hash do token; devolve o seu id. */
   abrirSessao(utilizadorId: number, tokenHash: string, agora: Date): Promise<number>;
   /**
@@ -64,6 +69,10 @@ export interface ConsultasDoGabinete {
    * acabou de renovar).
    */
   sessaoPorToken(tokenHash: string): Promise<SessaoGuardada | undefined>;
+  /**
+   * Se a sessão ainda existe, trancada contra ser apagada até ao fim da transação (`for key share`).
+   */
+  sessaoAberta(id: number): Promise<boolean>;
   /** A última atividade passa a `agora`, se for depois da que lá está (o relógio pode recuar). */
   renovarSessao(id: number, agora: Date): Promise<void>;
   /** Apaga a sessão; diz se ela existia. */
@@ -114,6 +123,8 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
   };
 
   return {
+    ...criarConsultasDeGestao(tx),
+
     async gabineteDaInstalacao() {
       const linhas = await tx.select({ id: gabinete.id }).from(gabinete).limit(2);
       return linhas.length === 1 ? linhas[0]?.id : undefined;
@@ -128,10 +139,10 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
       await tx.update(utilizador).set({ falhasSeguidas, ultimaFalha }).where(eq(utilizador.id, id));
     },
 
-    async guardarPassword(id, hashPassword) {
+    async guardarPassword(id, hashPassword, temporaria = false) {
       await tx
         .update(utilizador)
-        .set({ hashPassword, passwordTemporaria: false, falhasSeguidas: 0, ultimaFalha: null })
+        .set({ hashPassword, passwordTemporaria: temporaria, falhasSeguidas: 0, ultimaFalha: null })
         .where(eq(utilizador.id, id));
     },
 
@@ -157,6 +168,15 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
         .where(eq(sessao.tokenHash, tokenHash))
         .for('update', { of: sessao });
       return linha;
+    },
+
+    async sessaoAberta(id) {
+      const linhas = await tx
+        .select({ id: sessao.id })
+        .from(sessao)
+        .where(eq(sessao.id, id))
+        .for('key share');
+      return linhas.length > 0;
     },
 
     async renovarSessao(id, agora) {

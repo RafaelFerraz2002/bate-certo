@@ -1,11 +1,12 @@
+import { PAPEIS } from '@bate-certo/contratos';
 import { sql } from 'drizzle-orm';
 import { boolean, check, integer, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core';
 import { bigintSeguro } from './bigint-seguro.ts';
 import { gabinete } from './gabinete.ts';
 
-/** Os papéis de um utilizador (ADR-003, secção 3). */
-export const PAPEIS = ['administrador', 'colaborador'] as const;
-export type Papel = (typeof PAPEIS)[number];
+// Os papéis (ADR-003, secção 3) vêm do contrato (#52): a coluna, a sessão e os utilizadores dizem o
+// mesmo.
+export type { Papel } from '@bate-certo/contratos';
 
 /**
  * Uma pessoa do gabinete, com a sua conta (#166; ADR-003, secções 1 e 3; ADR-004, secção 1). Tabela
@@ -44,6 +45,8 @@ export const utilizador = pgTable(
     check('utilizador_falhas_seguidas_nao_negativas', sql`${t.falhasSeguidas} >= 0`),
     // Único no gabinete ⚠️ (decidido com o dono a 2026-12-12).
     unique('utilizador_gabinete_nome_utilizador_unico').on(t.gabineteId, t.nomeUtilizador),
+    // Alvo das chaves estrangeiras compostas dos acessos (#52): a pessoa e o gabinete dela.
+    unique('utilizador_gabinete_e_id_unico').on(t.gabineteId, t.id),
   ],
 );
 
