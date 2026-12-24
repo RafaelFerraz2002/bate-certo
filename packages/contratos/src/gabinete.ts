@@ -26,20 +26,32 @@ const id = z.int().positive();
 
 /**
  * Pelo menos um campo, num pedido de editar (os campos que não vêm ficam como estão). O documento
- * OpenAPI di-lo com o `minProperties` de cada pedido.
+ * OpenAPI di-lo com um `anyOf` que pede um dos campos editáveis: um `minProperties` contaria também
+ * os campos desconhecidos, que a API deita fora antes de conferir.
  */
 const comAlgumCampo = (campos: object): boolean =>
   Object.values(campos).some((v) => v !== undefined);
 const MENSAGEM_SEM_CAMPOS = 'O pedido não muda nada: indique pelo menos um campo.';
+
+/**
+ * A condição do documento OpenAPI de um pedido de editar com estes campos: um deles tem de vir. O
+ * `anyOf` vai dentro de um `allOf` para os tipos gerados (openapi-typescript) continuarem a ser o
+ * objeto: um `anyOf` direto daria `objeto | unknown`, que é `unknown`.
+ */
+const algumDosCampos = (campos: object): { allOf: [{ anyOf: { required: string[] }[] }] } => ({
+  allOf: [{ anyOf: Object.keys(campos).map((campo) => ({ required: [campo] })) }],
+});
+
+const camposEditarEmpresa = { nome: nome.optional(), nif: nif.optional() };
 
 export const pedidoCriarEmpresa = z.object({ nome, nif }).meta({ id: 'PedidoCriarEmpresa' });
 
 export type PedidoCriarEmpresa = z.infer<typeof pedidoCriarEmpresa>;
 
 export const pedidoEditarEmpresa = z
-  .object({ nome: nome.optional(), nif: nif.optional() })
+  .object(camposEditarEmpresa)
   .refine(comAlgumCampo, MENSAGEM_SEM_CAMPOS)
-  .meta({ id: 'PedidoEditarEmpresa', minProperties: 1 });
+  .meta({ id: 'PedidoEditarEmpresa', ...algumDosCampos(camposEditarEmpresa) });
 
 export type PedidoEditarEmpresa = z.infer<typeof pedidoEditarEmpresa>;
 
@@ -67,15 +79,17 @@ export const pedidoCriarUtilizador = z
 
 export type PedidoCriarUtilizador = z.infer<typeof pedidoCriarUtilizador>;
 
+const camposEditarUtilizador = {
+  nome: nome.optional(),
+  papel: papel.optional(),
+  /** `false` desativa a pessoa (as sessões dela terminam); `true` volta a ativá-la. */
+  ativo: z.boolean().optional(),
+};
+
 export const pedidoEditarUtilizador = z
-  .object({
-    nome: nome.optional(),
-    papel: papel.optional(),
-    /** `false` desativa a pessoa (as sessões dela terminam); `true` volta a ativá-la. */
-    ativo: z.boolean().optional(),
-  })
+  .object(camposEditarUtilizador)
   .refine(comAlgumCampo, MENSAGEM_SEM_CAMPOS)
-  .meta({ id: 'PedidoEditarUtilizador', minProperties: 1 });
+  .meta({ id: 'PedidoEditarUtilizador', ...algumDosCampos(camposEditarUtilizador) });
 
 export type PedidoEditarUtilizador = z.infer<typeof pedidoEditarUtilizador>;
 

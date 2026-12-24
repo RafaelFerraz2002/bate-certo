@@ -1126,7 +1126,22 @@
             "maxLength": 20
           }
         },
-        "minProperties": 1
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "nome"
+                ]
+              },
+              {
+                "required": [
+                  "nif"
+                ]
+              }
+            ]
+          }
+        ]
       },
       "RespostaUtilizadores": {
         "type": "array",
@@ -1235,7 +1250,27 @@
             "type": "boolean"
           }
         },
-        "minProperties": 1
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "required": [
+                  "nome"
+                ]
+              },
+              {
+                "required": [
+                  "papel"
+                ]
+              },
+              {
+                "required": [
+                  "ativo"
+                ]
+              }
+            ]
+          }
+        ]
       },
       "PedidoPasswordTemporaria": {
         "type": "object",

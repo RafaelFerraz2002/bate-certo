@@ -6,7 +6,8 @@
 //   termina as sessões dela.
 // - O gabinete tem sempre pelo menos um administrador ativo: não se tira o papel nem se desativa o
 //   último. Cada mudança toma primeiro o trinco das pessoas do gabinete, e duas mudanças ao mesmo
-//   tempo esperam uma pela outra: a segunda já conta sem quem a primeira tirou.
+//   tempo esperam uma pela outra: a segunda já conta sem quem a primeira tirou, e é recusada se
+//   quem a pede deixou de ser administrador ativo.
 // - A password temporária segue as regras do #165; as sessões da pessoa terminam e as falhas
 //   seguidas voltam a zero (pode entrar logo). Nunca vai para o registo nem para as mensagens.
 // - Tudo fica no registo do gabinete: quem fez, a quem, o quê, e o antes e o depois.
@@ -26,6 +27,7 @@ import {
   validarNomeDeUtilizador,
   validarPasswordNova,
 } from '../../autenticacao/index.ts';
+import { trancarComoAdministrador } from '../administrador-ativo.ts';
 import { recusar } from '../recusas.ts';
 
 /** O hash da password temporária, depois de conferir as regras (#165). */
@@ -72,6 +74,7 @@ export class ServicoDeUtilizadores {
     const hashPassword = await hashDaPasswordTemporaria(pedido.password);
     const { id: quem, gabineteId } = sessao.utilizador;
     return this.base.doGabinete(async (c) => {
+      await trancarComoAdministrador(c, sessao);
       const id =
         (await c.criarPessoa(gabineteId, {
           nome: pedido.nome,
@@ -103,7 +106,7 @@ export class ServicoDeUtilizadores {
     const { id: quem, gabineteId } = sessao.utilizador;
     return this.base.doGabinete(async (c) => {
       // Primeiro o trinco do gabinete e só depois a pessoa: a mesma ordem em todas as mudanças.
-      const administradores = await c.trancarAdministradoresAtivos(gabineteId);
+      const administradores = await trancarComoAdministrador(c, sessao);
       const pessoa = await this.pessoa(c, gabineteId, utilizadorId);
       const mudancas = mudancasDe(pessoa, pedido);
       if (
@@ -156,6 +159,7 @@ export class ServicoDeUtilizadores {
     const hashPassword = await hashDaPasswordTemporaria(password);
     const { id: quem, gabineteId } = sessao.utilizador;
     await this.base.doGabinete(async (c) => {
+      await trancarComoAdministrador(c, sessao);
       await this.pessoa(c, gabineteId, utilizadorId);
       await c.guardarPassword(utilizadorId, hashPassword, true);
       const sessoesTerminadas = await c.fecharSessoesDe(gabineteId, utilizadorId);

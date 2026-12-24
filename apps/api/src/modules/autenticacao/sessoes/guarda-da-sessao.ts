@@ -106,6 +106,11 @@ export function recusarSemAcessoAEmpresa(): never {
   throw excecaoDaRecusa(recusa('sem_acesso_a_empresa'));
 }
 
+/** O 403 de uma rota só do administrador, a quem não o é. */
+export function recusarSemPermissao(): never {
+  throw excecaoDaRecusa(recusa('sem_permissao'));
+}
+
 /** A empresa do caminho, se a pessoa a puder ver; senão, 403 (antes de qualquer transação). */
 function empresaDaRota(pedido: PedidoComSessao, permitidas: readonly number[]): number {
   const id = lerIdDaRota(pedido.params[PARAMETRO_DA_EMPRESA]);
@@ -135,7 +140,7 @@ export class GuardaDaSessao implements CanActivate {
       this.reflector.getAllAndOverride<boolean>(SO_ADMINISTRADOR, alvos) === true &&
       sessao.utilizador.papel !== 'administrador'
     ) {
-      throw excecaoDaRecusa(recusa('sem_permissao'));
+      recusarSemPermissao();
     }
     if (this.reflector.getAllAndOverride<boolean>(ROTA_DE_EMPRESA, alvos) === true) {
       pedido.empresaDaRota = empresaDaRota(pedido, sessao.empresas);

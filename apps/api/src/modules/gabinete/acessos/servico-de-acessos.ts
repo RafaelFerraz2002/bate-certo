@@ -12,6 +12,7 @@ import {
   type ConsultasDoGabinete,
 } from '../../../database/index.ts';
 import type { SessaoDoPedido } from '../../autenticacao/index.ts';
+import { trancarComoAdministrador } from '../administrador-ativo.ts';
 import { recusar } from '../recusas.ts';
 
 @Injectable()
@@ -34,7 +35,10 @@ export class ServicoDeAcessos {
     );
   }
 
-  /** Confirma a pessoa, faz a `escrita` e, se ela mudou alguma coisa, deixa-a no registo. */
+  /**
+   * Confirma quem pede (ainda administrador ativo) e a pessoa, faz a `escrita` e, se ela mudou alguma
+   * coisa, deixa-a no registo.
+   */
   private async mudar(
     sessao: SessaoDoPedido,
     empresaId: number,
@@ -44,6 +48,7 @@ export class ServicoDeAcessos {
   ): Promise<void> {
     const { id: quem, gabineteId } = sessao.utilizador;
     await this.base.doGabinete(async (c) => {
+      await trancarComoAdministrador(c, sessao);
       if ((await c.pessoaPorId(gabineteId, utilizadorId)) === undefined) {
         recusar('utilizador_desconhecido');
       }

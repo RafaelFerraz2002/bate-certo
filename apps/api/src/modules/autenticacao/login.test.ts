@@ -422,6 +422,31 @@ describe('mudanças na conta durante o hash (entre a confirmação e a sessão)'
     expect(resposta.status).toBe(403);
     expect((await entrar(pessoa.nomeUtilizador, NOVA)).status).toBe(401);
   });
+
+  it('a conta desativada e ativada outra vez a meio de uma mudança: a sessão que pediu acabou, e nada muda', async () => {
+    const pessoa = await criarPessoa();
+    const token = await entrarComToken(pessoa);
+    // O que a gestão do gabinete faz (#52): desativar apaga as sessões, e voltar a ativar não as traz.
+    await duranteOHash(async () => {
+      await consultarComoAdmin(admin, 'update utilizador set ativo = false where id = $1', [
+        pessoa.id,
+      ]);
+      await consultarComoAdmin(admin, 'delete from sessao where utilizador_id = $1', [pessoa.id]);
+      await consultarComoAdmin(admin, 'update utilizador set ativo = true where id = $1', [
+        pessoa.id,
+      ]);
+    });
+    const resposta = await pedir('POST', 'sessao/password', {
+      token,
+      corpo: { passwordAtual: PASSWORD, passwordNova: NOVA },
+    });
+    expect([resposta.status, resposta.corpo]).toEqual([
+      401,
+      expect.objectContaining({ codigo: 'sem_sessao' }),
+    ]);
+    expect((await entrar(pessoa.nomeUtilizador, NOVA)).status).toBe(401);
+    expect((await entrar(pessoa.nomeUtilizador)).status).toBe(201);
+  });
 });
 
 describe('espera depois de falhas (ADR-004, secção 9: espera crescente)', () => {

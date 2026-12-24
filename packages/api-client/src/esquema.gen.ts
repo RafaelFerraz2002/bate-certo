@@ -197,7 +197,7 @@ export interface components {
         PedidoEditarEmpresa: {
             nome?: string;
             nif?: string;
-        };
+        } & (unknown | unknown);
         RespostaUtilizadores: components["schemas"]["RespostaUtilizador"][];
         RespostaUtilizador: {
             id: number;
@@ -221,7 +221,7 @@ export interface components {
             /** @enum {string} */
             papel?: "administrador" | "colaborador";
             ativo?: boolean;
-        };
+        } & (unknown | unknown | unknown);
         PedidoPasswordTemporaria: {
             password: string;
         };

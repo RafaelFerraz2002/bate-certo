@@ -9,7 +9,8 @@
 //    resposta é o do hash, e não denuncia a conta; fica só a diferença de uma escrita pequena na
 //    base de dados, de milissegundos, entre uma conta ativa e as outras ⚠️);
 // 3. noutra transação, que volta a trancar a conta, uma password certa põe as falhas a zero, se a
-//    conta não mudou de password nem foi desativada durante o hash; uma errada fica no registo.
+//    conta não mudou de password nem foi desativada durante o hash (e, a mudar a password, se a
+//    sessão que pediu ainda existe); uma errada fica no registo.
 
 import { Inject, Injectable } from '@nestjs/common';
 import type { RecusaDaSessao } from '@bate-certo/contratos';
@@ -202,6 +203,9 @@ export class ServicoDeSessoes {
         await this.registarFalha(c, 'mudanca_de_password_falhada', quem, final.falha);
         return recusa('password_atual_errada');
       }
+      // A sessão que fez o pedido pode ter acabado durante o hash: a pessoa foi desativada (as
+      // sessões dela apagam-se) e ativada outra vez, com a mesma password (#52).
+      if (!(await c.sessaoAberta(sessao.id))) return recusa('sem_sessao');
       const u = final.utilizador;
       // A password atual estava certa: o hash da nova já está calculado.
       await c.guardarPassword(u.id, hashNovo ?? (await calcularHash(nova)));

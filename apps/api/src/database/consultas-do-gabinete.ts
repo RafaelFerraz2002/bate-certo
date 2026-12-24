@@ -69,6 +69,10 @@ export interface ConsultasDoGabinete extends ConsultasDeGestao {
    * acabou de renovar).
    */
   sessaoPorToken(tokenHash: string): Promise<SessaoGuardada | undefined>;
+  /**
+   * Se a sessão ainda existe, trancada contra ser apagada até ao fim da transação (`for key share`).
+   */
+  sessaoAberta(id: number): Promise<boolean>;
   /** A última atividade passa a `agora`, se for depois da que lá está (o relógio pode recuar). */
   renovarSessao(id: number, agora: Date): Promise<void>;
   /** Apaga a sessão; diz se ela existia. */
@@ -164,6 +168,15 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
         .where(eq(sessao.tokenHash, tokenHash))
         .for('update', { of: sessao });
       return linha;
+    },
+
+    async sessaoAberta(id) {
+      const linhas = await tx
+        .select({ id: sessao.id })
+        .from(sessao)
+        .where(eq(sessao.id, id))
+        .for('key share');
+      return linhas.length > 0;
     },
 
     async renovarSessao(id, agora) {

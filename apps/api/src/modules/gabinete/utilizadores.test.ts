@@ -24,6 +24,7 @@ import {
   esperarPorTrincos,
 } from '../../../testes/consultar-como-admin.ts';
 import { confirmarPassword, type SessaoDoPedido } from '../autenticacao/index.ts';
+import { ServicoDeAcessos } from './acessos/servico-de-acessos.ts';
 import { ServicoDeUtilizadores } from './utilizadores/servico-de-utilizadores.ts';
 
 const admin = inject('pgAdmin');
@@ -490,7 +491,8 @@ describe('o último administrador (ADR-003, secção 3)', () => {
       });
       // Um trinco de fora segura as duas pessoas: as duas mudanças começam antes de qualquer uma
       // acabar, e seguem quando ele sai. Sem o trinco do gabinete, as duas contavam dois
-      // administradores e passavam.
+      // administradores e passavam. Com ele, quem a primeira tirou já não é administrador ativo, e
+      // a segunda, que é dele, é recusada com o 403 do guard.
       const resultados = await comClienteComoAdmin(admin, async (cliente) => {
         await cliente.query('begin');
         await cliente.query('select id from utilizador where id = any($1) for update', [
@@ -507,7 +509,7 @@ describe('o último administrador (ADR-003, secção 3)', () => {
       const recusadas = resultados.flatMap((r) =>
         r.status === 'rejected' ? [(r.reason as HttpException).getStatus()] : [],
       );
-      expect(recusadas, JSON.stringify(mudanca)).toEqual([409]);
+      expect(recusadas, JSON.stringify(mudanca)).toEqual([403]);
       expect(await administradoresAtivos(a.id), JSON.stringify(mudanca)).toHaveLength(1);
       // Para a volta seguinte, o primeiro volta a ser o único administrador ativo.
       await consultarComoAdmin(
@@ -518,6 +520,69 @@ describe('o último administrador (ADR-003, secção 3)', () => {
       await consultarComoAdmin(admin, 'update utilizador set ativo = false where id = $1', [
         outro.id,
       ]);
+    }
+  });
+});
+
+describe('quem pede deixou de ser administrador ativo depois do guard (ADR-003, secção 3)', () => {
+  it('as mudanças de pessoas e de acessos que esperavam são recusadas (403), e nada muda', async () => {
+    const utilizadores = api.app.get(ServicoDeUtilizadores);
+    const acessos = api.app.get(ServicoDeAcessos);
+    for (const perdeu of ["papel = 'colaborador'", 'ativo = false']) {
+      const autor = await criarPessoa(admin, a.id, { papel: 'administrador' });
+      // A sessão como o guard a deixou, à entrada do pedido, ainda de um administrador.
+      const sessao: SessaoDoPedido = {
+        id: 0,
+        utilizador: {
+          ...autor,
+          gabineteId: a.id,
+          nome: 'Pessoa Inventada',
+          papel: 'administrador',
+        },
+        passwordTemporaria: false,
+        empresas: [a.empresa],
+      };
+      await consultarComoAdmin(admin, `update utilizador set ${perdeu} where id = $1`, [autor.id]);
+      const pessoasAntes = await consultarComoAdmin(
+        admin,
+        'select * from utilizador where gabinete_id = $1 order by id',
+        [a.id],
+      );
+      const pedidos = [
+        utilizadores.editar(sessao, a.colaborador.id, { papel: 'administrador' }),
+        utilizadores.editar(sessao, autor.id, { papel: 'administrador', ativo: true }),
+        utilizadores.criar(sessao, {
+          nome: 'Pessoa Inventada',
+          nomeUtilizador: `nova.${autor.id}`,
+          papel: 'administrador',
+          password: TEMPORARIA,
+        }),
+        utilizadores.definirPasswordTemporaria(sessao, a.administrador.id, TEMPORARIA),
+        acessos.dar(sessao, a.empresa, autor.id),
+        acessos.retirar(sessao, a.empresa, a.colaborador.id),
+      ];
+      for (const resultado of await Promise.allSettled(pedidos)) {
+        const erro =
+          resultado.status === 'rejected' ? (resultado.reason as HttpException) : undefined;
+        expect([erro?.getStatus(), erro?.getResponse()], perdeu).toEqual([403, SEM_PERMISSAO]);
+      }
+      expect(
+        await consultarComoAdmin(
+          admin,
+          'select * from utilizador where gabinete_id = $1 order by id',
+          [a.id],
+        ),
+        perdeu,
+      ).toEqual(pessoasAntes);
+      expect(
+        await consultarComoAdmin(
+          admin,
+          'select utilizador_id::int from acesso where gabinete_id = $1',
+          [a.id],
+        ),
+        perdeu,
+      ).toEqual([{ utilizador_id: a.colaborador.id }]);
+      expect(await sessoesDe(a.administrador.id), perdeu).toBe(1);
     }
   });
 });

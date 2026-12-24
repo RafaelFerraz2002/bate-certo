@@ -18,6 +18,7 @@ export {
   PARAMETRO_DA_EMPRESA,
   Publica,
   recusarSemAcessoAEmpresa,
+  recusarSemPermissao,
   RotaDeEmpresa,
   SessaoAtual,
   SoAdministrador,
