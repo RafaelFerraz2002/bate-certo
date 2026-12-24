@@ -44,6 +44,8 @@ export const utilizador = pgTable(
     check('utilizador_falhas_seguidas_nao_negativas', sql`${t.falhasSeguidas} >= 0`),
     // Único no gabinete ⚠️ (decidido com o dono a 2026-12-12).
     unique('utilizador_gabinete_nome_utilizador_unico').on(t.gabineteId, t.nomeUtilizador),
+    // Alvo das chaves estrangeiras compostas dos acessos (#52): a pessoa e o gabinete dela.
+    unique('utilizador_gabinete_e_id_unico').on(t.gabineteId, t.id),
   ],
 );
 

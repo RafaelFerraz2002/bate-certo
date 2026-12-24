@@ -1,0 +1,674 @@
+{
+  "id": "6b3faf7c-6f49-4b65-853a-1191f804c78f",
+  "prevId": "ed2fe912-058d-44ed-a948-455b465d2f4e",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.acesso": {
+      "name": "acesso",
+      "schema": "",
+      "columns": {
+        "gabinete_id": {
+          "name": "gabinete_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "empresa_id": {
+          "name": "empresa_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dado_por": {
+          "name": "dado_por",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dado_em": {
+          "name": "dado_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "acesso_utilizador_do_gabinete_fk": {
+          "name": "acesso_utilizador_do_gabinete_fk",
+          "tableFrom": "acesso",
+          "columnsFrom": [
+            "gabinete_id",
+            "utilizador_id"
+          ],
+          "tableTo": "utilizador",
+          "columnsTo": [
+            "gabinete_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "acesso_empresa_do_gabinete_fk": {
+          "name": "acesso_empresa_do_gabinete_fk",
+          "tableFrom": "acesso",
+          "columnsFrom": [
+            "gabinete_id",
+            "empresa_id"
+          ],
+          "tableTo": "empresa",
+          "columnsTo": [
+            "gabinete_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "acesso_dado_por_do_gabinete_fk": {
+          "name": "acesso_dado_por_do_gabinete_fk",
+          "tableFrom": "acesso",
+          "columnsFrom": [
+            "gabinete_id",
+            "dado_por"
+          ],
+          "tableTo": "utilizador",
+          "columnsTo": [
+            "gabinete_id",
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "acesso_pk": {
+          "name": "acesso_pk",
+          "columns": [
+            "utilizador_id",
+            "empresa_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.conta_bancaria": {
+      "name": "conta_bancaria",
+      "schema": "",
+      "columns": {
+        "empresa_id": {
+          "name": "empresa_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "conta_bancaria_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "iban": {
+          "name": "iban",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conta_contabilistica": {
+          "name": "conta_contabilistica",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "conta_bancaria_empresa_id_empresa_id_fk": {
+          "name": "conta_bancaria_empresa_id_empresa_id_fk",
+          "tableFrom": "conta_bancaria",
+          "columnsFrom": [
+            "empresa_id"
+          ],
+          "tableTo": "empresa",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "conta_bancaria_empresa_e_id_unico": {
+          "name": "conta_bancaria_empresa_e_id_unico",
+          "columns": [
+            "empresa_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        },
+        "conta_bancaria_empresa_iban_unico": {
+          "name": "conta_bancaria_empresa_iban_unico",
+          "columns": [
+            "empresa_id",
+            "iban"
+          ],
+          "nullsNotDistinct": false
+        },
+        "conta_bancaria_empresa_conta_contabilistica_unica": {
+          "name": "conta_bancaria_empresa_conta_contabilistica_unica",
+          "columns": [
+            "empresa_id",
+            "conta_contabilistica"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "conta_bancaria_iban_forma": {
+          "name": "conta_bancaria_iban_forma",
+          "value": "\"conta_bancaria\".\"iban\" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$'"
+        },
+        "conta_bancaria_conta_contabilistica_forma": {
+          "name": "conta_bancaria_conta_contabilistica_forma",
+          "value": "\"conta_bancaria\".\"conta_contabilistica\" ~ '^12[0-9]*$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.empresa": {
+      "name": "empresa",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "empresa_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "gabinete_id": {
+          "name": "gabinete_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nif": {
+          "name": "nif",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "empresa_gabinete_id_gabinete_id_fk": {
+          "name": "empresa_gabinete_id_gabinete_id_fk",
+          "tableFrom": "empresa",
+          "columnsFrom": [
+            "gabinete_id"
+          ],
+          "tableTo": "gabinete",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "empresa_gabinete_nif_unico": {
+          "name": "empresa_gabinete_nif_unico",
+          "columns": [
+            "gabinete_id",
+            "nif"
+          ],
+          "nullsNotDistinct": false
+        },
+        "empresa_gabinete_e_id_unico": {
+          "name": "empresa_gabinete_e_id_unico",
+          "columns": [
+            "gabinete_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "empresa_nif_forma": {
+          "name": "empresa_nif_forma",
+          "value": "\"empresa\".\"nif\" ~ '^[0-9]{9}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.gabinete": {
+      "name": "gabinete",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "gabinete_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.registo_gabinete": {
+      "name": "registo_gabinete",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "registo_gabinete_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "gabinete_id": {
+          "name": "gabinete_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quando": {
+          "name": "quando",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "acao": {
+          "name": "acao",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "objeto_tipo": {
+          "name": "objeto_tipo",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "objeto_id": {
+          "name": "objeto_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "antes": {
+          "name": "antes",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "depois": {
+          "name": "depois",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "registo_gabinete_gabinete_id_gabinete_id_fk": {
+          "name": "registo_gabinete_gabinete_id_gabinete_id_fk",
+          "tableFrom": "registo_gabinete",
+          "columnsFrom": [
+            "gabinete_id"
+          ],
+          "tableTo": "gabinete",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "registo_gabinete_utilizador_id_utilizador_id_fk": {
+          "name": "registo_gabinete_utilizador_id_utilizador_id_fk",
+          "tableFrom": "registo_gabinete",
+          "columnsFrom": [
+            "utilizador_id"
+          ],
+          "tableTo": "utilizador",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "registo_gabinete_acao_forma": {
+          "name": "registo_gabinete_acao_forma",
+          "value": "\"registo_gabinete\".\"acao\" ~ '^[a-z][a-z0-9_]*$'"
+        },
+        "registo_gabinete_objeto_completo": {
+          "name": "registo_gabinete_objeto_completo",
+          "value": "(\"registo_gabinete\".\"objeto_tipo\" is null) = (\"registo_gabinete\".\"objeto_id\" is null)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.sessao": {
+      "name": "sessao",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "sessao_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "utilizador_id": {
+          "name": "utilizador_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "criada_em": {
+          "name": "criada_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ultima_atividade": {
+          "name": "ultima_atividade",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "sessao_utilizador_id_utilizador_id_fk": {
+          "name": "sessao_utilizador_id_utilizador_id_fk",
+          "tableFrom": "sessao",
+          "columnsFrom": [
+            "utilizador_id"
+          ],
+          "tableTo": "utilizador",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "sessao_token_hash_unico": {
+          "name": "sessao_token_hash_unico",
+          "columns": [
+            "token_hash"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "sessao_token_hash_forma": {
+          "name": "sessao_token_hash_forma",
+          "value": "\"sessao\".\"token_hash\" ~ '^[0-9a-f]{64}$'"
+        },
+        "sessao_atividade_depois_da_criacao": {
+          "name": "sessao_atividade_depois_da_criacao",
+          "value": "\"sessao\".\"ultima_atividade\" >= \"sessao\".\"criada_em\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.utilizador": {
+      "name": "utilizador",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "utilizador_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
+        "gabinete_id": {
+          "name": "gabinete_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome": {
+          "name": "nome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nome_utilizador": {
+          "name": "nome_utilizador",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hash_password": {
+          "name": "hash_password",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "papel": {
+          "name": "papel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "password_temporaria": {
+          "name": "password_temporaria",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "ativo": {
+          "name": "ativo",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "falhas_seguidas": {
+          "name": "falhas_seguidas",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "ultima_falha": {
+          "name": "ultima_falha",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "utilizador_gabinete_id_gabinete_id_fk": {
+          "name": "utilizador_gabinete_id_gabinete_id_fk",
+          "tableFrom": "utilizador",
+          "columnsFrom": [
+            "gabinete_id"
+          ],
+          "tableTo": "gabinete",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "utilizador_gabinete_nome_utilizador_unico": {
+          "name": "utilizador_gabinete_nome_utilizador_unico",
+          "columns": [
+            "gabinete_id",
+            "nome_utilizador"
+          ],
+          "nullsNotDistinct": false
+        },
+        "utilizador_gabinete_e_id_unico": {
+          "name": "utilizador_gabinete_e_id_unico",
+          "columns": [
+            "gabinete_id",
+            "id"
+          ],
+          "nullsNotDistinct": false
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "utilizador_nome_preenchido": {
+          "name": "utilizador_nome_preenchido",
+          "value": "btrim(\"utilizador\".\"nome\", E' \\t\\n\\r') <> ''"
+        },
+        "utilizador_nome_utilizador_forma": {
+          "name": "utilizador_nome_utilizador_forma",
+          "value": "\"utilizador\".\"nome_utilizador\" ~ '^[a-z0-9.-]{3,32}$'"
+        },
+        "utilizador_hash_password_forma": {
+          "name": "utilizador_hash_password_forma",
+          "value": "\"utilizador\".\"hash_password\" like '$argon2id$%'"
+        },
+        "utilizador_papel_valido": {
+          "name": "utilizador_papel_valido",
+          "value": "\"utilizador\".\"papel\" in ('administrador', 'colaborador')"
+        },
+        "utilizador_falhas_seguidas_nao_negativas": {
+          "name": "utilizador_falhas_seguidas_nao_negativas",
+          "value": "\"utilizador\".\"falhas_seguidas\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

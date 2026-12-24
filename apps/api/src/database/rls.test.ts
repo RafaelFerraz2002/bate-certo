@@ -23,8 +23,10 @@ const admin = inject('pgAdmin');
 
 // As tabelas do gabinete, sem RLS por empresa (ADR-003, secção 2). Qualquer outra tabela, em
 // qualquer esquema que não seja do sistema, é de negócio e tem de ter RLS ligada e a regra por
-// empresa. Os utilizadores, as sessões e o registo do gabinete são do gabinete (#166).
+// empresa. Os utilizadores, as sessões e o registo do gabinete são do gabinete (#166), e os acessos
+// também (#52): o guard lê-os antes de haver contexto, para saber que empresas pôr nele.
 const EXCECOES_RLS = [
+  'public.acesso',
   'public.empresa',
   'public.gabinete',
   'public.registo_gabinete',
@@ -340,10 +342,12 @@ describe('RLS na conta_bancaria', () => {
       'REFERENCES',
       'TRIGGER',
     ];
-    const { porTabela, criarEm, donoDe } = await comCliente(admin, async (cliente) => {
-      // Todas as relações fora dos esquemas do PostgreSQL (o `drizzle` incluído).
-      const tabelas = await cliente.query<{ nome: string; permissoes: string[] }>(
-        `select n.nspname || '.' || c.relname as nome,
+    const { colunasQueMuda, porTabela, criarEm, donoDe } = await comCliente(
+      admin,
+      async (cliente) => {
+        // Todas as relações fora dos esquemas do PostgreSQL (o `drizzle` incluído).
+        const tabelas = await cliente.query<{ nome: string; permissoes: string[] }>(
+          `select n.nspname || '.' || c.relname as nome,
                 array(select p from unnest($1::text[]) as p
                        where has_table_privilege('bate_certo_app', c.oid, p)) as permissoes
            from pg_class c
@@ -352,28 +356,42 @@ describe('RLS na conta_bancaria', () => {
             and n.nspname not like 'pg\\_toast%'
             and c.relkind in ('r', 'v', 'm', 'p', 'f')
           order by 1`,
-        [PERMISSOES],
-      );
-      const esquemas = await cliente.query<{ nome: string }>(
-        `select n.nspname as nome from pg_namespace n
+          [PERMISSOES],
+        );
+        const esquemas = await cliente.query<{ nome: string }>(
+          `select n.nspname as nome from pg_namespace n
           where n.nspname not in ('pg_catalog', 'information_schema')
             and n.nspname not like 'pg\\_toast%'
             and has_schema_privilege('bate_certo_app', n.oid, 'CREATE')
           order by 1`,
-      );
-      const proprias = await cliente.query<{ nome: string }>(
-        `select n.nspname || '.' || c.relname as nome
+        );
+        const proprias = await cliente.query<{ nome: string }>(
+          `select n.nspname || '.' || c.relname as nome
            from pg_class c
            join pg_namespace n on n.oid = c.relnamespace
           where c.relowner = 'bate_certo_app'::regrole
           order by 1`,
-      );
-      return {
-        porTabela: new Map(tabelas.rows.map((t) => [t.nome, t.permissoes])),
-        criarEm: esquemas.rows.map((e) => e.nome),
-        donoDe: proprias.rows.map((r) => r.nome),
-      };
-    });
+        );
+        // As colunas que o bate_certo_app pode mudar sem ter o UPDATE da tabela toda.
+        const porColuna = await cliente.query<{ nome: string; colunas: string[] }>(
+          `select n.nspname || '.' || c.relname as nome,
+                array_agg(a.attname::text order by a.attname) as colunas
+           from pg_class c
+           join pg_namespace n on n.oid = c.relnamespace
+           join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+          where n.nspname = 'public' and c.relkind = 'r'
+            and not has_table_privilege('bate_certo_app', c.oid, 'UPDATE')
+            and has_column_privilege('bate_certo_app', c.oid, a.attnum, 'UPDATE')
+          group by 1`,
+        );
+        return {
+          colunasQueMuda: new Map(porColuna.rows.map((t) => [t.nome, t.colunas])),
+          porTabela: new Map(tabelas.rows.map((t) => [t.nome, t.permissoes])),
+          criarEm: esquemas.rows.map((e) => e.nome),
+          donoDe: proprias.rows.map((r) => r.nome),
+        };
+      },
+    );
 
     expect(porTabela.get('public.conta_bancaria')).toEqual([
       'SELECT',
@@ -382,7 +400,12 @@ describe('RLS na conta_bancaria', () => {
       'DELETE',
     ]);
     expect(porTabela.get('public.gabinete')).toEqual(['SELECT']);
-    expect(porTabela.get('public.empresa')).toEqual(['SELECT']);
+    // A empresa cria-se e muda-se só no nome e no NIF (o UPDATE é por coluna, #52): nunca se apaga
+    // nem muda de gabinete.
+    expect(porTabela.get('public.empresa')).toEqual(['SELECT', 'INSERT']);
+    expect([...colunasQueMuda]).toEqual([['public.empresa', ['nif', 'nome']]]);
+    // Dar um acesso cria a linha e retirá-lo apaga-a (#52).
+    expect(porTabela.get('public.acesso')).toEqual(['SELECT', 'INSERT', 'DELETE']);
     // Os utilizadores desativam-se, nunca se apagam (GL-06); o registo só se acrescenta (ADR-004).
     expect(porTabela.get('public.utilizador')).toEqual(['SELECT', 'INSERT', 'UPDATE']);
     expect(porTabela.get('public.sessao')).toEqual(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
