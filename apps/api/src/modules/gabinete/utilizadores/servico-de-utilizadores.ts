@@ -113,7 +113,7 @@ export class ServicoDeUtilizadores {
         recusar('ultimo_administrador');
       }
       if (Object.keys(mudancas).length === 0) return pessoa;
-      await c.editarPessoa(utilizadorId, mudancas);
+      await c.editarPessoa(gabineteId, utilizadorId, mudancas);
       const registar = (
         acao:
           'papel_mudado' | 'utilizador_desativado' | 'utilizador_editado' | 'utilizador_reativado',
@@ -136,7 +136,7 @@ export class ServicoDeUtilizadores {
         await registar('papel_mudado', { papel: pessoa.papel }, { papel: mudancas.papel });
       }
       if (mudancas.ativo === false) {
-        const sessoesTerminadas = await c.fecharSessoesDe(utilizadorId);
+        const sessoesTerminadas = await c.fecharSessoesDe(gabineteId, utilizadorId);
         await registar('utilizador_desativado', undefined, { sessoesTerminadas });
       }
       if (mudancas.ativo === true) await registar('utilizador_reativado');
@@ -158,7 +158,7 @@ export class ServicoDeUtilizadores {
     await this.base.doGabinete(async (c) => {
       await this.pessoa(c, gabineteId, utilizadorId);
       await c.guardarPassword(utilizadorId, hashPassword, true);
-      const sessoesTerminadas = await c.fecharSessoesDe(utilizadorId);
+      const sessoesTerminadas = await c.fecharSessoesDe(gabineteId, utilizadorId);
       await c.registar({
         gabineteId,
         utilizadorId: quem,

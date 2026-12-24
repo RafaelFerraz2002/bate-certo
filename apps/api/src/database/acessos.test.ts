@@ -5,8 +5,9 @@
 
 import { criarGerador, SEMENTE_DOS_TESTES } from '@bate-certo/dados-ficticios';
 import type pg from 'pg';
-import { beforeAll, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import { calcularHash } from '../modules/autenticacao/index.ts';
+import { criarBaseDeDados, type BaseDeDados } from './base-de-dados.ts';
 import { comCliente, erroNoSavepoint, ERROS_PG, semDeixarRasto } from './pg-de-teste.ts';
 
 const app = inject('pgApp');
@@ -185,5 +186,50 @@ describe('empresa', () => {
         ]);
       }),
     );
+  });
+});
+
+describe('consultas da gestão (#52)', () => {
+  let base: BaseDeDados;
+
+  beforeAll(() => {
+    base = criarBaseDeDados(app);
+  });
+
+  afterAll(async () => {
+    await base.fechar();
+  });
+
+  it('R3: com o gabinete de outro, não mudam a pessoa, não lhe fecham as sessões nem lhe retiram acessos', async () => {
+    await comCliente(admin, async (cliente) => {
+      await cliente.query(INSERIR_ACESSO, [a.id, a.pessoa, a.empresa, a.outraPessoa]);
+      await cliente.query(
+        "insert into sessao (utilizador_id, token_hash) values ($1, repeat('b', 64))",
+        [a.pessoa],
+      );
+    });
+    try {
+      const resultado = await base.doGabinete(async (c) => {
+        await c.editarPessoa(b.id, a.pessoa, { nome: 'Nome De Outro Gabinete', ativo: false });
+        return {
+          sessoes: await c.fecharSessoesDe(b.id, a.pessoa),
+          retirado: await c.retirarAcesso(b.id, a.pessoa, a.empresa),
+        };
+      });
+      expect(resultado).toEqual({ sessoes: 0, retirado: false });
+      const [pessoa] = await comCliente(admin, async (cliente) => {
+        const { rows } = await cliente.query<{ nome: string; ativo: boolean }>(
+          'select nome, ativo from utilizador where id = $1',
+          [a.pessoa],
+        );
+        return rows;
+      });
+      expect(pessoa).toEqual({ nome: 'Pessoa Inventada', ativo: true });
+    } finally {
+      await comCliente(admin, async (cliente) => {
+        await cliente.query('delete from sessao where utilizador_id = $1', [a.pessoa]);
+        await cliente.query('delete from acesso where utilizador_id = $1', [a.pessoa]);
+      });
+    }
   });
 });

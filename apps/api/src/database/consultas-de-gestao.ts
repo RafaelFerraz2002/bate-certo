@@ -98,11 +98,12 @@ export interface ConsultasDeGestao {
   ): Promise<number | undefined>;
   /** Muda o nome, o papel ou se está ativa. */
   editarPessoa(
+    gabineteId: number,
     id: number,
     dados: { readonly nome?: string; readonly papel?: Papel; readonly ativo?: boolean },
   ): Promise<void>;
-  /** Apaga todas as sessões da pessoa; devolve quantas. */
-  fecharSessoesDe(utilizadorId: number): Promise<number>;
+  /** Apaga todas as sessões da pessoa do gabinete; devolve quantas. */
+  fecharSessoesDe(gabineteId: number, utilizadorId: number): Promise<number>;
   /** Dá à pessoa o acesso à empresa; `false` se ela já o tinha. */
   darAcesso(dados: {
     readonly gabineteId: number;
@@ -111,7 +112,7 @@ export interface ConsultasDeGestao {
     readonly dadoPor: number;
   }): Promise<boolean>;
   /** Retira à pessoa o acesso à empresa; `false` se ela não o tinha. */
-  retirarAcesso(utilizadorId: number, empresaId: number): Promise<boolean>;
+  retirarAcesso(gabineteId: number, utilizadorId: number, empresaId: number): Promise<boolean>;
 }
 
 /** Se o erro (ou a sua causa, com o Drizzle) é um valor repetido nesta restrição de unicidade. */
@@ -275,15 +276,23 @@ export function criarConsultasDeGestao(tx: Transacao): ConsultasDeGestao {
         return nova.id;
       }),
 
-    async editarPessoa(id, dados) {
-      await tx.update(utilizador).set(dados).where(eq(utilizador.id, id));
+    async editarPessoa(gabineteId, id, dados) {
+      await tx
+        .update(utilizador)
+        .set(dados)
+        .where(and(eq(utilizador.gabineteId, gabineteId), eq(utilizador.id, id)));
     },
 
-    async fecharSessoesDe(utilizadorId) {
+    async fecharSessoesDe(gabineteId, utilizadorId) {
+      // A sessão não tem o gabinete: vai pela pessoa.
+      const doGabinete = tx
+        .select({ id: utilizador.id })
+        .from(utilizador)
+        .where(and(eq(utilizador.gabineteId, gabineteId), eq(utilizador.id, utilizadorId)));
       return (
         await tx
           .delete(sessao)
-          .where(eq(sessao.utilizadorId, utilizadorId))
+          .where(inArray(sessao.utilizadorId, doGabinete))
           .returning({ id: sessao.id })
       ).length;
     },
@@ -297,10 +306,16 @@ export function criarConsultasDeGestao(tx: Transacao): ConsultasDeGestao {
       return novos.length > 0;
     },
 
-    async retirarAcesso(utilizadorId, empresaId) {
+    async retirarAcesso(gabineteId, utilizadorId, empresaId) {
       const apagados = await tx
         .delete(acesso)
-        .where(and(eq(acesso.utilizadorId, utilizadorId), eq(acesso.empresaId, empresaId)))
+        .where(
+          and(
+            eq(acesso.gabineteId, gabineteId),
+            eq(acesso.utilizadorId, utilizadorId),
+            eq(acesso.empresaId, empresaId),
+          ),
+        )
         .returning({ empresaId: acesso.empresaId });
       return apagados.length > 0;
     },

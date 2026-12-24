@@ -28,8 +28,9 @@ export class ServicoDeAcessos {
 
   /** Retira à pessoa (do gabinete) o acesso à empresa; 404 se a pessoa não existir. */
   retirar(sessao: SessaoDoPedido, empresaId: number, utilizadorId: number): Promise<void> {
+    const { gabineteId } = sessao.utilizador;
     return this.mudar(sessao, empresaId, utilizadorId, 'acesso_retirado', (c) =>
-      c.retirarAcesso(utilizadorId, empresaId),
+      c.retirarAcesso(gabineteId, utilizadorId, empresaId),
     );
   }
 
