@@ -299,6 +299,37 @@ describe('gerador de dados fictícios (#63)', LIMITE, () => {
   });
 });
 
+describe('ferramentas do repositório, em scripts/ (#185)', LIMITE, () => {
+  it.each(['scripts/src/exemplo.ts', 'scripts/src/exemplo.test.ts'])(
+    'importam o ficheiros pelo nome e pelo index.ts: %s',
+    async (ficheiro) => {
+      const erros = await errosDeFronteira(
+        ficheiro,
+        "export * from '@bate-certo/ficheiros';\nexport * from '../../packages/ficheiros/src/index.ts';\n",
+      );
+      expect(erros).toEqual([]);
+    },
+  );
+
+  it('não importam os ficheiros internos do ficheiros', async () => {
+    const erros = await errosDeFronteira(
+      'scripts/src/exemplo.ts',
+      "export * from '../../packages/ficheiros/src/extratos/movimentos.ts';\n",
+    );
+    expect(erros).toEqual(['Um pacote só se importa pelo seu src/index.ts.']);
+  });
+
+  it.each([
+    '../../packages/dominio/src/index.ts',
+    '../../packages/dinheiro/src/index.ts',
+    '../../packages/contratos/src/index.ts',
+    '../../apps/api/src/app.ts',
+  ])('não importam os outros pacotes nem as apps: %s', async (caminho) => {
+    const erros = await errosDeFronteira('scripts/src/exemplo.ts', `export * from '${caminho}';\n`);
+    expect(erros).toHaveLength(1);
+  });
+});
+
 describe('ficheiros e imports desconhecidos', LIMITE, () => {
   it('um ficheiro fora de apps, packages e scripts dá erro', async () => {
     const erros = await errosDeFronteira('instalador/exemplo.ts', 'export const x = 1;\n');

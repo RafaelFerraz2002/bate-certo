@@ -14,6 +14,7 @@
     "test": "vitest run --exclude \"**/*.lento.test.*\"",
     "prepare": "lefthook install",
     "verificar:dados-reais": "node scripts/src/dados-reais-cli.ts",
+    "medir:extratos": "node scripts/src/medir-extratos-cli.ts",
     "test:cobertura": "vitest run --coverage --exclude \"**/*.lento.test.*\"",
     "test:lento": "vitest run .lento.test.",
     "test:e2e": "pnpm --filter @bate-certo/web e2e"

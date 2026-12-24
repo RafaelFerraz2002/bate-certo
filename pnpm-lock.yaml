@@ -486,6 +486,10 @@ importers:
         version: 5.1.2(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0(@napi-rs/canvas@1.2.1))(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
 
   scripts:
+    dependencies:
+      '@bate-certo/ficheiros':
+        specifier: workspace:*
+        version: link:../packages/ficheiros
     devDependencies:
       '@bate-certo/dados-ficticios':
         specifier: workspace:*

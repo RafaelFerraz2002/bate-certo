@@ -10,6 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests --exclude \"**/*.lento.test.*\""
   },
+  "dependencies": {
+    "@bate-certo/ficheiros": "workspace:*"
+  },
   "devDependencies": {
     "@bate-certo/dados-ficticios": "workspace:*",
     "eslint": "10.17.0",
