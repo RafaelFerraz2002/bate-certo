@@ -15,3 +15,27 @@ export async function consultarComoAdmin<T extends Record<string, unknown>>(
 ): Promise<T[]> {
   return comLigacao(admin, async (cliente) => (await cliente.query<T>(texto, [...valores])).rows);
 }
+
+type Cliente = Parameters<Parameters<typeof comLigacao>[1]>[0];
+
+/**
+ * Espera até haver `quantas` ligações à espera de um trinco que a ligação `cliente` tem, direta ou
+ * indiretamente (na fila atrás de outra que espera por ele), para um teste com transações ao mesmo
+ * tempo. Usa o `pg_blocking_pids`, que vê as ligações dos outros utilizadores da base de dados (o
+ * `pg_stat_activity` esconde-lhes o estado).
+ */
+export async function esperarPorTrincos(cliente: Cliente, quantas: number): Promise<void> {
+  for (let tentativa = 0; tentativa < 300; tentativa++) {
+    const { rows } = await cliente.query<{ n: number }>(
+      `with recursive presas(pid) as (
+         select pid from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))
+         union
+         select a.pid from pg_stat_activity a join presas p on p.pid = any(pg_blocking_pids(a.pid))
+       )
+       select count(*)::int as n from presas`,
+    );
+    if ((rows[0]?.n ?? 0) >= quantas) return;
+    await new Promise((resolver) => setTimeout(resolver, 10));
+  }
+  throw new Error(`Nunca houve ${quantas} ligações à espera de um trinco.`);
+}
