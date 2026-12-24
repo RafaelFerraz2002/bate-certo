@@ -20,9 +20,8 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { ApiParam } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { lerIdDaRota } from '../acessos/id-da-rota.ts';
+import { ApiIdDaRota, lerIdDaRota } from '../acessos/id-da-rota.ts';
 import { tokenDoCookie } from './cookie.ts';
 import { excecaoDaRecusa, recusa } from './recusas.ts';
 import { ServicoDeSessoes, type SessaoDoPedido } from './servico-de-sessoes.ts';
@@ -54,11 +53,7 @@ export const RotaDeEmpresa = (): MethodDecorator & ClassDecorator =>
   applyDecorators(
     SetMetadata(ROTA_DE_EMPRESA, true),
     // O controlador recebe-a com `@EmpresaDaRota()`, e não com `@Param`: documenta-se aqui.
-    ApiParam({
-      name: PARAMETRO_DA_EMPRESA,
-      type: 'integer',
-      description: 'A empresa; sem acesso a ela, 403.',
-    }),
+    ApiIdDaRota(PARAMETRO_DA_EMPRESA, 'A empresa; sem acesso a ela, 403.'),
   );
 
 /** O pedido do Express, com a sessão e as empresas do pedido que o guard lá deixa. */

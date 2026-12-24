@@ -5,8 +5,8 @@
 // - Uma pessoa desativa-se, nunca se apaga: o histórico fica com o nome dela (GL-06). Desativar
 //   termina as sessões dela.
 // - O gabinete tem sempre pelo menos um administrador ativo: não se tira o papel nem se desativa o
-//   último. Cada mudança tranca primeiro os administradores ativos (sempre pela mesma ordem), e duas
-//   mudanças ao mesmo tempo esperam uma pela outra: a segunda já conta sem quem a primeira tirou.
+//   último. Cada mudança toma primeiro o trinco das pessoas do gabinete, e duas mudanças ao mesmo
+//   tempo esperam uma pela outra: a segunda já conta sem quem a primeira tirou.
 // - A password temporária segue as regras do #165; as sessões da pessoa terminam e as falhas
 //   seguidas voltam a zero (pode entrar logo). Nunca vai para o registo nem para as mensagens.
 // - Tudo fica no registo do gabinete: quem fez, a quem, o quê, e o antes e o depois.
@@ -102,7 +102,7 @@ export class ServicoDeUtilizadores {
   ): Promise<PessoaDoGabinete> {
     const { id: quem, gabineteId } = sessao.utilizador;
     return this.base.doGabinete(async (c) => {
-      // Primeiro os administradores e só depois a pessoa: a mesma ordem em todas as mudanças.
+      // Primeiro o trinco do gabinete e só depois a pessoa: a mesma ordem em todas as mudanças.
       const administradores = await c.trancarAdministradoresAtivos(gabineteId);
       const pessoa = await this.pessoa(c, gabineteId, utilizadorId);
       const mudancas = mudancasDe(pessoa, pedido);

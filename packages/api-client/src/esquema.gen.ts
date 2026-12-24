@@ -390,6 +390,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A pessoa do gabinete. */
                 utilizadorId: number;
                 /** @description A empresa; sem acesso a ela, 403. */
                 empresaId: number;
@@ -448,6 +449,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A pessoa do gabinete. */
                 utilizadorId: number;
                 /** @description A empresa; sem acesso a ela, 403. */
                 empresaId: number;
@@ -456,7 +458,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description A pessoa não tem acesso à empresa (já não o tinha, ou deixou de ter; fica no registo). Deixa de a ver logo no pedido seguinte. */
+            /** @description A pessoa deixou de ter o acesso atribuído à empresa (ou já não o tinha; se o tinha, fica no registo). Um colaborador deixa de a ver logo no pedido seguinte; um administrador continua a ver todas as empresas do gabinete, pelo papel. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -806,6 +808,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A pessoa do gabinete. */
                 utilizadorId: number;
             };
             cookie?: never;
@@ -877,6 +880,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A pessoa do gabinete. */
                 utilizadorId: number;
             };
             cookie?: never;

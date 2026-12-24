@@ -488,9 +488,9 @@ describe('o último administrador (ADR-003, secção 3)', () => {
         passwordTemporaria: false,
         empresas: [],
       });
-      // Um trinco de fora segura as duas pessoas: as duas mudanças ficam à espera no mesmo ponto e
-      // seguem ao mesmo tempo quando ele sai. Sem o trinco dos administradores, as duas contavam
-      // dois administradores e passavam.
+      // Um trinco de fora segura as duas pessoas: as duas mudanças começam antes de qualquer uma
+      // acabar, e seguem quando ele sai. Sem o trinco do gabinete, as duas contavam dois
+      // administradores e passavam.
       const resultados = await comClienteComoAdmin(admin, async (cliente) => {
         await cliente.query('begin');
         await cliente.query('select id from utilizador where id = any($1) for update', [

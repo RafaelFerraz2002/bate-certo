@@ -18,6 +18,7 @@ import {
 } from '@bate-certo/contratos';
 import {
   ApiDoGuard,
+  ApiIdDaRota,
   IdDaRota,
   SessaoAtual,
   SoAdministrador,
@@ -25,6 +26,8 @@ import {
 } from '../../autenticacao/index.ts';
 import { ApiConflito, ApiPedidoInvalido, ApiPessoaDesconhecida } from '../documentacao.ts';
 import { ServicoDeUtilizadores } from './servico-de-utilizadores.ts';
+
+const PESSOA = 'A pessoa do gabinete.';
 
 const REGRAS_DA_PASSWORD =
   'Uma recusa do gabinete: a password temporária não cumpre as regras (curta, longa, só espaços ou conhecida).';
@@ -61,6 +64,7 @@ export class UtilizadoresController {
   }
 
   @Patch(':utilizadorId')
+  @ApiIdDaRota('utilizadorId', PESSOA)
   @ApiOkResponse({
     description:
       'A pessoa, como ficou. Desativada, as sessões dela terminaram; o histórico fica com o nome dela.',
@@ -80,6 +84,7 @@ export class UtilizadoresController {
   }
 
   @Post(':utilizadorId/password-temporaria')
+  @ApiIdDaRota('utilizadorId', PESSOA)
   @HttpCode(204)
   @ApiNoContentResponse({
     description:

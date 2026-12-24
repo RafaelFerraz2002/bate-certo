@@ -172,8 +172,11 @@
             "name": "utilizadorId",
             "required": true,
             "in": "path",
+            "description": "A pessoa do gabinete.",
             "schema": {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999999999999
             }
           },
           {
@@ -182,7 +185,9 @@
             "in": "path",
             "description": "A empresa; sem acesso a ela, 403.",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999999999999
             }
           }
         ],
@@ -242,8 +247,11 @@
             "name": "utilizadorId",
             "required": true,
             "in": "path",
+            "description": "A pessoa do gabinete.",
             "schema": {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999999999999
             }
           },
           {
@@ -252,13 +260,15 @@
             "in": "path",
             "description": "A empresa; sem acesso a ela, 403.",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999999999999
             }
           }
         ],
         "responses": {
           "204": {
-            "description": "A pessoa não tem acesso à empresa (já não o tinha, ou deixou de ter; fica no registo). Deixa de a ver logo no pedido seguinte."
+            "description": "A pessoa deixou de ter o acesso atribuído à empresa (ou já não o tinha; se o tinha, fica no registo). Um colaborador deixa de a ver logo no pedido seguinte; um administrador continua a ver todas as empresas do gabinete, pelo papel."
           },
           "400": {
             "description": "O pedido não cumpre o contrato (campos em falta, vazios ou longos demais, um identificador que não é um número) ou o JSON está mal formado.",
@@ -433,7 +443,9 @@
             "in": "path",
             "description": "A empresa; sem acesso a ela, 403.",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999999999999
             }
           }
         ],
@@ -482,7 +494,9 @@
             "in": "path",
             "description": "A empresa; sem acesso a ela, 403.",
             "schema": {
-              "type": "integer"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999999999999
             }
           }
         ],
@@ -685,8 +699,11 @@
             "name": "utilizadorId",
             "required": true,
             "in": "path",
+            "description": "A pessoa do gabinete.",
             "schema": {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999999999999
             }
           }
         ],
@@ -775,8 +792,11 @@
             "name": "utilizadorId",
             "required": true,
             "in": "path",
+            "description": "A pessoa do gabinete.",
             "schema": {
-              "type": "number"
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999999999999999
             }
           }
         ],
@@ -1105,7 +1125,8 @@
             "minLength": 1,
             "maxLength": 20
           }
-        }
+        },
+        "minProperties": 1
       },
       "RespostaUtilizadores": {
         "type": "array",
@@ -1213,7 +1234,8 @@
           "ativo": {
             "type": "boolean"
           }
-        }
+        },
+        "minProperties": 1
       },
       "PedidoPasswordTemporaria": {
         "type": "object",

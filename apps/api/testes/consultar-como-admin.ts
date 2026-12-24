@@ -26,6 +26,9 @@ type Cliente = Parameters<Parameters<typeof comLigacao>[1]>[0];
  */
 export async function esperarPorTrincos(cliente: Cliente, quantas: number): Promise<void> {
   for (let tentativa = 0; tentativa < 300; tentativa++) {
+    // Dentro de uma transação, o PostgreSQL guarda a lista das ligações da primeira consulta:
+    // limpa-se antes de cada uma, para ver as que abriram depois (sem largar os trincos).
+    await cliente.query('select pg_stat_clear_snapshot()');
     const { rows } = await cliente.query<{ n: number }>(
       `with recursive presas(pid) as (
          select pid from pg_stat_activity where pg_backend_pid() = any(pg_blocking_pids(pid))

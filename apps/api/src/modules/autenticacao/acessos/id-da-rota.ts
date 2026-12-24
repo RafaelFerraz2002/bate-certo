@@ -2,9 +2,21 @@
 // empresa da rota, #52) e pelos controladores (`@Param('utilizadorId', IdDaRota)`).
 
 import { BadRequestException, Injectable, type PipeTransform } from '@nestjs/common';
+import { ApiParam } from '@nestjs/swagger';
 
 /** Só algarismos, sem zeros à esquerda nem sinal, e até 15: cabe sempre num inteiro seguro. */
 const FORMA_DO_ID = /^[1-9][0-9]{0,14}$/;
+
+/** O maior identificador que se aceita no caminho (15 algarismos). */
+const MAIOR_ID = 999_999_999_999_999;
+
+/** O parâmetro `nome` do caminho no documento OpenAPI: um inteiro de 1 a 15 algarismos. */
+export const ApiIdDaRota = (nome: string, descricao: string): MethodDecorator & ClassDecorator =>
+  ApiParam({
+    name: nome,
+    description: descricao,
+    schema: { type: 'integer', minimum: 1, maximum: MAIOR_ID },
+  });
 
 /** O identificador do texto, ou `undefined` se não tiver a forma de um. */
 export function lerIdDaRota(texto: unknown): number | undefined {

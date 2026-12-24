@@ -6,6 +6,7 @@ import { Controller, Delete, HttpCode, Param, Put } from '@nestjs/common';
 import { ApiNoContentResponse } from '@nestjs/swagger';
 import {
   ApiDoGuard,
+  ApiIdDaRota,
   EmpresaDaRota,
   IdDaRota,
   PARAMETRO_DA_EMPRESA,
@@ -17,6 +18,8 @@ import {
 import { ApiPedidoInvalido, ApiPessoaDesconhecida } from '../documentacao.ts';
 import { ServicoDeAcessos } from './servico-de-acessos.ts';
 
+const PESSOA = 'A pessoa do gabinete.';
+
 @Controller(`empresas/:${PARAMETRO_DA_EMPRESA}/acessos`)
 @SoAdministrador()
 @RotaDeEmpresa()
@@ -25,6 +28,7 @@ export class AcessosController {
   constructor(private readonly acessos: ServicoDeAcessos) {}
 
   @Put(':utilizadorId')
+  @ApiIdDaRota('utilizadorId', PESSOA)
   @HttpCode(204)
   @ApiNoContentResponse({
     description: 'A pessoa tem acesso à empresa (já o tinha, ou passou a ter; fica no registo).',
@@ -40,10 +44,11 @@ export class AcessosController {
   }
 
   @Delete(':utilizadorId')
+  @ApiIdDaRota('utilizadorId', PESSOA)
   @HttpCode(204)
   @ApiNoContentResponse({
     description:
-      'A pessoa não tem acesso à empresa (já não o tinha, ou deixou de ter; fica no registo). Deixa de a ver logo no pedido seguinte.',
+      'A pessoa deixou de ter o acesso atribuído à empresa (ou já não o tinha; se o tinha, fica no registo). Um colaborador deixa de a ver logo no pedido seguinte; um administrador continua a ver todas as empresas do gabinete, pelo papel.',
   })
   @ApiPedidoInvalido()
   @ApiPessoaDesconhecida()

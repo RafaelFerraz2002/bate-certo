@@ -24,7 +24,10 @@ const nif = z.string().min(1).max(20);
 
 const id = z.int().positive();
 
-/** Pelo menos um campo, num pedido de editar (os campos que não vêm ficam como estão). */
+/**
+ * Pelo menos um campo, num pedido de editar (os campos que não vêm ficam como estão). O documento
+ * OpenAPI di-lo com o `minProperties` de cada pedido.
+ */
 const comAlgumCampo = (campos: object): boolean =>
   Object.values(campos).some((v) => v !== undefined);
 const MENSAGEM_SEM_CAMPOS = 'O pedido não muda nada: indique pelo menos um campo.';
@@ -36,7 +39,7 @@ export type PedidoCriarEmpresa = z.infer<typeof pedidoCriarEmpresa>;
 export const pedidoEditarEmpresa = z
   .object({ nome: nome.optional(), nif: nif.optional() })
   .refine(comAlgumCampo, MENSAGEM_SEM_CAMPOS)
-  .meta({ id: 'PedidoEditarEmpresa' });
+  .meta({ id: 'PedidoEditarEmpresa', minProperties: 1 });
 
 export type PedidoEditarEmpresa = z.infer<typeof pedidoEditarEmpresa>;
 
@@ -72,7 +75,7 @@ export const pedidoEditarUtilizador = z
     ativo: z.boolean().optional(),
   })
   .refine(comAlgumCampo, MENSAGEM_SEM_CAMPOS)
-  .meta({ id: 'PedidoEditarUtilizador' });
+  .meta({ id: 'PedidoEditarUtilizador', minProperties: 1 });
 
 export type PedidoEditarUtilizador = z.infer<typeof pedidoEditarUtilizador>;
 

@@ -3,9 +3,15 @@
 // ficam em database/ e os módulos recebem-nas já presas à transação do `doGabinete`. Todas levam o
 // gabinete de quem pede: uma pessoa ou uma empresa de outro gabinete é como se não existisse.
 
-import { and, asc, eq, inArray, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Transacao } from './base-de-dados.ts';
 import { acesso, empresa, sessao, utilizador, type Papel } from './esquema/index.ts';
+
+/**
+ * A primeira chave do trinco das mudanças de pessoas de um gabinete (a segunda é o gabinete); valor
+ * arbitrário, diferente do do `criar-admin`.
+ */
+const TRINCO_DAS_PESSOAS = 52_001;
 
 /** O código do PostgreSQL de um valor repetido numa restrição de unicidade. */
 const VIOLA_UNICIDADE = '23505';
@@ -72,10 +78,12 @@ export interface ConsultasDeGestao {
    */
   pessoaPorId(gabineteId: number, id: number): Promise<PessoaDoGabinete | undefined>;
   /**
-   * Os administradores ativos do gabinete, trancados até ao fim da transação, por ordem do id (a
-   * mesma ordem em todas as transações, para não se trancarem uma à outra). Duas mudanças ao mesmo
-   * tempo que tiram administradores esperam uma pela outra, e a segunda conta sem quem a primeira
-   * tirou: o gabinete nunca fica sem administrador.
+   * Os administradores ativos do gabinete, depois de trancar as mudanças de pessoas do gabinete até
+   * ao fim da transação (um trinco do PostgreSQL por gabinete, `pg_advisory_xact_lock`). Duas
+   * mudanças ao mesmo tempo esperam uma pela outra, e a segunda conta sem quem a primeira tirou: o
+   * gabinete nunca fica sem administrador. Um só trinco, tomado antes de qualquer outro, e não os das
+   * linhas dos administradores: esses mudavam com as promoções a meio, e duas mudanças podiam
+   * trancar-se uma à outra (revisão do CodeRabbit).
    */
   trancarAdministradoresAtivos(gabineteId: number): Promise<number[]>;
   /** Cria a pessoa, com password temporária; sem nada se o nome de utilizador já existir. */
@@ -240,6 +248,9 @@ export function criarConsultasDeGestao(tx: Transacao): ConsultasDeGestao {
     },
 
     async trancarAdministradoresAtivos(gabineteId) {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(${TRINCO_DAS_PESSOAS}, ${gabineteId}::int)`,
+      );
       const linhas = await tx
         .select({ id: utilizador.id })
         .from(utilizador)
@@ -250,8 +261,7 @@ export function criarConsultasDeGestao(tx: Transacao): ConsultasDeGestao {
             eq(utilizador.ativo, true),
           ),
         )
-        .orderBy(asc(utilizador.id))
-        .for('no key update');
+        .orderBy(asc(utilizador.id));
       return linhas.map((l) => l.id);
     },
 
