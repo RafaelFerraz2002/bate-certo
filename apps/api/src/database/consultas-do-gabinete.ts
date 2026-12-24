@@ -1,10 +1,12 @@
 // As consultas às tabelas do gabinete (#51): utilizadores, sessões e o registo do gabinete. Ficam
 // aqui, e não nos módulos, porque só o código de database/ usa o Drizzle (eslint.config.mjs; ponto
-// da revisão do #49): os módulos recebem estas funções, já presas à transação, e nunca o `tx`. O #52
-// acrescenta as da gestão de utilizadores.
+// da revisão do #49): os módulos recebem estas funções, já presas à transação, e nunca o `tx`. As da
+// gestão das empresas, das pessoas e dos acessos (#52) estão em consultas-de-gestao.ts e juntam-se
+// a estas.
 
 import { and, eq, lte, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { Transacao } from './base-de-dados.ts';
+import { criarConsultasDeGestao, type ConsultasDeGestao } from './consultas-de-gestao.ts';
 import {
   gabinete,
   registoGabinete,
@@ -39,7 +41,7 @@ export interface SessaoGuardada {
   >;
 }
 
-export interface ConsultasDoGabinete {
+export interface ConsultasDoGabinete extends ConsultasDeGestao {
   /** O gabinete da instalação, se houver só um (uma instalação serve um só gabinete). */
   gabineteDaInstalacao(): Promise<number | undefined>;
   /**
@@ -114,6 +116,8 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
   };
 
   return {
+    ...criarConsultasDeGestao(tx),
+
     async gabineteDaInstalacao() {
       const linhas = await tx.select({ id: gabinete.id }).from(gabinete).limit(2);
       return linhas.length === 1 ? linhas[0]?.id : undefined;

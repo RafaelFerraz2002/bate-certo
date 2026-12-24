@@ -34,6 +34,12 @@ export interface SessaoDoPedido {
   readonly utilizador: Omit<SessaoGuardada['utilizador'], 'ativo' | 'passwordTemporaria'>;
   /** Com a password temporária, só se pode mudar a password, sair ou ver quem sou. */
   readonly passwordTemporaria: boolean;
+  /**
+   * As empresas que a pessoa pode ver neste pedido (#52; ADR-003, secção 4), lidas de novo em cada
+   * pedido: um acesso dado ou retirado vale logo no pedido seguinte. Todas as do gabinete, para um
+   * administrador; vazia, para um colaborador sem acessos.
+   */
+  readonly empresas: readonly number[];
 }
 
 /** Porque falhou uma tentativa; fica no registo do gabinete. */
@@ -75,7 +81,12 @@ type Conferida =
   | { readonly certa: true; readonly utilizador: UtilizadorParaEntrar }
   | { readonly certa: false; readonly falha: Falha };
 
-function sessaoDe(id: number, u: SessaoGuardada['utilizador']) {
+/** A sessão do pedido, com as empresas que a pessoa pode ver, lidas na mesma transação. */
+async function sessaoDe(
+  c: ConsultasDoGabinete,
+  id: number,
+  u: SessaoGuardada['utilizador'],
+): Promise<SessaoDoPedido> {
   return {
     id,
     utilizador: {
@@ -86,7 +97,8 @@ function sessaoDe(id: number, u: SessaoGuardada['utilizador']) {
       papel: u.papel,
     },
     passwordTemporaria: u.passwordTemporaria,
-  } satisfies SessaoDoPedido;
+    empresas: await c.empresasPermitidas(u),
+  };
 }
 
 @Injectable()
@@ -134,13 +146,13 @@ export class ServicoDeSessoes {
         objetoTipo: 'sessao',
         objetoId: id,
       });
-      return { token, sessao: sessaoDe(id, u) };
+      return { token, sessao: await sessaoDe(c, id, u) };
     });
   }
 
   /**
-   * A sessão do token do cookie, se ainda valer: renova a última atividade. Uma sessão acabada, ou
-   * de uma pessoa desativada, apaga-se.
+   * A sessão do token do cookie, se ainda valer: renova a última atividade e lê as empresas que a
+   * pessoa pode ver (com o papel de agora). Uma sessão acabada, ou de uma pessoa desativada, apaga-se.
    */
   async sessaoDoToken(token: string | undefined): Promise<SessaoDoPedido | undefined> {
     if (token === undefined) return undefined;
@@ -154,7 +166,7 @@ export class ServicoDeSessoes {
         return undefined;
       }
       await c.renovarSessao(guardada.id, agora);
-      return sessaoDe(guardada.id, guardada.utilizador);
+      return sessaoDe(c, guardada.id, guardada.utilizador);
     });
   }
 

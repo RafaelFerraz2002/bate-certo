@@ -164,6 +164,685 @@
         ]
       }
     },
+    "/api/empresas/{empresaId}/acessos/{utilizadorId}": {
+      "put": {
+        "operationId": "AcessosController_dar",
+        "parameters": [
+          {
+            "name": "empresaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "utilizadorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "A pessoa tem acesso à empresa (já o tinha, ou passou a ter; fica no registo)."
+          },
+          "400": {
+            "description": "O pedido não cumpre o contrato (campos em falta, vazios ou longos demais, um identificador que não é um número) ou o JSON está mal formado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidoInvalido"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A pessoa não existe no gabinete (ou é de outro gabinete).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDoGabinete"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Acessos"
+        ]
+      },
+      "delete": {
+        "operationId": "AcessosController_retirar",
+        "parameters": [
+          {
+            "name": "empresaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "utilizadorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "A pessoa não tem acesso à empresa (já não o tinha, ou deixou de ter; fica no registo). Deixa de a ver logo no pedido seguinte."
+          },
+          "400": {
+            "description": "O pedido não cumpre o contrato (campos em falta, vazios ou longos demais, um identificador que não é um número) ou o JSON está mal formado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidoInvalido"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A pessoa não existe no gabinete (ou é de outro gabinete).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDoGabinete"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Acessos"
+        ]
+      }
+    },
+    "/api/empresas": {
+      "get": {
+        "operationId": "EmpresasController_listar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "As empresas que a pessoa pode ver, por ordem do nome: todas as do gabinete, para um administrador; as que lhe foram atribuídas, para um colaborador (nenhuma, se não tiver acessos).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaEmpresas"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Empresas"
+        ]
+      },
+      "post": {
+        "operationId": "EmpresasController_criar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoCriarEmpresa"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Criou a empresa. Só os administradores a veem até ser atribuída a alguém.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaEmpresa"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Uma recusa do gabinete: o NIF não é válido. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais, um identificador que não é um número) ou o JSON está mal formado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecusaDoGabinete"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PedidoInvalido"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O gabinete já tem uma empresa com este NIF.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDoGabinete"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Empresas"
+        ]
+      }
+    },
+    "/api/empresas/{empresaId}": {
+      "get": {
+        "operationId": "EmpresasController_ver",
+        "parameters": [
+          {
+            "name": "empresaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A empresa.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaEmpresa"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Empresas"
+        ]
+      },
+      "patch": {
+        "operationId": "EmpresasController_editar",
+        "parameters": [
+          {
+            "name": "empresaId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoEditarEmpresa"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A empresa, como ficou.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaEmpresa"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Uma recusa do gabinete: o NIF não é válido. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais, um identificador que não é um número) ou o JSON está mal formado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecusaDoGabinete"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PedidoInvalido"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O gabinete já tem outra empresa com este NIF.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDoGabinete"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Empresas"
+        ]
+      }
+    },
+    "/api/utilizadores": {
+      "get": {
+        "operationId": "UtilizadoresController_listar",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "As pessoas do gabinete, ativas e desativadas, por ordem do nome.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaUtilizadores"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Utilizadores"
+        ]
+      },
+      "post": {
+        "operationId": "UtilizadoresController_criar",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoCriarUtilizador"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Criou a pessoa, com a password temporária e sem acessos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaUtilizador"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Uma recusa do gabinete: o nome de utilizador não tem a forma certa, ou a password temporária não cumpre as regras. Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais, um identificador que não é um número) ou o JSON está mal formado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecusaDoGabinete"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PedidoInvalido"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Já existe uma pessoa com este nome de utilizador no gabinete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDoGabinete"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Utilizadores"
+        ]
+      }
+    },
+    "/api/utilizadores/{utilizadorId}": {
+      "patch": {
+        "operationId": "UtilizadoresController_editar",
+        "parameters": [
+          {
+            "name": "utilizadorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoEditarUtilizador"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A pessoa, como ficou. Desativada, as sessões dela terminaram; o histórico fica com o nome dela.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespostaUtilizador"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "O pedido não cumpre o contrato (campos em falta, vazios ou longos demais, um identificador que não é um número) ou o JSON está mal formado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PedidoInvalido"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A pessoa não existe no gabinete (ou é de outro gabinete).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDoGabinete"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "O gabinete ficava sem administrador ativo: não se tira o papel nem se desativa o último.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDoGabinete"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Utilizadores"
+        ]
+      }
+    },
+    "/api/utilizadores/{utilizadorId}/password-temporaria": {
+      "post": {
+        "operationId": "UtilizadoresController_definirPasswordTemporaria",
+        "parameters": [
+          {
+            "name": "utilizadorId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoPasswordTemporaria"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Definiu a password temporária: a pessoa muda-a ao entrar, e as sessões dela terminaram."
+          },
+          "400": {
+            "description": "Uma recusa do gabinete: a password temporária não cumpre as regras (curta, longa, só espaços ou conhecida). Ou: O pedido não cumpre o contrato (campos em falta, vazios ou longos demais, um identificador que não é um número) ou o JSON está mal formado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RecusaDoGabinete"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PedidoInvalido"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sem uma sessão válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A password é temporária, a rota é só do administrador, ou a pessoa não tem acesso à empresa do caminho (a mesma resposta para uma empresa de outro gabinete ou que não existe).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDaSessao"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A pessoa não existe no gabinete (ou é de outro gabinete).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecusaDoGabinete"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Utilizadores"
+        ]
+      }
+    },
     "/api/saude": {
       "get": {
         "operationId": "SaudeController_ver",
@@ -299,6 +978,8 @@
               "password_longa",
               "password_so_espacos",
               "password_temporaria",
+              "sem_acesso_a_empresa",
+              "sem_permissao",
               "sem_sessao"
             ]
           },
@@ -329,6 +1010,218 @@
         "required": [
           "passwordAtual",
           "passwordNova"
+        ]
+      },
+      "RecusaDoGabinete": {
+        "type": "object",
+        "properties": {
+          "codigo": {
+            "type": "string",
+            "enum": [
+              "nif_invalido",
+              "nif_repetido",
+              "nome_de_utilizador_invalido",
+              "nome_de_utilizador_repetido",
+              "password_conhecida",
+              "password_curta",
+              "password_longa",
+              "password_so_espacos",
+              "ultimo_administrador",
+              "utilizador_desconhecido"
+            ]
+          },
+          "mensagem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "codigo",
+          "mensagem"
+        ],
+        "additionalProperties": false
+      },
+      "RespostaEmpresas": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/RespostaEmpresa"
+        }
+      },
+      "RespostaEmpresa": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991
+          },
+          "nome": {
+            "type": "string"
+          },
+          "nif": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "nif"
+        ],
+        "additionalProperties": false
+      },
+      "PedidoCriarEmpresa": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "nif": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          }
+        },
+        "required": [
+          "nome",
+          "nif"
+        ]
+      },
+      "PedidoEditarEmpresa": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "nif": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          }
+        }
+      },
+      "RespostaUtilizadores": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/RespostaUtilizador"
+        }
+      },
+      "RespostaUtilizador": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "maximum": 9007199254740991
+          },
+          "nome": {
+            "type": "string"
+          },
+          "nomeUtilizador": {
+            "type": "string"
+          },
+          "papel": {
+            "type": "string",
+            "enum": [
+              "administrador",
+              "colaborador"
+            ]
+          },
+          "ativo": {
+            "type": "boolean"
+          },
+          "passwordTemporaria": {
+            "type": "boolean"
+          },
+          "empresas": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "nomeUtilizador",
+          "papel",
+          "ativo",
+          "passwordTemporaria",
+          "empresas"
+        ],
+        "additionalProperties": false
+      },
+      "PedidoCriarUtilizador": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "nomeUtilizador": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "papel": {
+            "type": "string",
+            "enum": [
+              "administrador",
+              "colaborador"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "nome",
+          "nomeUtilizador",
+          "papel",
+          "password"
+        ]
+      },
+      "PedidoEditarUtilizador": {
+        "type": "object",
+        "properties": {
+          "nome": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "papel": {
+            "type": "string",
+            "enum": [
+              "administrador",
+              "colaborador"
+            ]
+          },
+          "ativo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PedidoPasswordTemporaria": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "password"
         ]
       },
       "RespostaSaude": {

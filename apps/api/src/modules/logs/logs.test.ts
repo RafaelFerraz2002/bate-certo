@@ -210,7 +210,8 @@ async function pedidosComDados(endereco: string): Promise<void> {
       body: `{"nif":"${empresa.nif}","iban":"${conta.iban}",`,
     }),
     await fetch(`${endereco}/api/nao-existe?nif=${empresa.nif}`),
-    // Um NIF e um IBAN no caminho de uma rota que não existe.
+    // Um NIF e um IBAN no caminho de uma rota que não existe (o `empresas` é de uma rota, desde o
+    // #52, e fica; os outros pedaços não).
     await fetch(`${endereco}/api/empresas/${empresa.nif}/contas/${conta.iban}`),
     // Um nome em minúsculas e com hífenes, com a forma do nome de uma rota.
     await fetch(`${base}/${nomeNoCaminho}`),
@@ -256,7 +257,7 @@ describe('os logs técnicos', () => {
       [30, 'POST', '/api/teste-dos-logs/erro-registado', 201],
       [40, 'POST', '/api/teste-dos-logs/importar', 400],
       [40, 'GET', '/api/…', 404],
-      [40, 'GET', '/api/…/…/…/…', 404],
+      [40, 'GET', '/api/empresas/…/…/…', 404],
       [40, 'GET', '/api/teste-dos-logs/…', 404],
     ]);
   });

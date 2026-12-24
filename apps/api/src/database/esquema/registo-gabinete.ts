@@ -5,18 +5,30 @@ import { gabinete } from './gabinete.ts';
 import { utilizador } from './utilizador.ts';
 
 /**
- * As ações do registo do gabinete que já existem. Cada ticket acrescenta as suas (acessos e papéis no
- * #52). As do login (#51; ADR-004, secção 3): as entradas, bem-sucedidas e falhadas, as saídas e as
- * mudanças de password (a falhada é a da password atual errada).
+ * As ações do registo do gabinete que já existem. Cada ticket acrescenta as suas. As do login (#51;
+ * ADR-004, secção 3): as entradas, bem-sucedidas e falhadas, as saídas e as mudanças de password (a
+ * falhada é a da password atual errada). As da gestão do gabinete (#52; ADR-003, secção 3): dar e
+ * retirar acessos, criar e editar empresas e pessoas, mudar o papel, desativar e voltar a ativar, e
+ * definir uma password temporária.
  */
 export const ACOES_DO_REGISTO_GABINETE = [
+  'acesso_dado',
+  'acesso_retirado',
   'administrador_criado',
+  'empresa_criada',
+  'empresa_editada',
   'entrada',
   'entrada_falhada',
   'gabinete_criado',
   'mudanca_de_password',
   'mudanca_de_password_falhada',
+  'papel_mudado',
+  'password_temporaria_definida',
   'saida',
+  'utilizador_criado',
+  'utilizador_desativado',
+  'utilizador_editado',
+  'utilizador_reativado',
 ] as const;
 export type AcaoDoRegistoGabinete = (typeof ACOES_DO_REGISTO_GABINETE)[number];
 
