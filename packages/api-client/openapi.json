@@ -169,7 +169,7 @@
         "operationId": "AcessosController_dar",
         "parameters": [
           {
-            "name": "empresaId",
+            "name": "utilizadorId",
             "required": true,
             "in": "path",
             "schema": {
@@ -177,11 +177,12 @@
             }
           },
           {
-            "name": "utilizadorId",
+            "name": "empresaId",
             "required": true,
             "in": "path",
+            "description": "A empresa; sem acesso a ela, 403.",
             "schema": {
-              "type": "number"
+              "type": "integer"
             }
           }
         ],
@@ -238,7 +239,7 @@
         "operationId": "AcessosController_retirar",
         "parameters": [
           {
-            "name": "empresaId",
+            "name": "utilizadorId",
             "required": true,
             "in": "path",
             "schema": {
@@ -246,11 +247,12 @@
             }
           },
           {
-            "name": "utilizadorId",
+            "name": "empresaId",
             "required": true,
             "in": "path",
+            "description": "A empresa; sem acesso a ela, 403.",
             "schema": {
-              "type": "number"
+              "type": "integer"
             }
           }
         ],
@@ -429,8 +431,9 @@
             "name": "empresaId",
             "required": true,
             "in": "path",
+            "description": "A empresa; sem acesso a ela, 403.",
             "schema": {
-              "type": "number"
+              "type": "integer"
             }
           }
         ],
@@ -477,8 +480,9 @@
             "name": "empresaId",
             "required": true,
             "in": "path",
+            "description": "A empresa; sem acesso a ela, 403.",
             "schema": {
-              "type": "number"
+              "type": "integer"
             }
           }
         ],

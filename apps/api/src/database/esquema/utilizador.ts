@@ -6,7 +6,7 @@ import { gabinete } from './gabinete.ts';
 
 // Os papéis (ADR-003, secção 3) vêm do contrato (#52): a coluna, a sessão e os utilizadores dizem o
 // mesmo.
-export { PAPEIS, type Papel } from '@bate-certo/contratos';
+export type { Papel } from '@bate-certo/contratos';
 
 /**
  * Uma pessoa do gabinete, com a sua conta (#166; ADR-003, secções 1 e 3; ADR-004, secção 1). Tabela

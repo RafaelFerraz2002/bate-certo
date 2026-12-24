@@ -46,14 +46,8 @@
           "name": "acesso_utilizador_do_gabinete_fk",
           "tableFrom": "acesso",
           "tableTo": "utilizador",
-          "columnsFrom": [
-            "gabinete_id",
-            "utilizador_id"
-          ],
-          "columnsTo": [
-            "gabinete_id",
-            "id"
-          ],
+          "columnsFrom": ["gabinete_id", "utilizador_id"],
+          "columnsTo": ["gabinete_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -61,14 +55,8 @@
           "name": "acesso_empresa_do_gabinete_fk",
           "tableFrom": "acesso",
           "tableTo": "empresa",
-          "columnsFrom": [
-            "gabinete_id",
-            "empresa_id"
-          ],
-          "columnsTo": [
-            "gabinete_id",
-            "id"
-          ],
+          "columnsFrom": ["gabinete_id", "empresa_id"],
+          "columnsTo": ["gabinete_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -76,14 +64,8 @@
           "name": "acesso_dado_por_do_gabinete_fk",
           "tableFrom": "acesso",
           "tableTo": "utilizador",
-          "columnsFrom": [
-            "gabinete_id",
-            "dado_por"
-          ],
-          "columnsTo": [
-            "gabinete_id",
-            "id"
-          ],
+          "columnsFrom": ["gabinete_id", "dado_por"],
+          "columnsTo": ["gabinete_id", "id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -91,10 +73,7 @@
       "compositePrimaryKeys": {
         "acesso_pk": {
           "name": "acesso_pk",
-          "columns": [
-            "utilizador_id",
-            "empresa_id"
-          ]
+          "columns": ["utilizador_id", "empresa_id"]
         }
       },
       "uniqueConstraints": {},
@@ -148,12 +127,8 @@
           "name": "conta_bancaria_empresa_id_empresa_id_fk",
           "tableFrom": "conta_bancaria",
           "tableTo": "empresa",
-          "columnsFrom": [
-            "empresa_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["empresa_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -163,26 +138,17 @@
         "conta_bancaria_empresa_e_id_unico": {
           "name": "conta_bancaria_empresa_e_id_unico",
           "nullsNotDistinct": false,
-          "columns": [
-            "empresa_id",
-            "id"
-          ]
+          "columns": ["empresa_id", "id"]
         },
         "conta_bancaria_empresa_iban_unico": {
           "name": "conta_bancaria_empresa_iban_unico",
           "nullsNotDistinct": false,
-          "columns": [
-            "empresa_id",
-            "iban"
-          ]
+          "columns": ["empresa_id", "iban"]
         },
         "conta_bancaria_empresa_conta_contabilistica_unica": {
           "name": "conta_bancaria_empresa_conta_contabilistica_unica",
           "nullsNotDistinct": false,
-          "columns": [
-            "empresa_id",
-            "conta_contabilistica"
-          ]
+          "columns": ["empresa_id", "conta_contabilistica"]
         }
       },
       "policies": {},
@@ -244,12 +210,8 @@
           "name": "empresa_gabinete_id_gabinete_id_fk",
           "tableFrom": "empresa",
           "tableTo": "gabinete",
-          "columnsFrom": [
-            "gabinete_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["gabinete_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -259,18 +221,12 @@
         "empresa_gabinete_nif_unico": {
           "name": "empresa_gabinete_nif_unico",
           "nullsNotDistinct": false,
-          "columns": [
-            "gabinete_id",
-            "nif"
-          ]
+          "columns": ["gabinete_id", "nif"]
         },
         "empresa_gabinete_e_id_unico": {
           "name": "empresa_gabinete_e_id_unico",
           "nullsNotDistinct": false,
-          "columns": [
-            "gabinete_id",
-            "id"
-          ]
+          "columns": ["gabinete_id", "id"]
         }
       },
       "policies": {},
@@ -395,12 +351,8 @@
           "name": "registo_gabinete_gabinete_id_gabinete_id_fk",
           "tableFrom": "registo_gabinete",
           "tableTo": "gabinete",
-          "columnsFrom": [
-            "gabinete_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["gabinete_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -408,12 +360,8 @@
           "name": "registo_gabinete_utilizador_id_utilizador_id_fk",
           "tableFrom": "registo_gabinete",
           "tableTo": "utilizador",
-          "columnsFrom": [
-            "utilizador_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["utilizador_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -487,12 +435,8 @@
           "name": "sessao_utilizador_id_utilizador_id_fk",
           "tableFrom": "sessao",
           "tableTo": "utilizador",
-          "columnsFrom": [
-            "utilizador_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["utilizador_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -502,9 +446,7 @@
         "sessao_token_hash_unico": {
           "name": "sessao_token_hash_unico",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -605,12 +547,8 @@
           "name": "utilizador_gabinete_id_gabinete_id_fk",
           "tableFrom": "utilizador",
           "tableTo": "gabinete",
-          "columnsFrom": [
-            "gabinete_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["gabinete_id"],
+          "columnsTo": ["id"],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -620,18 +558,12 @@
         "utilizador_gabinete_nome_utilizador_unico": {
           "name": "utilizador_gabinete_nome_utilizador_unico",
           "nullsNotDistinct": false,
-          "columns": [
-            "gabinete_id",
-            "nome_utilizador"
-          ]
+          "columns": ["gabinete_id", "nome_utilizador"]
         },
         "utilizador_gabinete_e_id_unico": {
           "name": "utilizador_gabinete_e_id_unico",
           "nullsNotDistinct": false,
-          "columns": [
-            "gabinete_id",
-            "id"
-          ]
+          "columns": ["gabinete_id", "id"]
         }
       },
       "policies": {},

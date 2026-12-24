@@ -5,6 +5,8 @@
 import { Controller, Delete, HttpCode, Param, Put } from '@nestjs/common';
 import { ApiNoContentResponse } from '@nestjs/swagger';
 import {
+  ApiDoGuard,
+  EmpresaDaRota,
   IdDaRota,
   PARAMETRO_DA_EMPRESA,
   RotaDeEmpresa,
@@ -12,7 +14,7 @@ import {
   SoAdministrador,
   type SessaoDoPedido,
 } from '../../autenticacao/index.ts';
-import { ApiDoGuard, ApiPedidoInvalido, ApiPessoaDesconhecida } from '../documentacao.ts';
+import { ApiPedidoInvalido, ApiPessoaDesconhecida } from '../documentacao.ts';
 import { ServicoDeAcessos } from './servico-de-acessos.ts';
 
 @Controller(`empresas/:${PARAMETRO_DA_EMPRESA}/acessos`)
@@ -31,7 +33,7 @@ export class AcessosController {
   @ApiPessoaDesconhecida()
   async dar(
     @SessaoAtual() sessao: SessaoDoPedido,
-    @Param(PARAMETRO_DA_EMPRESA, IdDaRota) empresaId: number,
+    @EmpresaDaRota() empresaId: number,
     @Param('utilizadorId', IdDaRota) utilizadorId: number,
   ): Promise<void> {
     await this.acessos.dar(sessao, empresaId, utilizadorId);
@@ -47,7 +49,7 @@ export class AcessosController {
   @ApiPessoaDesconhecida()
   async retirar(
     @SessaoAtual() sessao: SessaoDoPedido,
-    @Param(PARAMETRO_DA_EMPRESA, IdDaRota) empresaId: number,
+    @EmpresaDaRota() empresaId: number,
     @Param('utilizadorId', IdDaRota) utilizadorId: number,
   ): Promise<void> {
     await this.acessos.retirar(sessao, empresaId, utilizadorId);

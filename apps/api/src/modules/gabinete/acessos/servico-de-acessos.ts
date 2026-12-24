@@ -6,7 +6,11 @@
 // registo.
 
 import { Inject, Injectable } from '@nestjs/common';
-import { BASE_DE_DADOS, type BaseDeDados } from '../../../database/index.ts';
+import {
+  BASE_DE_DADOS,
+  type BaseDeDados,
+  type ConsultasDoGabinete,
+} from '../../../database/index.ts';
 import type { SessaoDoPedido } from '../../autenticacao/index.ts';
 import { recusar } from '../recusas.ts';
 
@@ -16,30 +20,33 @@ export class ServicoDeAcessos {
 
   /** Dá à pessoa (do gabinete) o acesso à empresa; 404 se a pessoa não existir. */
   dar(sessao: SessaoDoPedido, empresaId: number, utilizadorId: number): Promise<void> {
-    return this.mudar(sessao, empresaId, utilizadorId, 'acesso_dado');
+    const { id: dadoPor, gabineteId } = sessao.utilizador;
+    return this.mudar(sessao, empresaId, utilizadorId, 'acesso_dado', (c) =>
+      c.darAcesso({ gabineteId, utilizadorId, empresaId, dadoPor }),
+    );
   }
 
   /** Retira à pessoa (do gabinete) o acesso à empresa; 404 se a pessoa não existir. */
   retirar(sessao: SessaoDoPedido, empresaId: number, utilizadorId: number): Promise<void> {
-    return this.mudar(sessao, empresaId, utilizadorId, 'acesso_retirado');
+    return this.mudar(sessao, empresaId, utilizadorId, 'acesso_retirado', (c) =>
+      c.retirarAcesso(utilizadorId, empresaId),
+    );
   }
 
+  /** Confirma a pessoa, faz a `escrita` e, se ela mudou alguma coisa, deixa-a no registo. */
   private async mudar(
     sessao: SessaoDoPedido,
     empresaId: number,
     utilizadorId: number,
     acao: 'acesso_dado' | 'acesso_retirado',
+    escrita: (c: ConsultasDoGabinete) => Promise<boolean>,
   ): Promise<void> {
     const { id: quem, gabineteId } = sessao.utilizador;
     await this.base.doGabinete(async (c) => {
       if ((await c.pessoaPorId(gabineteId, utilizadorId)) === undefined) {
         recusar('utilizador_desconhecido');
       }
-      const mudou =
-        acao === 'acesso_dado'
-          ? await c.darAcesso({ gabineteId, utilizadorId, empresaId, dadoPor: quem })
-          : await c.retirarAcesso(utilizadorId, empresaId);
-      if (!mudou) return;
+      if (!(await escrita(c))) return;
       await c.registar({
         gabineteId,
         utilizadorId: quem,

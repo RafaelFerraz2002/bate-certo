@@ -30,7 +30,7 @@ export interface PessoaDoGabinete {
 }
 
 /** Quem faz o pedido, para saber que empresas pode ver. */
-export interface QuemPede {
+interface QuemPede {
   readonly id: number;
   readonly gabineteId: number;
   readonly papel: Papel;
@@ -44,13 +44,15 @@ export interface ConsultasDeGestao {
   empresasPermitidas(quem: QuemPede): Promise<number[]>;
   /** As empresas do gabinete com estes ids, por ordem do nome. */
   empresas(gabineteId: number, ids: readonly number[]): Promise<EmpresaGuardada[]>;
-  /** A empresa do gabinete com este id. */
-  empresaPorId(gabineteId: number, id: number): Promise<EmpresaGuardada | undefined>;
   /**
-   * A empresa, trancada até ao fim da transação (`for no key update`): duas edições ao mesmo tempo
-   * registam cada uma o antes que a outra deixou.
+   * A empresa do gabinete com este id. Com `trancar`, fica trancada até ao fim da transação (`for no
+   * key update`): duas edições ao mesmo tempo registam cada uma o antes que a outra deixou.
    */
-  trancarEmpresa(gabineteId: number, id: number): Promise<EmpresaGuardada | undefined>;
+  empresaPorId(
+    gabineteId: number,
+    id: number,
+    trancar?: boolean,
+  ): Promise<EmpresaGuardada | undefined>;
   /** Cria a empresa; sem nada (`undefined`) se o gabinete já tiver uma com o mesmo NIF. */
   criarEmpresa(
     gabineteId: number,
@@ -91,8 +93,6 @@ export interface ConsultasDeGestao {
     id: number,
     dados: { readonly nome?: string; readonly papel?: Papel; readonly ativo?: boolean },
   ): Promise<void>;
-  /** Guarda o hash de uma password temporária: a pessoa muda-a ao entrar; as falhas voltam a zero. */
-  definirPasswordTemporaria(id: number, hashPassword: string): Promise<void>;
   /** Apaga todas as sessões da pessoa; devolve quantas. */
   fecharSessoesDe(utilizadorId: number): Promise<number>;
   /** Dá à pessoa o acesso à empresa; `false` se ela já o tinha. */
@@ -118,7 +118,7 @@ function violaUnicidade(erro: unknown, restricao: string): boolean {
 
 const COLUNAS_DA_EMPRESA = { id: empresa.id, nome: empresa.nome, nif: empresa.nif };
 
-const COLUNAS_DA_PESSOA = {
+const COLUNAS_DA_PESSOA_DO_GABINETE = {
   id: utilizador.id,
   nome: utilizador.nome,
   nomeUtilizador: utilizador.nomeUtilizador,
@@ -154,7 +154,9 @@ export function criarConsultasDeGestao(tx: Transacao): ConsultasDeGestao {
       .orderBy(asc(acesso.empresaId));
     const porPessoa = new Map<number, number[]>();
     for (const { utilizadorId, empresaId } of linhas) {
-      porPessoa.set(utilizadorId, [...(porPessoa.get(utilizadorId) ?? []), empresaId]);
+      const daPessoa = porPessoa.get(utilizadorId);
+      if (daPessoa === undefined) porPessoa.set(utilizadorId, [empresaId]);
+      else daPessoa.push(empresaId);
     }
     return porPessoa;
   }
@@ -186,20 +188,12 @@ export function criarConsultasDeGestao(tx: Transacao): ConsultasDeGestao {
         .orderBy(asc(empresa.nome), asc(empresa.id));
     },
 
-    async empresaPorId(gabineteId, id) {
-      const [linha] = await tx
+    async empresaPorId(gabineteId, id, trancar = false) {
+      const consulta = tx
         .select(COLUNAS_DA_EMPRESA)
         .from(empresa)
         .where(and(eq(empresa.gabineteId, gabineteId), eq(empresa.id, id)));
-      return linha;
-    },
-
-    async trancarEmpresa(gabineteId, id) {
-      const [linha] = await tx
-        .select(COLUNAS_DA_EMPRESA)
-        .from(empresa)
-        .where(and(eq(empresa.gabineteId, gabineteId), eq(empresa.id, id)))
-        .for('no key update');
+      const [linha] = trancar ? await consulta.for('no key update') : await consulta;
       return linha;
     },
 
@@ -226,7 +220,7 @@ export function criarConsultasDeGestao(tx: Transacao): ConsultasDeGestao {
 
     async pessoas(gabineteId) {
       const linhas = await tx
-        .select(COLUNAS_DA_PESSOA)
+        .select(COLUNAS_DA_PESSOA_DO_GABINETE)
         .from(utilizador)
         .where(eq(utilizador.gabineteId, gabineteId))
         .orderBy(asc(utilizador.nome), asc(utilizador.id));
@@ -236,7 +230,7 @@ export function criarConsultasDeGestao(tx: Transacao): ConsultasDeGestao {
 
     async pessoaPorId(gabineteId, id) {
       const [linha] = await tx
-        .select(COLUNAS_DA_PESSOA)
+        .select(COLUNAS_DA_PESSOA_DO_GABINETE)
         .from(utilizador)
         .where(and(eq(utilizador.gabineteId, gabineteId), eq(utilizador.id, id)))
         .for('no key update');
@@ -273,13 +267,6 @@ export function criarConsultasDeGestao(tx: Transacao): ConsultasDeGestao {
 
     async editarPessoa(id, dados) {
       await tx.update(utilizador).set(dados).where(eq(utilizador.id, id));
-    },
-
-    async definirPasswordTemporaria(id, hashPassword) {
-      await tx
-        .update(utilizador)
-        .set({ hashPassword, passwordTemporaria: true, falhasSeguidas: 0, ultimaFalha: null })
-        .where(eq(utilizador.id, id));
     },
 
     async fecharSessoesDe(utilizadorId) {

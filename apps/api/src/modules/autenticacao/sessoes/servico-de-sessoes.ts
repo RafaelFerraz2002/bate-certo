@@ -12,7 +12,7 @@
 //    conta não mudou de password nem foi desativada durante o hash; uma errada fica no registo.
 
 import { Inject, Injectable } from '@nestjs/common';
-import type { CodigoDeRecusaDaSessao, RecusaDaSessao } from '@bate-certo/contratos';
+import type { RecusaDaSessao } from '@bate-certo/contratos';
 import {
   BASE_DE_DADOS,
   type BaseDeDados,
@@ -22,7 +22,7 @@ import {
 } from '../../../database/index.ts';
 import { calcularHash, confirmarPassword } from '../passwords/hash.ts';
 import { normalizarPassword } from '../passwords/normalizar.ts';
-import { validarPasswordNova, type ValidacaoPassword } from '../passwords/regras.ts';
+import { codigoDaRegra, validarPasswordNova } from '../passwords/regras.ts';
 import { esperaQueFalta } from './espera.ts';
 import { recusa } from './recusas.ts';
 import { gerarToken, hashDoToken } from './token.ts';
@@ -49,18 +49,6 @@ type MotivoDaFalha =
   | 'em_espera'
   | 'password_errada'
   | 'utilizador_desconhecido';
-
-/** A recusa de cada regra da password nova. */
-const RECUSA_DA_REGRA = {
-  curta: 'password_curta',
-  // O contrato já recusa uma password longa com 400; esta é a de quem chama o serviço sem ele.
-  longa: 'password_longa',
-  so_espacos: 'password_so_espacos',
-  conhecida: 'password_conhecida',
-} as const satisfies Record<
-  Extract<ValidacaoPassword, { valida: false }>['motivo'],
-  CodigoDeRecusaDaSessao
->;
 
 /** O maior valor da coluna `falhas_seguidas` (integer do PostgreSQL). */
 const FALHAS_MAXIMAS = 2 ** 31 - 1;
@@ -196,7 +184,9 @@ export class ServicoDeSessoes {
   ): Promise<RecusaDaSessao | undefined> {
     const regras = validarPasswordNova(nova);
     if (!regras.valida) {
-      return recusa(RECUSA_DA_REGRA[regras.motivo], regras.mensagem);
+      // O contrato já recusa uma password longa com 400; `password_longa` é a de quem chama o
+      // serviço sem ele.
+      return recusa(codigoDaRegra(regras.motivo), regras.mensagem);
     }
     if (normalizarPassword(atual) === normalizarPassword(nova)) return recusa('password_igual');
 

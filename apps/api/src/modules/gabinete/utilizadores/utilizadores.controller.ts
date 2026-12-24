@@ -17,17 +17,13 @@ import {
   type RespostaUtilizadores,
 } from '@bate-certo/contratos';
 import {
+  ApiDoGuard,
   IdDaRota,
   SessaoAtual,
   SoAdministrador,
   type SessaoDoPedido,
 } from '../../autenticacao/index.ts';
-import {
-  ApiConflito,
-  ApiDoGuard,
-  ApiPedidoInvalido,
-  ApiPessoaDesconhecida,
-} from '../documentacao.ts';
+import { ApiConflito, ApiPedidoInvalido, ApiPessoaDesconhecida } from '../documentacao.ts';
 import { ServicoDeUtilizadores } from './servico-de-utilizadores.ts';
 
 const REGRAS_DA_PASSWORD =

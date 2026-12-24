@@ -21,16 +21,17 @@ import {
 } from '../../../database/index.ts';
 import {
   calcularHash,
+  codigoDaRegra,
   type SessaoDoPedido,
   validarNomeDeUtilizador,
   validarPasswordNova,
 } from '../../autenticacao/index.ts';
-import { RECUSA_DA_PASSWORD, recusar } from '../recusas.ts';
+import { recusar } from '../recusas.ts';
 
 /** O hash da password temporária, depois de conferir as regras (#165). */
 async function hashDaPasswordTemporaria(password: string): Promise<string> {
   const regras = validarPasswordNova(password);
-  if (!regras.valida) recusar(RECUSA_DA_PASSWORD[regras.motivo], regras.mensagem);
+  if (!regras.valida) recusar(codigoDaRegra(regras.motivo), regras.mensagem);
   return calcularHash(password);
 }
 
@@ -125,8 +126,8 @@ export class ServicoDeUtilizadores {
           acao,
           objetoTipo: 'utilizador',
           objetoId: utilizadorId,
-          ...(antes === undefined ? {} : { antes }),
-          ...(depois === undefined ? {} : { depois }),
+          antes,
+          depois,
         });
       if (mudancas.nome !== undefined) {
         await registar('utilizador_editado', { nome: pessoa.nome }, { nome: mudancas.nome });
@@ -156,7 +157,7 @@ export class ServicoDeUtilizadores {
     const { id: quem, gabineteId } = sessao.utilizador;
     await this.base.doGabinete(async (c) => {
       await this.pessoa(c, gabineteId, utilizadorId);
-      await c.definirPasswordTemporaria(utilizadorId, hashPassword);
+      await c.guardarPassword(utilizadorId, hashPassword, true);
       const sessoesTerminadas = await c.fecharSessoesDe(utilizadorId);
       await c.registar({
         gabineteId,

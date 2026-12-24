@@ -5,12 +5,15 @@ export { IdDaRota } from './acessos/id-da-rota.ts';
 export { AutenticacaoModule } from './autenticacao.module.ts';
 export { calcularHash, confirmarPassword } from './passwords/hash.ts';
 export {
+  codigoDaRegra,
   COMPRIMENTO_MINIMO,
   type ValidacaoPassword,
   validarPasswordNova,
 } from './passwords/regras.ts';
+export { ApiDoGuard } from './sessoes/documentacao-do-guard.ts';
 export {
   ComPasswordTemporaria,
+  EmpresaDaRota,
   EmpresasDoPedido,
   PARAMETRO_DA_EMPRESA,
   Publica,

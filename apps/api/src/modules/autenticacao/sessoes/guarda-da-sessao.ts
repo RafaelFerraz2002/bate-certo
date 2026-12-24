@@ -8,9 +8,11 @@
 // colaborador com 403, e uma `@RotaDeEmpresa()` recusa com 403 a empresa do caminho (`:empresaId`)
 // que não esteja nessa lista, antes de o controlador correr e de abrir a transação da empresa. O
 // controlador recebe com `@EmpresasDoPedido()` a lista para o `comEmpresas`: só a empresa do
-// caminho, numa rota de empresa; senão, todas as que a pessoa pode ver (vazia, sem nenhuma).
+// caminho, numa rota de empresa; senão, todas as que a pessoa pode ver (vazia, sem nenhuma). A
+// empresa do caminho, já confirmada, chega ao controlador com `@EmpresaDaRota()`.
 
 import {
+  applyDecorators,
   createParamDecorator,
   Injectable,
   SetMetadata,
@@ -18,6 +20,7 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { ApiParam } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { lerIdDaRota } from '../acessos/id-da-rota.ts';
 import { tokenDoCookie } from './cookie.ts';
@@ -48,11 +51,20 @@ export const SoAdministrador = (): MethodDecorator & ClassDecorator =>
  * empresa sem acesso, de outro gabinete ou que não existe dá o mesmo 403.
  */
 export const RotaDeEmpresa = (): MethodDecorator & ClassDecorator =>
-  SetMetadata(ROTA_DE_EMPRESA, true);
+  applyDecorators(
+    SetMetadata(ROTA_DE_EMPRESA, true),
+    // O controlador recebe-a com `@EmpresaDaRota()`, e não com `@Param`: documenta-se aqui.
+    ApiParam({
+      name: PARAMETRO_DA_EMPRESA,
+      type: 'integer',
+      description: 'A empresa; sem acesso a ela, 403.',
+    }),
+  );
 
 /** O pedido do Express, com a sessão e as empresas do pedido que o guard lá deixa. */
 type PedidoComSessao = Request & {
   sessao?: SessaoDoPedido;
+  empresaDaRota?: number;
   empresasDoPedido?: readonly number[];
 };
 
@@ -77,6 +89,17 @@ export const EmpresasDoPedido = createParamDecorator(
     const { empresasDoPedido } = contexto.switchToHttp().getRequest<PedidoComSessao>();
     if (empresasDoPedido === undefined) throw excecaoDaRecusa(recusa('sem_sessao'));
     return empresasDoPedido;
+  },
+);
+
+/**
+ * A empresa do caminho de uma `@RotaDeEmpresa()`, já confirmada pelo guard, num parâmetro do
+ * controlador: `@EmpresaDaRota() empresaId: number`. Numa rota sem `@RotaDeEmpresa()`, 403.
+ */
+export const EmpresaDaRota = createParamDecorator(
+  (_dados: unknown, contexto: ExecutionContext): number => {
+    const { empresaDaRota } = contexto.switchToHttp().getRequest<PedidoComSessao>();
+    return empresaDaRota ?? recusarSemAcessoAEmpresa();
   },
 );
 
@@ -119,10 +142,12 @@ export class GuardaDaSessao implements CanActivate {
     ) {
       throw excecaoDaRecusa(recusa('sem_permissao'));
     }
-    pedido.empresasDoPedido =
-      this.reflector.getAllAndOverride<boolean>(ROTA_DE_EMPRESA, alvos) === true
-        ? [empresaDaRota(pedido, sessao.empresas)]
-        : sessao.empresas;
+    if (this.reflector.getAllAndOverride<boolean>(ROTA_DE_EMPRESA, alvos) === true) {
+      pedido.empresaDaRota = empresaDaRota(pedido, sessao.empresas);
+      pedido.empresasDoPedido = [pedido.empresaDaRota];
+    } else {
+      pedido.empresasDoPedido = sessao.empresas;
+    }
     pedido.sessao = sessao;
     return true;
   }

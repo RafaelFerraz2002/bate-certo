@@ -59,10 +59,9 @@ export class ServicoDeEmpresas {
     const nif = pedido.nif === undefined ? undefined : nifOuRecusa(pedido.nif);
     const { id: quem, gabineteId } = sessao.utilizador;
     return this.base.doGabinete(async (c) => {
-      const antes = await c.trancarEmpresa(gabineteId, empresaId);
+      const antes = await c.empresaPorId(gabineteId, empresaId, true);
       if (antes === undefined) return undefined;
-      const depois = { ...antes, ...(pedido.nome === undefined ? {} : { nome: pedido.nome }) };
-      if (nif !== undefined) depois.nif = nif;
+      const depois = { ...antes, nome: pedido.nome ?? antes.nome, nif: nif ?? antes.nif };
       const mudou = (['nome', 'nif'] as const).filter((campo) => antes[campo] !== depois[campo]);
       if (mudou.length === 0) return antes;
       const mudancas = Object.fromEntries(mudou.map((campo) => [campo, depois[campo]]));

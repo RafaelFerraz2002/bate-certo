@@ -8,13 +8,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { CodigoDeRecusaDoGabinete, RecusaDoGabinete } from '@bate-certo/contratos';
-import type { ValidacaoPassword } from '../autenticacao/index.ts';
 
 const MENSAGENS: Readonly<Record<CodigoDeRecusaDoGabinete, string>> = {
   nif_invalido:
     'O NIF não é válido: tem de ter nove algarismos, e o último (o dígito de controlo) tem de bater certo com os outros.',
   nif_repetido: 'O gabinete já tem uma empresa com este NIF.',
-  // As cinco seguintes levam a mensagem das regras (validarNomeDeUtilizador, validarPasswordNova).
+  // O nome de utilizador inválido e as quatro da password levam a mensagem das regras
+  // (validarNomeDeUtilizador, validarPasswordNova); estas são as de reserva.
   nome_de_utilizador_invalido: 'O nome de utilizador não tem a forma certa.',
   nome_de_utilizador_repetido: 'Já existe um utilizador com este nome de utilizador no gabinete.',
   password_conhecida: 'A password está numa lista de passwords conhecidas.',
@@ -25,17 +25,6 @@ const MENSAGENS: Readonly<Record<CodigoDeRecusaDoGabinete, string>> = {
     'O gabinete tem de ter sempre um administrador ativo: dê primeiro o papel de administrador a outra pessoa.',
   utilizador_desconhecido: 'O utilizador não existe no gabinete.',
 };
-
-/** A recusa de cada regra da password (temporária) nova. */
-export const RECUSA_DA_PASSWORD = {
-  curta: 'password_curta',
-  longa: 'password_longa',
-  so_espacos: 'password_so_espacos',
-  conhecida: 'password_conhecida',
-} as const satisfies Record<
-  Extract<ValidacaoPassword, { valida: false }>['motivo'],
-  CodigoDeRecusaDoGabinete
->;
 
 /** A exceção do Nest com a recusa como corpo: 404 a pessoa, 409 os conflitos, 400 o resto. */
 function excecaoDaRecusa(dados: RecusaDoGabinete): HttpException {

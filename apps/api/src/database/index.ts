@@ -3,7 +3,7 @@
 // se exporta a `Pool`, a ligação, nem nada do utilizador de administração.
 export { BASE_DE_DADOS, BaseDeDadosModule } from './base-de-dados.module.ts';
 export { criarBaseDeDados, type BaseDeDados, type Transacao } from './base-de-dados.ts';
-export type { EmpresaGuardada, PessoaDoGabinete, QuemPede } from './consultas-de-gestao.ts';
+export type { EmpresaGuardada, PessoaDoGabinete } from './consultas-de-gestao.ts';
 export type {
   ConsultasDoGabinete,
   SessaoGuardada,

@@ -39,5 +39,3 @@ export const acesso = pgTable(
     }),
   ],
 );
-
-export type Acesso = typeof acesso.$inferSelect;

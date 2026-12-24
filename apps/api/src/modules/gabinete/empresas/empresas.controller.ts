@@ -3,7 +3,7 @@
 // A empresa do caminho já passou pelo guard: só falta se deixar de existir entre os dois (hoje
 // nenhuma se apaga), e então responde-se como a uma empresa sem acesso.
 
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
   pedidoCriarEmpresa,
@@ -16,7 +16,8 @@ import {
   type RespostaEmpresas,
 } from '@bate-certo/contratos';
 import {
-  IdDaRota,
+  ApiDoGuard,
+  EmpresaDaRota,
   PARAMETRO_DA_EMPRESA,
   recusarSemAcessoAEmpresa,
   RotaDeEmpresa,
@@ -24,7 +25,7 @@ import {
   SoAdministrador,
   type SessaoDoPedido,
 } from '../../autenticacao/index.ts';
-import { ApiConflito, ApiDoGuard, ApiPedidoInvalido } from '../documentacao.ts';
+import { ApiConflito, ApiPedidoInvalido } from '../documentacao.ts';
 import { ServicoDeEmpresas } from './servico-de-empresas.ts';
 
 const NIF_INVALIDO = 'Uma recusa do gabinete: o NIF não é válido.';
@@ -64,7 +65,7 @@ export class EmpresasController {
   @ApiOkResponse({ description: 'A empresa.', standardSchema: respostaEmpresa })
   async ver(
     @SessaoAtual() sessao: SessaoDoPedido,
-    @Param(PARAMETRO_DA_EMPRESA, IdDaRota) empresaId: number,
+    @EmpresaDaRota() empresaId: number,
   ): Promise<RespostaEmpresa> {
     return (await this.empresas.ver(sessao, empresaId)) ?? recusarSemAcessoAEmpresa();
   }
@@ -77,7 +78,7 @@ export class EmpresasController {
   @ApiConflito('O gabinete já tem outra empresa com este NIF.')
   async editar(
     @SessaoAtual() sessao: SessaoDoPedido,
-    @Param(PARAMETRO_DA_EMPRESA, IdDaRota) empresaId: number,
+    @EmpresaDaRota() empresaId: number,
     @Body({ schema: pedidoEditarEmpresa }) pedido: PedidoEditarEmpresa,
   ): Promise<RespostaEmpresa> {
     return (await this.empresas.editar(sessao, empresaId, pedido)) ?? recusarSemAcessoAEmpresa();

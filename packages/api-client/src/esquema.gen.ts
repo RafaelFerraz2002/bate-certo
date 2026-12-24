@@ -390,8 +390,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                empresaId: number;
                 utilizadorId: number;
+                /** @description A empresa; sem acesso a ela, 403. */
+                empresaId: number;
             };
             cookie?: never;
         };
@@ -447,8 +448,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                empresaId: number;
                 utilizadorId: number;
+                /** @description A empresa; sem acesso a ela, 403. */
+                empresaId: number;
             };
             cookie?: never;
         };
@@ -602,6 +604,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A empresa; sem acesso a ela, 403. */
                 empresaId: number;
             };
             cookie?: never;
@@ -642,6 +645,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description A empresa; sem acesso a ela, 403. */
                 empresaId: number;
             };
             cookie?: never;

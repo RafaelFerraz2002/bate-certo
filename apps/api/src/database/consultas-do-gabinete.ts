@@ -56,8 +56,11 @@ export interface ConsultasDoGabinete extends ConsultasDeGestao {
   utilizadorPorId(id: number): Promise<UtilizadorParaEntrar | undefined>;
   /** Guarda a contagem das falhas seguidas e a hora da última. */
   guardarFalhas(id: number, falhasSeguidas: number, ultimaFalha: Date | null): Promise<void>;
-  /** Guarda o hash de uma password nova: deixa de ser temporária e as falhas voltam a zero. */
-  guardarPassword(id: number, hashPassword: string): Promise<void>;
+  /**
+   * Guarda o hash de uma password nova e põe as falhas a zero. Por omissão deixa de ser temporária;
+   * com `temporaria`, a pessoa muda-a ao entrar (a que o administrador define, #52).
+   */
+  guardarPassword(id: number, hashPassword: string, temporaria?: boolean): Promise<void>;
   /** Abre uma sessão com o hash do token; devolve o seu id. */
   abrirSessao(utilizadorId: number, tokenHash: string, agora: Date): Promise<number>;
   /**
@@ -132,10 +135,10 @@ export function criarConsultasDoGabinete(tx: Transacao): ConsultasDoGabinete {
       await tx.update(utilizador).set({ falhasSeguidas, ultimaFalha }).where(eq(utilizador.id, id));
     },
 
-    async guardarPassword(id, hashPassword) {
+    async guardarPassword(id, hashPassword, temporaria = false) {
       await tx
         .update(utilizador)
-        .set({ hashPassword, passwordTemporaria: false, falhasSeguidas: 0, ultimaFalha: null })
+        .set({ hashPassword, passwordTemporaria: temporaria, falhasSeguidas: 0, ultimaFalha: null })
         .where(eq(utilizador.id, id));
     },
 

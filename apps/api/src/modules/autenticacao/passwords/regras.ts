@@ -25,6 +25,16 @@ export type ValidacaoPassword =
  * do NFKC. Assim, uma password que se cria (o `criar-admin`, a mudança) serve sempre para entrar. A
  * mensagem, em português, não repete a password.
  */
+/**
+ * O código da recusa de uma regra da password nova (`password_curta`…), o mesmo nas recusas da
+ * sessão e nas do gabinete (#52).
+ */
+export function codigoDaRegra<M extends Extract<ValidacaoPassword, { valida: false }>['motivo']>(
+  motivo: M,
+): `password_${M}` {
+  return `password_${motivo}`;
+}
+
 export function validarPasswordNova(password: string): ValidacaoPassword {
   if ([...password].length > COMPRIMENTO_MAXIMO_DA_PASSWORD) {
     return {
